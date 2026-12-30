@@ -11,4 +11,5 @@ export SONIVO_KEYSTORE_PASSWORD SONIVO_KEY_PASSWORD="${SONIVO_KEY_PASSWORD:-$SON
 ./gradlew :app:assembleRelease :app:bundleRelease --no-configuration-cache --no-daemon -q
 unset SONIVO_KEYSTORE_PASSWORD SONIVO_KEY_PASSWORD
 REQUIRE_SIGNED=1 SKIP_BUILD=1 ./scripts/verify-release.sh
-OUT="${OUT:-dist/release}"; mkdir -p "$OUT"; cp app/build/outputs/apk/release/app-release.apk "$OUT/sonivo-1.0.0.apk"; cp app/build/outputs/bundle/release/app-release.aab "$OUT/sonivo-1.0.0.aab"; (cd "$OUT" && sha256sum sonivo-1.0.0.*)
+V=$(grep -oE 'versionName = "[^"]+' app/build.gradle.kts | cut -d'"' -f2)
+OUT="${OUT:-dist/release}"; mkdir -p "$OUT"; cp app/build/outputs/apk/release/app-release.apk "$OUT/sonivo-$V.apk"; cp app/build/outputs/bundle/release/app-release.aab "$OUT/sonivo-$V.aab"; (cd "$OUT" && sha256sum "sonivo-$V".*)

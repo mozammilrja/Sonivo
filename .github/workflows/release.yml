@@ -1,0 +1,41 @@
+# Push a tag such as v1.0.0 to build a signed release. It becomes a draft: nothing is public until you press Publish.
+# Needs four repository secrets, see docs/PUBLISHING.md.
+name: Release
+on:
+  push: { tags: ['v*'] }
+permissions: { contents: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with: { packages: 'platforms;android-37.2 build-tools;37.0.0 platform-tools' }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Tag matches the app version
+        run: grep -q "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --console=plain
+      - name: Build, sign and verify
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SONIVO_KEYSTORE_BASE64 }}
+          SONIVO_KEYSTORE_PASSWORD: ${{ secrets.SONIVO_KEYSTORE_PASSWORD }}
+          SONIVO_KEY_ALIAS: ${{ secrets.SONIVO_KEY_ALIAS }}
+          SONIVO_KEY_PASSWORD: ${{ secrets.SONIVO_KEY_PASSWORD }}
+          SONIVO_OSHOWORLD_FEED_URL: ${{ secrets.SONIVO_OSHOWORLD_FEED_URL }}
+          OUT: dist/release
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::Signing secrets are missing, see docs/PUBLISHING.md"; exit 1; }
+          export SONIVO_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$SONIVO_KEYSTORE_FILE"' EXIT
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$SONIVO_KEYSTORE_FILE"; unset KEYSTORE_BASE64
+          scripts/build-release.sh
+          cd dist/release && cp sonivo-*.apk Sonivo.apk && sha256sum Sonivo.apk sonivo-*.apk sonivo-*.aab > SHA256SUMS
+      - name: Draft the release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" dist/release/* --repo "$GITHUB_REPOSITORY" --draft --title "Sonivo ${GITHUB_REF_NAME#v}" --notes-file CHANGELOG.md
