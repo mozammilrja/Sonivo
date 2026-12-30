@@ -46,7 +46,8 @@ class JourneyTest {
         val before = app.bridge().nowPlaying.value!!; assertTrue(before.isPlaying); Thread.sleep(1500); assertTrue(audioActive())
         device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); device.pressHome(); device.openNotification()
         val pause = device.wait(Until.findObject(By.desc("Pause")), 8_000); assertNotNull("media notification with a pause button", pause); shot("s12_notification")
-        pause.click(); until("paused from the notification") { app.bridge().nowPlaying.value?.isPlaying == false }
+        device.findObject(By.desc("Pause")).click(); // looked up again: the system redraws the panel while it opens
+        until("paused from the notification") { app.bridge().nowPlaying.value?.isPlaying == false }
         device.pressBack(); rule.activity.startActivity(rule.activity.packageManager.getLaunchIntentForPackage(rule.activity.packageName))
         until("activity resumed") { rule.activity.lifecycle.currentState == Lifecycle.State.RESUMED }; until("reconnected") { state.current?.id == "ashtavakra-2" }
         rule.onNodeWithContentDescription("Play").performClick(); until("resumed after reopening") { state.isPlaying }; assertTrue(position() > 500)
@@ -75,12 +76,20 @@ class JourneyTest {
     @Test fun crossfadeOverlapsMusicButNotDiscourses() {
         runBlocking { app.settings().update { it.copy(crossfadeSec = 4) } }; play("bamboo-silence", 1); val length = state.durationMs
         onMain { player.seekTo(length - 9_000) }; until("both audible", 12_000) { app.bridge().crossfading.value }
-        until("already on the next track") { state.current?.id == "bamboo-silence-3" && state.isPlaying }; Thread.sleep(1_000); assertTrue("still overlapping", app.bridge().crossfading.value); assertTrue(position() in 500..3_000)
+        until("already on the next track") { state.current?.id == "bamboo-silence-3" && state.isPlaying }; Thread.sleep(1_000); assertTrue("still overlapping", app.bridge().crossfading.value)
+        val streams = ApplicationProvider.getApplicationContext<Context>().getSystemService(AudioManager::class.java).activePlaybackConfigurations.count { it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA }; assertTrue("Android plays $streams streams", streams >= 2); assertTrue(position() in 500..3_000)
         assertTrue(runBlocking { app.library().history().first() }.first { it.track.id == "bamboo-silence-2" }.completed)
         until("over", 6_000) { !app.bridge().crossfading.value }; assertTrue(state.isPlaying); assertEquals("bamboo-silence-3", state.current?.id)
         // Pausing in the middle must silence both.
         onMain { player.skipToQueueIndex(1); player.seekTo(length - 9_000) }; until("again", 12_000) { app.bridge().crossfading.value }; onMain { player.togglePlay() }; until("both stopped") { !state.isPlaying && !app.bridge().crossfading.value }
         play("ashtavakra", 2); onMain { player.seekTo(24_000) }; until("next discourse", 12_000) { assertFalse(app.bridge().crossfading.value); state.current?.number == 4 }
+    }
+
+    @Test fun catalogLanguagesCanBeSwitched() {
+        rule.go(Route.Appearance); rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitUntil(5_000) { rule.onAllNodesWithText("Popular Hindi Discourses").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Hindi").assertDoesNotExist(); assertTrue(runBlocking { app.catalog().search("गीता", 5) }.getOrThrow().series.isEmpty())
+        rule.go(Route.Appearance); rule.onNodeWithText("English").performClick(); assertTrue("one language always stays on", runBlocking { app.settings().settings.first() }.showEnglish)
+        rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitFor(hasText("Popular Hindi Discourses"))
     }
 
     @Test fun sleepTimers() {

@@ -1,11 +1,19 @@
-# Handover, version 1.0.0
+# Handover, version 1.0.0 release candidate
 
-**Not ready for public release.** The app is complete and tested with sample audio; three things only the owner can settle are missing.
+**Not ready for public release.** The app is technically verified on virtual devices with sample audio.
+
+| State | What |
+|---|---|
+| Verified | All features on Android 16 and 10 virtual devices; privacy against other apps; release build without sample content, artwork or test addresses |
+| Unverified | Release candidate on the phone, real headphones, sound quality, car, Android 8 and 9 |
+| Blocked | Audio permission and feed, legal confirmation of rights, name and logo, artwork, permanent signing key |
 
 ## Blockers
-1. **Audio source:** written permission and a feed (AUDIO_PROVIDER_STATUS.md). The rights are disputed between two foundations.
-2. **Release key** (SIGNING.md): one command, then a backup.
-3. **Logo and name** confirmed by the owner; other artwork cleared or replaced (ASSET_LICENSE_AUDIT.md).
+1. **Audio source:** written permission and a feed (AUDIO_PROVIDER_STATUS.md).
+2. **Legal confirmation** of who may grant it: two foundations are involved and the claims conflict.
+3. **Release key** (SIGNING.md): one command, then a backup.
+4. **Logo and name** confirmed by the owner for commercial use.
+5. **Artwork** cleared or replaced (ASSET_LICENSE_AUDIT.md).
 
 Then: Bluetooth, wired headset and car tests (REAL_DEVICE_QA.md), a public privacy policy page, and the Play Console forms.
 

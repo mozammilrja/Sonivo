@@ -58,6 +58,26 @@ class SystemTest {
         onMain { app.player().togglePlay() }
     }
 
+    /** Real taps on the lock screen, which must stay locked. */
+    @Test fun lockScreenButtons() {
+        playSeries("bamboo-silence"); val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+        device.sleep(); Thread.sleep(1_500); device.wakeUp(); until("locked", 5_000) { keyguard.isKeyguardLocked }
+        // Android 10 shows the notification's own labels ("Seek to next item").
+        fun button(name: String) = device.wait(Until.findObject(By.desc(java.util.regex.Pattern.compile("(?i)($name|seek to $name item)"))), 8_000) ?: throw AssertionError("No $name button on the lock screen")
+        val pause = button("Pause"); shot("s13_lock_screen"); pause.click(); until("paused") { app.bridge().nowPlaying.value?.isPlaying == false }
+        button("Play").click(); until("plays") { app.bridge().nowPlaying.value?.isPlaying == true }
+        val first = app.bridge().nowPlaying.value!!.track.id; button("Next( track)?|seek to next item").click(); until("next") { app.bridge().nowPlaying.value!!.track.id != first }
+        assertTrue("still locked", keyguard.isKeyguardLocked); button("Pause").click(); device.executeShellCommand("wm dismiss-keyguard")
+    }
+
+    /** What anyone with log access could read. */
+    @Test fun logsContainNoTitles() {
+        device.executeShellCommand("logcat -c"); playSeries("ashtavakra"); runBlocking { app.library().addSearch("geheimsuche"); app.catalog().search("geheimsuche", 5) }; Thread.sleep(1_500); onMain { app.player().togglePlay() }
+        val own = device.executeShellCommand("logcat -d --pid=${android.os.Process.myPid()}").lines()
+        val leaks = own.filter { l -> listOf("महाक्रांति", "Mahakranti", "ashtavakra", "geheimsuche").any { it in l } && "TestRunner" !in l }
+        assertTrue("log lines with listening data: $leaks", leaks.isEmpty())
+    }
+
     /** Asks Android's audio server which effects really run. */
     @Test fun equalizerAndLevellingReachTheAudioServer() {
         fun effects() = device.executeShellCommand("dumpsys media.audio_flinger")
