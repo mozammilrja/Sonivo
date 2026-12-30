@@ -3,6 +3,8 @@ package com.sonivo.data.di
 import android.content.Context
 import androidx.room.Room
 import com.sonivo.core.model.*
+import com.sonivo.core.network.SecureHttp
+import com.sonivo.core.network.UrlPolicy
 import com.sonivo.data.db.SonivoDatabase
 import com.sonivo.data.download.DownloadRepositoryImpl
 import com.sonivo.data.download.DownloadScheduler
@@ -14,16 +16,23 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import java.time.Duration
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import okhttp3.OkHttpClient
 
-/** The [AudioCatalogProvider] itself is bound per build type in the app module. */
+/** The [ProviderRegistry] and [UrlPolicy] are provided per build type in the app module. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataModule {
     @Binds abstract fun catalog(i: CatalogRepositoryImpl): CatalogRepository
     @Binds abstract fun library(i: LibraryRepositoryImpl): LibraryRepository
+    @Binds abstract fun playback(i: LibraryRepositoryImpl): PlaybackRepository
+    @Binds abstract fun search(i: CatalogRepositoryImpl): AudioSearchRepository
+    @Binds abstract fun catalogue(i: CatalogRepositoryImpl): AudioCatalogueRepository
+    @Binds abstract fun streams(i: CatalogRepositoryImpl): AudioStreamRepository
+    @Binds abstract fun metadata(i: CatalogRepositoryImpl): AudioMetadataRepository
+    @Binds abstract fun feeds(i: FeedStoreImpl): FeedStore
     @Binds abstract fun playlists(i: PlaylistRepositoryImpl): PlaylistRepository
     @Binds abstract fun downloads(i: DownloadRepositoryImpl): DownloadRepository
     @Binds abstract fun settings(i: SettingsRepositoryImpl): SettingsRepository
@@ -36,7 +45,8 @@ abstract class DataModule {
         @Provides fun libraryDao(d: SonivoDatabase) = d.library()
         @Provides fun playlistDao(d: SonivoDatabase) = d.playlists()
         @Provides fun downloadDao(d: SonivoDatabase) = d.downloads()
-        @Provides @Singleton fun http(): OkHttpClient = OkHttpClient.Builder().followSslRedirects(false) // never from HTTPS down to HTTP
-            .connectTimeout(Duration.ofSeconds(15)).readTimeout(Duration.ofSeconds(20)).build()
+        @Provides fun feedDao(d: SonivoDatabase) = d.feeds()
+        @Provides @Singleton fun http(policy: UrlPolicy): OkHttpClient = SecureHttp.client(policy)
+        @Provides @Singleton fun providers(registry: ProviderRegistry, settings: SettingsRepository) = ProviderManager(registry, settings.settings.map { it.providerChoices }.distinctUntilChanged())
     }
 }

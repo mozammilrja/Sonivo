@@ -90,11 +90,13 @@ fun BrowseAllScreen(vm: SearchLandingViewModel = hiltViewModel()) {
 
 enum class SearchFilter(val label: String) { ALL("All"), TRACKS("Tracks"), ARTISTS("Artists"), ALBUMS("Albums"), PLAYLISTS("Playlists") }
 
+data class SearchChoice(val type: AudioType = AudioType.ALL, val language: ContentLanguage? = null, val provider: String? = null)
+
 sealed interface SearchUi {
     data object Idle : SearchUi
     data class Suggestions(val query: String, val results: SearchResults) : SearchUi
     data object Loading : SearchUi
-    data class Results(val query: String, val results: SearchResults, val playlists: List<Playlist>) : SearchUi
+    data class Results(val query: String, val results: SearchResults, val playlists: List<Playlist>, val failures: List<ProviderFailure> = emptyList(), val more: Boolean = false, val loadingMore: Boolean = false) : SearchUi
     data class Empty(val query: String) : SearchUi
     data class Failed(val message: String) : SearchUi
 }
@@ -108,6 +110,9 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
     val playing = player.state.map { it.current?.id }.distinctUntilChanged().stateIn(this, null)
     private var job: Job? = null
     private var submitted: String? = null
+    private var page = 0
+    val choice = MutableStateFlow(SearchChoice())
+    val sources = catalog.sources.map { l -> l.filter { it.enabled }.map { it.info } }.stateIn(this, emptyList())
 
     init {
         viewModelScope.launch {
@@ -128,10 +133,27 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
         job = viewModelScope.launch {
             mutable.value = SearchUi.Loading
             library.addSearch(q)
+            page = 0
             val lists = playlists.playlists().first().filter { SearchText.fold(q) in SearchText.key(it.name) }
-            mutable.value = catalog.search(q, 60).fold(
-                { r -> if (r.isEmpty && lists.isEmpty()) SearchUi.Empty(q) else SearchUi.Results(q, r, lists) }, { SearchUi.Failed("Couldn't search the catalog. Check your connection and try again.") },
-            )
+            val o = ask(q)
+            mutable.value = when {
+                !o.results.isEmpty || lists.isNotEmpty() -> SearchUi.Results(q, o.results, lists, o.failures, o.hasMore)
+                o.failures.isNotEmpty() -> SearchUi.Failed(o.failures.joinToString("\n") { "${it.name}: ${it.message}" })
+                else -> SearchUi.Empty(q)
+            }
+        }
+    }
+
+    private suspend fun ask(q: String) = choice.value.let { c -> catalog.search(SearchRequest(q, c.type, c.language, page), c.provider) }
+    fun choose(c: SearchChoice) { choice.value = c; if (submitted != null) submit() }
+    fun more() {
+        val r = mutable.value as? SearchUi.Results ?: return
+        if (!r.more || r.loadingMore) return
+        mutable.value = r.copy(loadingMore = true)
+        job = viewModelScope.launch {
+            page++
+            val o = ask(r.query)
+            mutable.value = r.copy(results = SearchResults((r.results.tracks + o.results.tracks).distinctBy { it.id }, (r.results.series + o.results.series).distinctBy { it.id }, r.results.artists), more = o.hasMore, loadingMore = false)
         }
     }
     fun play(tracks: List<AudioTrack>, t: AudioTrack) = player.play(tracks, tracks.indexOf(t), "Search results")
@@ -161,7 +183,19 @@ fun SearchScreen(initial: String, vm: SearchViewModel = hiltViewModel()) {
             }
             if (field.text.isNotEmpty()) IconBtn(R.drawable.ic_close, "Clear", { field = TextFieldValue(""); vm.type(""); focus.requestFocus() }, size = 20.dp, tint = c.textSecondary)
         }
+        if (ui !is SearchUi.Idle && ui !is SearchUi.Suggestions) Choices(vm)
         SearchBody(ui, vm, ::submit, { field = TextFieldValue(it, TextRange(it.length)); vm.type(it) })
+    }
+}
+
+@Composable
+private fun Choices(vm: SearchViewModel) {
+    val choice by vm.choice.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) {
+        ChoiceChip("Type", AudioType.entries.map { it to it.label }, choice.type, AudioType.ALL) { vm.choose(choice.copy(type = it)) }
+        ChoiceChip("Language", listOf<Pair<ContentLanguage?, String>>(null to "All languages", ContentLanguage.HINDI to "Hindi", ContentLanguage.ENGLISH to "English"), choice.language, null) { vm.choose(choice.copy(language = it)) }
+        if (sources.size > 1) ChoiceChip("Source", listOf<Pair<String?, String>>(null to "All sources") + sources.map { it.id to it.name }, choice.provider, null) { vm.choose(choice.copy(provider = it)) }
     }
 }
 
@@ -178,8 +212,11 @@ private fun SearchBody(ui: SearchUi, vm: SearchViewModel, submit: (String) -> Un
     }
 }
 
+private fun AudioSeries.describe(source: String?) = listOfNotNull(kind.label, artistName, size(), source).joinToString(" · ")
+
 @Composable
 private fun Suggestions(ui: SearchUi.Suggestions, vm: SearchViewModel, submit: (String) -> Unit, fill: (String) -> Unit) {
+    val names = LocalProviders.current
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     LazyColumn(contentPadding = PaddingValues(vertical = Space.sm)) {
@@ -192,14 +229,15 @@ private fun Suggestions(ui: SearchUi.Suggestions, vm: SearchViewModel, submit: (
                 IconBtn(R.drawable.ic_north_west, "Use $text", { fill(text) }, size = 20.dp, tint = c.textSecondary)
             }
         }
-        items(ui.results.series, { "s-" + it.id }) { s -> LibraryRow(s.altTitle.ifEmpty { s.title }, "${s.kind.label} · ${s.artistName} · ${s.trackCount} ${s.kind.itemNoun}", { vm.run { nav.go(Route.Series(s.id)) } }, artworkUrl = s.artworkUrl, size = 48.dp) { Chevron() } }
-        items(ui.results.tracks, { "t-" + it.id }) { t -> TrackRow(t, { vm.play(ui.results.tracks, t) }, subtitle = "Track · ${t.subtitle()}") }
+        items(ui.results.series, { "s-" + it.id }) { s -> LibraryRow(s.altTitle.ifEmpty { s.title }, s.describe(names[s.providerId]?.name), { vm.run { nav.go(Route.Series(s.id)) } }, artworkUrl = s.artworkUrl, size = 48.dp) { Chevron() } }
+        items(ui.results.tracks, { "t-" + it.id }) { t -> TrackRow(t, { vm.play(ui.results.tracks, t) }, subtitle = listOfNotNull(t.subtitle(), names[t.providerId]?.name).joinToString(" · ")) }
         items(ui.results.artists, { "a-" + it.id }) { a -> LibraryRow(a.name, a.role, { nav.go(Route.Artist(a.id)) }, artworkUrl = a.imageUrl, round = true, size = 48.dp) }
     }
 }
 
 @Composable
 private fun Results(ui: SearchUi.Results, vm: SearchViewModel) {
+    val names = LocalProviders.current
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     val playing by vm.playing.collectAsStateWithLifecycle()
@@ -208,21 +246,23 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel) {
     val top = r.series.firstOrNull()
     LazyColumn(contentPadding = PaddingValues(bottom = Space.lg)) {
         item { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.xs), Arrangement.spacedBy(Space.sm)) { SearchFilter.entries.forEach { f -> Chip(f.label, f == filter, { filter = f }) } } }
+        if (ui.failures.isNotEmpty()) item { SText("Not searched: " + ui.failures.joinToString { "${it.name} (${it.message.lowercase()})" }, Modifier.padding(horizontal = Space.md, vertical = Space.xs), Type.label, c.textSecondary) }
         if (filter == SearchFilter.ALL && top != null) item {
             SectionTitle("Top result", Modifier.padding(bottom = Space.sm), Type.titleMd.copy(fontWeight = FontWeight.Bold))
             Row(Modifier.padding(horizontal = Space.md).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.surface).clickable { nav.go(Route.Series(top.id)) }.padding(Space.s12), Arrangement.spacedBy(Space.md), Alignment.CenterVertically) {
                 Artwork(top.artworkUrl, Modifier.size(64.dp))
-                Column(Modifier.weight(1f)) { SText(top.title, style = Type.titleLg, maxLines = 1); SText("${top.kind.label} · ${top.artistName} · ${top.trackCount} ${top.kind.itemNoun}", style = Type.label, color = c.textSecondary, maxLines = 1) }
+                Column(Modifier.weight(1f)) { SText(top.title, style = Type.titleLg, maxLines = 1); SText(top.describe(names[top.providerId]?.name), style = Type.label, color = c.textSecondary, maxLines = 1) }
                 PlayFab(false, { vm.playSeries(top) }, size = 44.dp)
             }
             Spacer(Modifier.height(Space.s12))
         }
         val tracks = when (filter) { SearchFilter.ALL -> r.tracks.take(5); SearchFilter.TRACKS -> r.tracks; else -> emptyList() }
-        items(tracks, { "t-" + it.id }) { t -> TrackRow(t, { vm.play(r.tracks, t) }, active = t.id == playing, subtitle = "Track · ${t.subtitle()}") }
+        items(tracks, { "t-" + it.id }) { t -> TrackRow(t, { vm.play(r.tracks, t) }, active = t.id == playing, subtitle = listOfNotNull(t.subtitle(), names[t.providerId]?.name).joinToString(" · ")) }
         if (filter == SearchFilter.ALL || filter == SearchFilter.ARTISTS) items(r.artists, { "a-" + it.id }) { a -> LibraryRow(a.name, "Artist / ${a.role}", { nav.go(Route.Artist(a.id)) }, artworkUrl = a.imageUrl, round = true, size = 48.dp) }
         val series = when (filter) { SearchFilter.ALL -> r.series.drop(1); SearchFilter.ALBUMS -> r.series; else -> emptyList() }
-        items(series, { "s-" + it.id }) { s -> LibraryRow(if (s.altTitle.isEmpty()) s.title else "${s.title} (${s.altTitle})", "${s.kind.label} · ${s.artistName} · ${s.trackCount} ${s.kind.itemNoun}", { nav.go(Route.Series(s.id)) }, artworkUrl = s.artworkUrl, size = 48.dp) }
+        items(series, { "s-" + it.id }) { s -> LibraryRow(if (s.altTitle.isEmpty()) s.title else "${s.title} (${s.altTitle})", s.describe(names[s.providerId]?.name), { nav.go(Route.Series(s.id)) }, artworkUrl = s.artworkUrl, size = 48.dp) }
         if (filter == SearchFilter.ALL || filter == SearchFilter.PLAYLISTS) items(ui.playlists, { "p-${it.id}" }) { p -> LibraryRow(p.name, "Playlist · ${p.trackCount} tracks", { nav.go(Route.Playlist(p.id)) }, artworkUrl = p.artworkUrl, size = 48.dp) }
+        if (ui.more) item(key = "more") { Box(Modifier.fillMaxWidth().padding(Space.md), Alignment.Center) { Pill(if (ui.loadingMore) "Loading…" else "Show more", vm::more, style = PillStyle.ELEVATED, enabled = !ui.loadingMore) } }
         val none = when (filter) { SearchFilter.ALL -> false; SearchFilter.TRACKS -> r.tracks.isEmpty(); SearchFilter.ARTISTS -> r.artists.isEmpty(); SearchFilter.ALBUMS -> r.series.isEmpty(); SearchFilter.PLAYLISTS -> ui.playlists.isEmpty() }
         if (none) item { SText("No ${filter.label.lowercase()} match \"${ui.query}\"", Modifier.padding(Space.lg).fillMaxWidth(), color = c.textSecondary, align = androidx.compose.ui.text.style.TextAlign.Center) }
     }

@@ -25,7 +25,7 @@ class JourneyTest {
     private val player get() = app.player()
     private val state get() = player.state.value
 
-    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular Hindi Discourses")) }
+    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular in Hindi")) }
     @After fun stop() { app.provider().failStreams = false; onMain { player.togglePlay().takeIf { state.isPlaying } } }
 
     private fun position(): Long { var p = 0L; runBlocking { p = player.position.first() }; return p }
@@ -86,10 +86,10 @@ class JourneyTest {
     }
 
     @Test fun catalogLanguagesCanBeSwitched() {
-        rule.go(Route.Appearance); rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitUntil(5_000) { rule.onAllNodesWithText("Popular Hindi Discourses").fetchSemanticsNodes().isEmpty() }
+        rule.go(Route.Appearance); rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitUntil(5_000) { rule.onAllNodesWithText("Popular in Hindi").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithText("Hindi").assertDoesNotExist(); assertTrue(runBlocking { app.catalog().search("गीता", 5) }.getOrThrow().series.isEmpty())
         rule.go(Route.Appearance); rule.onNodeWithText("English").performClick(); assertTrue("one language always stays on", runBlocking { app.settings().settings.first() }.showEnglish)
-        rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitFor(hasText("Popular Hindi Discourses"))
+        rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitFor(hasText("Popular in Hindi"))
     }
 
     @Test fun sleepTimers() {
@@ -100,7 +100,7 @@ class JourneyTest {
     @Test fun autoplayOffStopsAfterTheTrack() { runBlocking { app.settings().update { it.copy(autoplayNext = false) } }; play("dynamic", 2); onMain { player.seekTo(28_500) }; until("stopped") { !state.isPlaying && position() > 29_500 }; Thread.sleep(1_500); assertFalse(state.isPlaying); assertEquals("dynamic-3", state.current?.id) }
 
     @Test fun brokenStreamShowsErrorAndRecovers() {
-        runBlocking { app.audio().clearCache() }; app.provider().failStreams = true; val t = series("zen-manifesto"); onMain { player.play(t, 0, "Zen") }; rule.go(Route.NowPlaying)
+        app.provider().failStreams = true; val t = series("zen-manifesto"); onMain { player.play(t, 0, "Zen") }; rule.go(Route.NowPlaying)
         until("buffering while retrying") { state.isBuffering }; rule.waitFor(hasText("BUFFERING", substring = true)); shot("s05_buffering"); until("error", 40_000) { state.error != null }; rule.waitFor(hasText("Couldn't play this track")); shot("s06_error")
         app.provider().failStreams = false; rule.onNodeWithText("Retry Playback").performClick(); until("recovered") { state.isPlaying }
     }
@@ -108,7 +108,7 @@ class JourneyTest {
     @Test fun downloadsPlayWithoutTheProvider() {
         val t = series("kundalini").first(); runBlocking { app.downloads().enqueue(listOf(t.id)) }; until("downloaded", 40_000) { runBlocking { app.downloads().status(t.id).first() }?.status == DownloadStatus.COMPLETED }
         rule.waitFor(hasText("is ready for offline listening", substring = true)); shot("s08_download_completed")
-        assertTrue(File(runBlocking { app.downloads().localPath(t.id) }!!).length() > 100_000); app.provider().failStreams = true; runBlocking { app.audio().clearCache() }; play("kundalini"); Thread.sleep(1_500); assertNull(state.error); assertTrue(position() > 500)
+        assertTrue(File(runBlocking { app.downloads().localPath(t.id) }!!).length() > 100_000); app.provider().failStreams = true; play("kundalini"); Thread.sleep(1_500); assertNull(state.error); assertTrue(position() > 500)
     }
 
     @Test fun searchLikeAndPlaylist() {

@@ -26,11 +26,12 @@ android {
         applicationId = "com.sonivo.audio"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
         buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
+        buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${setting("SONIVO_JAMENDO_CLIENT_ID")}\"")
         buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")
         buildConfigField("boolean", "OSHOWORLD_DOWNLOADS", setting("SONIVO_OSHOWORLD_DOWNLOADS_PERMITTED", "false"))
     }
@@ -78,6 +79,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":data"))
     implementation(project(":provider:oshoworld"))
+    implementation(project(":provider:online"))
     debugImplementation(project(":provider:mock"))
     implementation(project(":service:playback"))
     implementation(project(":service:widget"))
@@ -91,6 +93,7 @@ dependencies {
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.work.runtime)
     implementation(libs.coil.network)
+    implementation(libs.coil.compose)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)

@@ -40,6 +40,13 @@ class LibraryRepositoryImpl @Inject constructor(private val dao: LibraryDao) : L
 }
 
 @Singleton
+class FeedStoreImpl @Inject constructor(private val dao: FeedDao) : FeedStore {
+    override fun feeds() = dao.feeds().map { l -> l.map { PodcastFeed(it.url, it.title, it.addedAt) } }
+    override suspend fun add(feed: PodcastFeed) = dao.add(PodcastFeedEntity(feed.url, feed.title, feed.addedAt))
+    override suspend fun remove(url: String) = dao.remove(url)
+}
+
+@Singleton
 class PlaylistRepositoryImpl @Inject constructor(private val dao: PlaylistDao) : PlaylistRepository {
     override fun playlists() = dao.playlists().map { l -> l.map { it.toModel() } }
     override fun playlist(id: Long) = dao.playlist(id).map { it?.toModel() }

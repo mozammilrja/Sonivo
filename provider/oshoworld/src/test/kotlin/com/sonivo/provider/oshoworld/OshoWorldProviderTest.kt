@@ -43,29 +43,29 @@ class OshoWorldProviderTest {
     @Test fun `the longer language is loaded completely`() = runBlocking {
         val all = mutableListOf<AudioSeries>(); var p = 0
         do { val r = provider.getSeriesPage(p++); all += r.items } while (r.hasMore)
-        assertEquals(listOf("adhyatam", "bird-1", "bird-2", "bird-3"), all.map { it.id }); assertEquals(ContentLanguage.HINDI, all[0].language); assertEquals(server.url("/uploads/a.jpg").toString(), all[0].artworkUrl)
+        assertEquals(4, provider.home().size); assertEquals(listOf("adhyatam", "bird-1", "bird-2", "bird-3"), all.map { it.id }); assertEquals(ContentLanguage.HINDI, all[0].language); assertEquals(server.url("/uploads/a.jpg").toString(), all[0].artworkUrl)
         assertEquals("https://oshoworld.com/adhyatam", all[0].sourceUrl); assertTrue(token.all { it == "Bearer secret" })
     }
 
     @Test fun `tracks come from all pages and foreign hosts are refused`() = runBlocking {
-        val t = provider.getTracks("adhyatam")
+        val t = provider.tracks("adhyatam")
         assertEquals(listOf(1, 2, 3), t.map { it.number }); assertEquals(6_977_000, t[0].durationMs); assertEquals(0, t[1].durationMs)
         assertEquals(listOf(true, false, false), t.map { it.available })
-        assertEquals(server.url("/media/One%201.mp3").toString(), (provider.getStreamUrl("a-1") as StreamResult.Available).url)
+        assertEquals(server.url("/media/One%201.mp3").toString(), (provider.resolveStream("a-1") as StreamResult.Available).url)
     }
 
     @Test fun `downloads need permission`() = runBlocking {
-        assertFalse((provider.getStreamUrl("a-1") as StreamResult.Available).downloadable)
-        assertTrue((create(true).getStreamUrl("a-1") as StreamResult.Available).downloadable)
+        assertFalse((provider.resolveStream("a-1") as StreamResult.Available).downloadable)
+        assertTrue((create(true).resolveStream("a-1") as StreamResult.Available).downloadable)
     }
 
     @Test fun `failures are distinguished`() = runBlocking {
-        assertNull(provider.getSeries("missing"))
-        assertThrows(CatalogException::class.java) { runBlocking { provider.getTracks("broken") } }
+        assertNull(provider.series("missing"))
+        assertThrows(CatalogException::class.java) { runBlocking { provider.tracks("broken") } }
         status = 403; assertThrows(CatalogException::class.java) { runBlocking { provider.getSeriesPage(0) } }
         status = 500; assertThrows(IOException::class.java) { runBlocking { provider.getSeriesPage(0) } }
         val off = OshoWorldProvider(OkHttpClient(), OshoWorldProvider.Config(""))
-        assertFalse(off.info.connected); assertNull("no link without consent", off.info.website); assertTrue(provider.info.connected)
+        assertTrue(off.access is ProviderAccess.Blocked); assertEquals(ProviderAccess.Ready, provider.access);
         assertEquals(OshoWorldProvider.NOT_CONFIGURED, assertThrows(CatalogException::class.java) { runBlocking { off.getSeriesPage(0) } }.message)
     }
 }

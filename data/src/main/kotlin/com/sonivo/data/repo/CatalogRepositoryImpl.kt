@@ -3,6 +3,7 @@ package com.sonivo.data.repo
 import com.sonivo.core.model.*
 import com.sonivo.data.db.*
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -18,24 +19,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Screens read the local copy; the sources behind [manager] fill it. */
 @Singleton
-class CatalogRepositoryImpl @Inject constructor(
-    private val source: AudioCatalogProvider,
-    private val dao: CatalogDao,
-    private val settings: SettingsRepository,
-) : CatalogRepository {
-    override val provider get() = source.info
+class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderManager, private val dao: CatalogDao, private val settings: SettingsRepository) : CatalogRepository {
     override val sync = MutableStateFlow(SyncState())
+    override val sources = manager.states
     private val refreshLock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** The languages switched off under Appearance & Language are hidden everywhere the user browses. */
-    private fun Flow<List<SeriesEntity>>.visible() = combine(settings.settings) { list, s -> list.filter { it.language.isVisible(s) }.map(SeriesEntity::toModel) }
-    private fun ContentLanguage.isVisible(s: UserSettings) = when (this) {
+    /** Languages and sources that are switched off are hidden everywhere the listener browses. */
+    private fun visible(provider: String, language: ContentLanguage, s: UserSettings) = manager.isEnabled(provider, s.providerChoices) && when (language) {
         ContentLanguage.HINDI -> s.showHindi
         ContentLanguage.ENGLISH -> s.showEnglish
         ContentLanguage.NONE -> true
     }
+    private fun Flow<List<SeriesEntity>>.visible() = combine(settings.settings) { list, s -> list.filter { visible(it.providerId, it.language, s) }.map(SeriesEntity::toModel) }
 
     override fun categories() = dao.categories().map { l -> l.map { it.toModel() } }
     override fun category(id: String) = dao.category(id).map { it?.toModel() }
@@ -45,24 +43,40 @@ class CatalogRepositoryImpl @Inject constructor(
     override fun tracks(seriesId: String) = dao.tracks(seriesId).map { l -> l.map { it.toModel() } }
     override fun artist(id: String) = dao.artist(id).map { it?.toModel() }
     override fun seriesByArtist(artistId: String) = dao.seriesByArtist(artistId).visible()
-    override fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int) = dao.tracksOfKinds(kinds, limit).map { l -> l.map { it.toModel() } }
+    override fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int) = dao.tracksOfKinds(kinds, limit * 3).combine(settings.settings) { l, s -> l.filter { visible(it.providerId, it.language, s) }.take(limit).map { it.toModel() } }
     override suspend fun track(id: String) = tracksByIds(listOf(id)).firstOrNull()
     override suspend fun tracksByIds(ids: List<String>): List<AudioTrack> {
         // SQLite limits the number of bound values per statement.
         val found = ids.distinct().chunked(500).flatMap { dao.tracksByIds(it) }.associateBy { it.id }
         return ids.mapNotNull { found[it]?.toModel() }
     }
+    override fun providerInfo(id: String) = manager.info(id)
 
     override suspend fun ensureTracks(seriesId: String): Result<Unit> = attempt {
+        var series = dao.seriesNow(seriesId)
         val have = dao.trackCount(seriesId)
-        val expected = dao.expectedTracks(seriesId) ?: 0
-        if (have == 0 || have < expected) storeTracks(seriesId)
+        // New podcast episodes appear any time; other series only change with a sync.
+        val changing = series?.kind == SeriesKind.PODCAST
+        if (have > 0 && have >= (series?.trackCount ?: 0) && !changing) return@attempt
+        if (series == null) manager.series(seriesId)?.let { remember(listOf(it)); series = dao.seriesNow(seriesId) }
+        try { dao.replaceTracks(seriesId, manager.tracks(seriesId).map { it.toEntity() }) } catch (e: IOException) { if (have == 0) throw e }
     }
 
-    private suspend fun storeTracks(seriesId: String) {
-        val tracks = source.getTracks(seriesId)
-        dao.putTracks(tracks.map { it.toEntity() })
-        if (tracks.isNotEmpty()) dao.dropTracksExcept(seriesId, tracks.map { it.id })
+    /** Keeps found series for their pages without putting them on the home page. */
+    private suspend fun remember(found: List<AudioSeries>, position: Int = 1_000_000) {
+        dao.addSeries(found.mapIndexed { i, s -> s.toEntity(position + i, atHome = false) })
+        dao.addArtists(artistsOf(found))
+    }
+
+    private fun artistsOf(series: List<AudioSeries>) = series.distinctBy { it.artistId }.map { s ->
+        Artist(s.artistId, s.artistName, when (s.kind) { SeriesKind.AUDIOBOOK -> "Author"; SeriesKind.PODCAST -> "Publisher"; SeriesKind.STATION -> "Radio"; SeriesKind.SERIES -> "Speaker"; else -> "Artist" }, s.artworkUrl).toEntity()
+    }
+
+    override suspend fun loadMore(categoryId: String, page: Int): Result<Boolean> = attempt {
+        val p = manager.browse(categoryId, page)
+        remember(p.series, 1_000_000 + page * 1_000)
+        dao.putLinks(p.series.map { SeriesCategoryEntity(it.id, categoryId) })
+        p.hasMore
     }
 
     /** Runs to its end even when the screen that asked for it is closed: the first sync starts on the splash screen. */
@@ -71,20 +85,19 @@ class CatalogRepositoryImpl @Inject constructor(
     private suspend fun runRefresh(): Result<Unit> = refreshLock.withLock {
         sync.value = SyncState(running = true)
         val result = attempt {
-            val categories = source.getCategories()
-            val artists = source.getArtists()
-            val series = LinkedHashMap<String, AudioSeries>()
-            var page = 0
-            do {
-                val p = source.getSeriesPage(page++)
-                p.items.forEach { series[it.id] = it }
-                sync.value = SyncState(true, series.size, maxOf(p.total, series.size))
-            } while (p.hasMore && page < 1_000) // a page may be empty while another part of the catalog continues
+            val enabled = manager.enabled()
+            if (enabled.isEmpty()) { dao.replaceHome(emptySet(), emptySet(), emptyList(), emptyList(), emptyList(), emptyList()); throw CatalogException("No audio source is connected.") }
+            val loaded = AtomicInteger()
+            val answers = manager.home { n -> loaded.addAndGet(n).let { sync.value = SyncState(true, it, it) } }
+            val parts = answers.mapNotNull { it.getOrNull() }
+            if (parts.isEmpty()) throw answers.first().exceptionOrNull()!!
+            // Series of all sources take turns, so none fills the home page alone.
+            val series = ProviderManager.interleave(parts.map { it.series })
             if (series.isEmpty()) throw CatalogException("The catalog is empty")
-            dao.replaceCatalog(
-                categories.mapIndexed { i, c -> c.toEntity(i) }, artists.map { it.toEntity() },
-                series.values.mapIndexed { i, s -> s.toEntity(i) },
-                series.values.flatMap { s -> s.categoryIds.map { SeriesCategoryEntity(s.id, it) } },
+            val named = parts.flatMap { it.artists }.map { it.toEntity() }
+            dao.replaceHome(
+                enabled.map { it.info.id }.toSet(), parts.map { it.provider.id }.toSet(), parts.flatMap { it.categories }.distinctBy { it.id }.mapIndexed { i, c -> c.toEntity(i) },
+                (named + artistsOf(series)).distinctBy { it.id }, series.mapIndexed { i, s -> s.toEntity(i) }, series.flatMap { s -> s.categoryIds.map { SeriesCategoryEntity(s.id, it) } },
             )
             settings.update { it.copy(lastSyncAt = System.currentTimeMillis()) }
         }
@@ -93,31 +106,39 @@ class CatalogRepositoryImpl @Inject constructor(
     }
 
     override suspend fun isEmpty() = dao.seriesCount() == 0
+    override suspend fun clearMetadata() { dao.clearCategories(); manager.enabled().forEach { dao.leaveHome(it.info.id) }; dao.tidy(); settings.update { it.copy(lastSyncAt = 0) } }
 
-    override suspend fun search(query: String, limit: Int): Result<SearchResults> {
-        val local = searchLocal(query, limit)
-        val remote = attempt { source.search(query) }
-        remote.getOrNull()?.let { found -> if (found.isNotEmpty()) dao.putTracks(found.map { it.toEntity() }) }
-        val tracks = (local.tracks + remote.getOrDefault(emptyList())).distinctBy { it.id }.take(limit)
-        val merged = local.copy(tracks = tracks)
-        // Stored matches are still useful when the network fails; only report the failure if there is nothing to show.
-        return if (merged.isEmpty && remote.isFailure) Result.failure(remote.exceptionOrNull()!!) else Result.success(merged)
+    override suspend fun search(request: SearchRequest, provider: String?): SearchOutcome {
+        val s = settings.settings.first()
+        fun fits(id: String, language: ContentLanguage, type: AudioType) = visible(id, language, s) && (provider == null || provider == id) && (request.language == null || language == request.language) && (request.type == AudioType.ALL || type == request.type)
+        val known = if (request.page > 0) NOTHING else local(request.query, 60)
+        val remote = manager.search(request, provider)
+        dao.putTracks(remote.results.tracks.map { it.toEntity() })
+        remember(remote.results.series)
+        val series = (known.series + remote.results.series).distinctBy { it.id }.filter { fits(it.providerId, it.language, typeOf(it.kind)) }
+        val tracks = (known.tracks + remote.results.tracks).distinctBy { it.id }.filter { fits(it.providerId, it.language, typeOf(it.kind)) }
+        return remote.copy(results = SearchResults(tracks, series, if (request.type == AudioType.ALL && provider == null) known.artists else emptyList()))
     }
 
-    override suspend fun suggestions(query: String) = searchLocal(query, 3)
+    override suspend fun search(query: String, limit: Int): Result<SearchResults> = attempt {
+        val o = search(SearchRequest(query))
+        // Stored matches are still useful when the network fails; only report the failure if there is nothing to show.
+        if (o.results.isEmpty && o.failures.isNotEmpty()) throw IOException(o.failures.joinToString { it.name })
+        o.results.copy(tracks = o.results.tracks.take(limit))
+    }
 
-    private suspend fun searchLocal(query: String, limit: Int): SearchResults {
+    override suspend fun suggestions(query: String): SearchResults {
+        val s = settings.settings.first()
+        return local(query, 12).let { r -> SearchResults(r.tracks.filter { visible(it.providerId, it.language, s) }.take(3), r.series.filter { visible(it.providerId, it.language, s) }.take(5), r.artists.take(3)) }
+    }
+
+    private suspend fun local(query: String, limit: Int): SearchResults {
         val raw = query.trim().lowercase()
-        if (raw.isEmpty()) return SearchResults(emptyList(), emptyList(), emptyList())
+        if (raw.isEmpty()) return NOTHING
         val a = like(raw)
         val folded = SearchText.fold(raw)
         val b = if (folded.isEmpty()) a else like(folded)
-        val s = settings.settings.first()
-        return SearchResults(
-            dao.searchTracks(a, b, limit).filter { it.language.isVisible(s) }.map { it.toModel() },
-            dao.searchSeries(a, b, 20).filter { it.language.isVisible(s) }.map { it.toModel() },
-            dao.searchArtists(a, b, 10).map { it.toModel() },
-        )
+        return SearchResults(dao.searchTracks(a, b, limit).map { it.toModel() }, dao.searchSeries(a, b, 30).map { it.toModel() }, dao.searchArtists(a, b, 10).map { it.toModel() })
     }
 
     private fun like(s: String) = "%" + s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
@@ -132,15 +153,18 @@ class CatalogRepositoryImpl @Inject constructor(
 
     override suspend fun transcript(trackId: String): List<TranscriptLine> {
         dao.transcript(trackId).let { stored -> if (stored.isNotEmpty()) return stored.map { TranscriptLine(it.startMs, it.text) } }
-        val lines = attempt { source.getTranscript(trackId) }.getOrDefault(emptyList())
+        val lines = attempt { manager.transcript(trackId) }.getOrDefault(emptyList())
         if (lines.isNotEmpty()) dao.putTranscript(lines.map { TranscriptEntity(trackId, it.startMs, it.text) })
         return lines
     }
-    override suspend fun stream(trackId: String) = source.getStreamUrl(trackId)
+    override suspend fun stream(trackId: String) = manager.resolve(trackId)
 
     companion object {
+        private val NOTHING = SearchResults(emptyList(), emptyList(), emptyList())
+        fun typeOf(k: SeriesKind) = when (k) { SeriesKind.STATION -> AudioType.RADIO; SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST -> AudioType.SPOKEN; else -> AudioType.MUSIC }
+        fun typeOf(k: TrackKind) = when (k) { TrackKind.RADIO -> AudioType.RADIO; TrackKind.DISCOURSE -> AudioType.SPOKEN; else -> AudioType.MUSIC }
         fun describe(e: Throwable) = when (e) {
-            is IOException -> "Couldn't reach the catalog. Check your connection."
+            is IOException -> "Couldn't reach the audio sources. Check your connection."
             is CatalogException -> e.message ?: "Catalog error"
             else -> "Something went wrong while loading the catalog."
         }

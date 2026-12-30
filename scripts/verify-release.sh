@@ -10,10 +10,11 @@ badging=$("$BT/aapt2" dump badging "$APK"); files=$(unzip -l "$APK"); res=$("$BT
 check "package is com.sonivo.audio" 'grep -q "package: name=.com.sonivo.audio. " <<<"$badging"'
 check "not debuggable" '! grep -q application-debuggable <<<"$badging"'
 check "no sample audio" '! grep -q "raw/sample_" <<<"$res"'
-check "no sample provider or developer tools" '! unzip -p "$APK" "*.dex" | grep -aqE "MockProvider|SwitchableProvider|DeveloperViewModel"'
+check "no sample provider or developer tools" '! unzip -p "$APK" "*.dex" | grep -aqE "MockProvider|SampleProvider|DeveloperViewModel|sonivo\.invalid"'
 check "no unconfirmed artwork" '! grep -q "drawable/art_" <<<"$res"'
 V=$(grep -oE 'versionName = "[^"]+' app/build.gradle.kts | cut -d'"' -f2); C=$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | grep -oE '[0-9]+')
 check "version $V ($C)" 'grep -q "versionCode=.$C. versionName=.$V." <<<"$badging"'
+check "no test server address" '! unzip -p "$APK" "*.dex" | grep -aqE "127\.0\.0\.1|localhost:|10\.0\.2\.2"'
 check "cleartext traffic stays off" '! grep -q network_security <<<"$res"'
 echo "permissions:"; grep uses-permission: <<<"$badging" | sed "s/.*name='\([^']*\)'.*/      \1/"
 if "$BT/apksigner" verify "$APK" >/dev/null 2>&1; then echo "ok    signed: $("$BT/apksigner" verify --print-certs "$APK" | head -1)"; 

@@ -1,0 +1,112 @@
+package com.sonivo.core.model
+
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeout
+
+/** Asks the sources, several at once and each with its own time limit, so a slow or broken one never holds up the rest. */
+class ProviderManager(private val registry: ProviderRegistry, private val choices: Flow<Map<String, Boolean>>, private val timeoutMs: Long = 20_000) {
+    private data class Seen(val health: ProviderHealth, val detail: String = "")
+    private val seen = MutableStateFlow<Map<String, Seen>>(emptyMap())
+
+    val states: Flow<List<ProviderState>> = combine(choices, seen) { chosen, seen ->
+        registry.all.map { p ->
+            val on = isOn(p, chosen)
+            val blocked = p.access as? ProviderAccess.Blocked
+            val s = seen[p.info.id] ?: Seen(ProviderHealth.NOT_LOADED)
+            ProviderState(p.info, on, if (blocked != null) ProviderHealth.BLOCKED else if (!on) ProviderHealth.OFF else s.health, blocked?.reason ?: if (on) s.detail else "")
+        }
+    }
+
+    private fun isOn(p: AudioProvider, chosen: Map<String, Boolean>) = p.access == ProviderAccess.Ready && (chosen[p.info.id] ?: p.info.onByDefault)
+    fun isEnabled(id: String, chosen: Map<String, Boolean>) = registry[id]?.let { isOn(it, chosen) } == true
+    fun name(id: String) = registry[id]?.info?.name.orEmpty()
+    fun info(id: String) = registry[id]?.info
+    suspend fun enabled(): List<AudioProvider> = choices.first().let { c -> registry.all.filter { isOn(it, c) } }
+
+    private suspend fun <T> ask(p: AudioProvider, block: suspend AudioProvider.() -> T): Result<T> = try {
+        Result.success(withTimeout(timeoutMs) { p.block() })
+    } catch (e: TimeoutCancellationException) {
+        Result.failure(IOException("${p.info.name} took too long to answer"))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private suspend fun <T> askAll(only: String? = null, block: suspend AudioProvider.() -> T): List<Pair<AudioProvider, Result<T>>> = coroutineScope {
+        enabled().filter { only == null || it.info.id == only }.map { p -> async { p to ask(p, block) } }.awaitAll()
+    }
+
+    class HomePart(val provider: ProviderInfo, val series: List<AudioSeries>, val categories: List<AudioCategory>, val artists: List<Artist>)
+
+    /** A source only counts as connected once it has really delivered series. */
+    suspend fun home(onDone: (loaded: Int) -> Unit = {}): List<Result<HomePart>> = coroutineScope {
+        enabled().map { p ->
+            async {
+                val id = p.info.id
+                seen.update { it + (id to Seen(ProviderHealth.LOADING)) }
+                val r = ask(p) { HomePart(info, home().map { it.global(info) }, categories(), artists().map { a -> a.copy(id = ProviderIds.global(id, a.id)) }) }
+                val part = r.getOrNull()
+                seen.update { it + (id to when {
+                    part == null -> Seen(ProviderHealth.FAILED, describe(r.exceptionOrNull()))
+                    part.series.isEmpty() -> Seen(ProviderHealth.NOT_LOADED, "Nothing here yet")
+                    else -> Seen(ProviderHealth.CONNECTED, "${part.series.size} titles loaded")
+                }) }
+                part?.let { onDone(it.series.size) }
+                r
+            }
+        }.awaitAll()
+    }
+
+    suspend fun search(request: SearchRequest, only: String? = null): SearchOutcome {
+        val answers = askAll(only) { search(request) }
+        val pages = answers.mapNotNull { (p, r) -> r.getOrNull()?.let { p to it } }
+        return SearchOutcome(
+            // One from each source in turn, so a big catalog doesn't bury the others.
+            SearchResults(interleave(pages.map { (p, x) -> x.tracks.map { it.global(p.info) } }), interleave(pages.map { (p, x) -> x.series.map { it.global(p.info) } }), emptyList()),
+            answers.mapNotNull { (p, r) -> r.exceptionOrNull()?.let { ProviderFailure(p.info.id, p.info.name, describe(it)) } }, pages.any { it.second.hasMore },
+        )
+    }
+
+    suspend fun browse(categoryId: String, page: Int): ProviderPage {
+        val answers = askAll { browse(categoryId, page) }
+        if (answers.isNotEmpty() && answers.all { it.second.isFailure }) throw answers.first().second.exceptionOrNull()!!
+        val pages = answers.mapNotNull { (p, r) -> r.getOrNull()?.let { p to it } }
+        return ProviderPage(interleave(pages.map { (p, x) -> x.series.map { it.global(p.info) } }), emptyList(), pages.any { it.second.hasMore })
+    }
+
+    suspend fun series(globalId: String): AudioSeries? = owner(globalId)?.let { p -> ask(p) { series(ProviderIds.local(globalId)) }.getOrThrow()?.global(p.info) }
+    suspend fun tracks(globalId: String): List<AudioTrack> {
+        val p = owner(globalId) ?: throw CatalogException("This audio source is switched off")
+        return ask(p) { tracks(ProviderIds.local(globalId)) }.getOrThrow().map { it.global(p.info) }
+    }
+    suspend fun transcript(globalId: String) = owner(globalId)?.let { p -> ask(p) { transcript(ProviderIds.local(globalId)) }.getOrThrow() }.orEmpty()
+    suspend fun resolve(globalId: String): StreamResult {
+        val p = owner(globalId) ?: return StreamResult.Unavailable("This audio source is switched off")
+        return ask(p) { resolveStream(ProviderIds.local(globalId)) }.getOrThrow()
+    }
+
+    private suspend fun owner(globalId: String): AudioProvider? = ProviderIds.provider(globalId).let { id -> enabled().firstOrNull { it.info.id == id } }
+
+    private fun AudioSeries.global(p: ProviderInfo) = copy(id = ProviderIds.global(p.id, id), artistId = ProviderIds.global(p.id, artistId), providerId = p.id)
+    private fun AudioTrack.global(p: ProviderInfo) = copy(id = ProviderIds.global(p.id, id), seriesId = ProviderIds.global(p.id, seriesId), artistId = ProviderIds.global(p.id, artistId), providerId = p.id)
+
+    companion object {
+        fun describe(e: Throwable?) = when (e) {
+            is CatalogException -> e.message ?: "Unexpected answer"
+            is IOException -> "Couldn't be reached"
+            else -> "Something went wrong"
+        }
+        fun <T> interleave(lists: List<List<T>>): List<T> = (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+    }
+}

@@ -32,14 +32,33 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sonivo.core.model.*
 
-fun AudioSeries.subtitle() = if (kind == SeriesKind.SERIES) "$artistName · $trackCount Episodes" else "${kind.label} · $trackCount ${kind.itemNoun}"
-fun AudioTrack.subtitle() = if (durationMs > 0) "$artistName · ${Durations.clock(durationMs)}" else artistName
-fun AudioTrack.numbered() = if (kind == TrackKind.DISCOURSE) "%02d. %s".format(number, title) else title
+/** Sources often don't tell the number of tracks before the series is opened. */
+fun AudioSeries.size() = if (trackCount > 0 && kind != SeriesKind.STATION) "$trackCount ${kind.itemNoun}" else null
+fun AudioSeries.subtitle() = when (kind) {
+    SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST -> listOfNotNull(artistName, size())
+    SeriesKind.STATION -> listOf("Live", artistName)
+    else -> listOfNotNull(kind.label, size() ?: artistName)
+}.joinToString(" · ")
+fun AudioTrack.subtitle() = when {
+    kind == TrackKind.RADIO -> "Live · $artistName"
+    publishedAt > 1 -> listOfNotNull(java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(publishedAt)), Durations.clock(durationMs).takeIf { durationMs > 0 }).joinToString(" · ")
+    durationMs > 0 -> "$artistName · ${Durations.clock(durationMs)}"
+    else -> artistName
+}
+fun AudioTrack.numbered() = if (kind == TrackKind.DISCOURSE && publishedAt == 0L) "%02d. %s".format(number, title) else title
+/** For lists that mix series. */
+fun AudioTrack.shortTitle() = if (kind == TrackKind.DISCOURSE && publishedAt == 0L) "$seriesTitle #%02d".format(number) else title
+fun HistoryItem.left() = when {
+    track.kind == TrackKind.RADIO -> "Live radio"
+    completed -> "Completed"
+    track.durationMs > 0 -> "${((track.durationMs - positionMs) / 60_000).coerceAtLeast(1)} min left"
+    else -> track.artistName
+}
 fun toneOf(kind: TrackKind?, language: ContentLanguage?) = when {
-    kind == TrackKind.MEDITATION -> Tone.LAKE; kind == TrackKind.MUSIC -> Tone.MUSIC; language == ContentLanguage.ENGLISH -> Tone.ENGLISH; else -> Tone.HINDI
+    kind == TrackKind.MEDITATION || kind == TrackKind.RADIO -> Tone.LAKE; kind == TrackKind.MUSIC -> Tone.MUSIC; language == ContentLanguage.ENGLISH -> Tone.ENGLISH; else -> Tone.HINDI
 }
 fun AudioTrack.tone() = toneOf(kind, language)
-fun AudioSeries.tone() = toneOf(when (kind) { SeriesKind.SERIES -> TrackKind.DISCOURSE; SeriesKind.MEDITATION -> TrackKind.MEDITATION; else -> TrackKind.MUSIC }, language)
+fun AudioSeries.tone() = toneOf(when (kind) { SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST -> TrackKind.DISCOURSE; SeriesKind.STATION -> TrackKind.RADIO; SeriesKind.MEDITATION -> TrackKind.MEDITATION; else -> TrackKind.MUSIC }, language)
 
 /** Compact borderless track row. [showArt] is off on series pages, where every row would repeat the cover. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -95,7 +114,7 @@ private val categoryArt = mapOf(
 )
 
 /** Without cleared pictures the tiles show a symbol. */
-private val categoryIcon = mapOf("hindi" to R.drawable.ic_translate, "english" to R.drawable.ic_subtitles, "music" to R.drawable.ic_album, "meditation" to R.drawable.ic_bedtime)
+private val categoryIcon = mapOf("hindi" to R.drawable.ic_translate, "english" to R.drawable.ic_subtitles, "music" to R.drawable.ic_album, "meditation" to R.drawable.ic_bedtime, "radio" to R.drawable.ic_cast, "podcasts" to R.drawable.ic_headphones, "poetry" to R.drawable.ic_favorite, "history" to R.drawable.ic_history, "mystery" to R.drawable.ic_search)
 
 @Composable
 fun CategoryTile(category: AudioCategory, onClick: () -> Unit, modifier: Modifier = Modifier) =

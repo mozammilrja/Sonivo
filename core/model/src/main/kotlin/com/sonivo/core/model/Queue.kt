@@ -21,6 +21,7 @@ data class PlayerState(
     val index: Int = -1,
 ) {
     val upNext: List<AudioTrack> get() = if (index < 0) emptyList() else queue.drop(index + 1)
+    val isLive: Boolean get() = current?.kind == TrackKind.RADIO
     val isDiscourse: Boolean get() = current?.kind == TrackKind.DISCOURSE
 }
 

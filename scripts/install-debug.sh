@@ -5,7 +5,7 @@ set -uo pipefail
 source "$(dirname "$0")/env.sh"
 PKG=com.sonivo.audio.debug
 command -v adb >/dev/null || { echo "ADB is not installed. Get the Android platform-tools: https://developer.android.com/tools/releases/platform-tools"; exit 2; }
-APK=${APK:-}; for f in dist/sonivo-1.0.0-debug.apk app/build/outputs/apk/debug/app-debug.apk; do [ -z "$APK" ] && [ -f "$f" ] && APK=$f; done
+APK=${APK:-}; for f in $(ls -t dist/sonivo-*-debug.apk 2>/dev/null | head -1) app/build/outputs/apk/debug/app-debug.apk; do [ -z "$APK" ] && [ -f "$f" ] && APK=$f; done
 [ -f "$APK" ] || { echo "No debug APK found. Run scripts/build-debug.sh first."; exit 2; }
 adb start-server >/dev/null 2>&1
 list() { adb devices | awk 'NR>1 && $2=="device"{print $1}'; }

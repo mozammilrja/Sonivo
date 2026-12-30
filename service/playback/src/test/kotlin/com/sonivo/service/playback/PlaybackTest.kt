@@ -14,11 +14,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = android.app.Application::class)
 class PlaybackTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val track = AudioTrack("s/1 ?", "s", "गीता", 7, "विषाद", "Vishad", "osho", "Osho", 60_000, "art:ripple", TrackKind.DISCOURSE, ContentLanguage.HINDI)
+    private val track = AudioTrack("s/1 ?", "s", "गीता", 7, "विषाद", "Vishad", "osho", "Osho", 60_000, "art:ripple", TrackKind.DISCOURSE, ContentLanguage.HINDI, true, "archive", Rights("CC BY 4.0", "https://l", "By A"), StreamType.HLS, true)
 
     @Test fun `tracks survive the trip through the media session`() {
         val item = MediaItems.of(context, track, "Ctx"); assertEquals(track, MediaItems.track(item)); assertEquals("Ctx", MediaItems.context(item)); assertEquals("07. विषाद", item.mediaMetadata.title)
-        assertEquals("android.resource://${context.packageName}/drawable/art_ripple", item.mediaMetadata.artworkUri.toString()); assertNull(MediaItems.track(null))
+        assertEquals("android.resource://${context.packageName}/drawable/art_ripple", item.mediaMetadata.artworkUri.toString()); assertNull(MediaItems.track(null)); assertEquals("application/x-mpegURL", item.localConfiguration!!.mimeType)
     }
     @Test fun `track addresses are escaped`() { assertEquals("s/1 ?", AudioSource.trackId(AudioSource.uri("s/1 ?"))); assertNull(AudioSource.trackId(android.net.Uri.parse("https://track/x"))) }
     @Test fun `repeat modes convert both ways`() = RepeatSetting.entries.forEach { assertEquals(it, PlaybackService.repeatOf(PlaybackService.repeatMode(it))) }

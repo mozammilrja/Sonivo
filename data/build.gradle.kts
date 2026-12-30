@@ -8,10 +8,9 @@ room { schemaDirectory("$projectDir/schemas") }
 android { sourceSets["test"].assets.directories.add("$projectDir/schemas") }
 dependencies {
     api(project(":core:model"))
+    api(project(":core:network"))
     api(libs.media3.datasource)
     implementation(libs.media3.datasource.okhttp)
-    implementation(libs.media3.database)
-    implementation(libs.okhttp)
     implementation(libs.androidx.core.ktx)
     api(libs.room.runtime)
     implementation(libs.room.ktx)

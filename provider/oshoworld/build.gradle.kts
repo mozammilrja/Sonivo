@@ -4,7 +4,7 @@ plugins {
 }
 dependencies {
     api(project(":core:model"))
-    implementation(libs.okhttp)
+    api(project(":core:network"))
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.okhttp.mockwebserver)
 }

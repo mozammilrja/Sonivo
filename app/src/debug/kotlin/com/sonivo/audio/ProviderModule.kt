@@ -1,9 +1,15 @@
 package com.sonivo.audio
 
 import android.content.Context
-import com.sonivo.core.model.*
+import com.sonivo.core.model.AudioProvider
+import com.sonivo.core.model.FeedStore
+import com.sonivo.core.model.PodcastSubscriptions
+import com.sonivo.core.model.ProviderRegistry
+import com.sonivo.core.network.ProviderHttp
+import com.sonivo.core.network.UrlPolicy
+import com.sonivo.core.model.StreamResult
 import com.sonivo.provider.mock.MockProvider
-import com.sonivo.provider.oshoworld.OshoWorldProvider
+import com.sonivo.provider.online.PodcastProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -13,30 +19,23 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
 
-/** Debug builds can switch between the sample catalog and the real provider, and simulate failures. */
-@Singleton
-class SwitchableProvider @Inject constructor(@ApplicationContext context: Context, client: OkHttpClient) : AudioCatalogProvider {
-    private val prefs = context.getSharedPreferences("developer", Context.MODE_PRIVATE)
-    val mock = MockProvider(context)
-    val live = OshoWorldProvider(client, OshoWorldProvider.Config(BuildConfig.OSHOWORLD_FEED_URL, BuildConfig.OSHOWORLD_MEDIA_URL, downloadsPermitted = BuildConfig.OSHOWORLD_DOWNLOADS, accessToken = BuildConfig.OSHOWORLD_TOKEN))
-    val liveConfigured = BuildConfig.OSHOWORLD_FEED_URL.isNotEmpty()
-    var useLive: Boolean
-        get() = prefs.getBoolean("live", false)
-        set(v) = prefs.edit().putBoolean("live", v).apply()
-    @Volatile var failStreams = false
-    private val active: AudioCatalogProvider get() = if (useLive) live else mock
+private class OffByDefault(p: AudioProvider) : AudioProvider by p { override val info = p.info.copy(onByDefault = false) }
 
-    override val info get() = active.info
-    override suspend fun getCategories() = active.getCategories()
-    override suspend fun getArtists() = active.getArtists()
-    override suspend fun getSeriesPage(page: Int) = active.getSeriesPage(page)
-    override suspend fun getSeries(id: String) = active.getSeries(id)
-    override suspend fun getTracks(seriesId: String) = active.getTracks(seriesId)
-    override suspend fun search(query: String) = active.search(query)
-    override suspend fun getTranscript(trackId: String) = active.getTranscript(trackId)
-    override suspend fun getStreamUrl(trackId: String): StreamResult = if (failStreams) StreamResult.Available("https://127.0.0.1:9/unreachable") else active.getStreamUrl(trackId)
+/** The sample catalog, which can pretend that its streams are broken. */
+@Singleton
+class SampleProvider @Inject constructor(@ApplicationContext context: Context) : AudioProvider by MockProvider(context) {
+    private val mock = MockProvider(context)
+    @Volatile var failStreams = false
+    override suspend fun resolveStream(trackId: String): StreamResult = if (failStreams) StreamResult.Available("https://sonivo.invalid/unreachable") else mock.resolveStream(trackId)
 }
 
 @Module
 @InstallIn(SingletonComponent::class)
-object ProviderModule { @Provides fun provider(p: SwitchableProvider): AudioCatalogProvider = p }
+object ProviderModule {
+    @Provides @Singleton fun policy() = UrlPolicy("127.0.0.1")
+    @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy), policy, feeds)
+    @Provides fun subscriptions(p: PodcastProvider): PodcastSubscriptions = p
+    /** Debug builds start with the sample catalog; the real sources can be switched on under Audio Sources. */
+    @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider, sample: SampleProvider) =
+        (listOf<AudioProvider>(sample) + onlineProviders(client, policy, podcasts).map(::OffByDefault)).let { l -> ProviderRegistry { l } }
+}

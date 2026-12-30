@@ -12,11 +12,10 @@ FINDING AUDIO
 
 YOUR LIBRARY
 - Likes, history and playlists
-- Downloads for offline listening, where the audio source permits them
 - Two home screen widgets, light and dark theme
 
 PRIVATE
 - No account, no analytics, no advertising
 - Your library stays on your device
 
-Sonivo is independent and not affiliated with any Osho organisation. It needs a connected audio source; this version contains none.
+Audio comes directly from open sources: public-domain audiobooks and Creative Commons music at the Internet Archive, podcasts you add, and live radio if you switch it on. Sonivo is independent of them and hosts no audio.

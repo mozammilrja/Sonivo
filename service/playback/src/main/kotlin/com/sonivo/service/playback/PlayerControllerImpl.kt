@@ -72,7 +72,7 @@ class PlayerControllerImpl @Inject constructor(
     private fun describe(e: PlaybackException): String = when (e.errorCode) {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Stream interrupted due to a temporary server or network error."
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FAILED -> "This audio format can't be played on your device."
-        else -> if (generateSequence<Throwable>(e) { it.cause }.any { it is TrackUnavailableException }) "This track is currently unavailable from the source catalog." else "Stream interrupted due to a temporary server or network error."
+        else -> if (generateSequence<Throwable>(e) { it.cause }.any { it is TrackUnavailableException || it is com.sonivo.core.network.UnexpectedContentException || it is com.sonivo.core.network.UnsafeUrlException }) "This audio is currently unavailable from its source." else "Stream interrupted due to a temporary server or network error."
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -102,8 +102,8 @@ class PlayerControllerImpl @Inject constructor(
     }
     override fun next() = run { it.seekToNext() }
     override fun previous() = run { it.seekToPrevious() }
-    override fun seekTo(ms: Long) = run { it.seekTo(ms) }
-    override fun seekBy(deltaMs: Long) = run { c -> c.seekTo((c.currentPosition + deltaMs).coerceIn(0, c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
+    override fun seekTo(ms: Long) = run { if (it.isCurrentMediaItemSeekable) it.seekTo(ms) }
+    override fun seekBy(deltaMs: Long) = run { c -> if (c.isCurrentMediaItemSeekable) c.seekTo((c.currentPosition + deltaMs).coerceIn(0, c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
     override fun setSpeed(speed: Float) { scope.launch { settings.update { it.copy(discourseSpeed = speed) } } }
     override fun toggleShuffle() = run { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     override fun cycleRepeat() = run { c -> c.repeatMode = PlaybackService.repeatMode(RepeatSetting.entries.let { e -> e[(PlaybackService.repeatOf(c.repeatMode).ordinal + 1) % e.size] }) }

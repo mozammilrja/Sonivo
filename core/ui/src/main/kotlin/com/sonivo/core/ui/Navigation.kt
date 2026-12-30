@@ -2,6 +2,7 @@ package com.sonivo.core.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.sonivo.core.model.AudioTrack
+import com.sonivo.core.model.ProviderInfo
 import kotlinx.serialization.Serializable
 
 /** Every destination of the app. Features only know these, never each other. */
@@ -32,6 +33,7 @@ sealed interface Route {
     @Serializable data object Appearance : Route
     @Serializable data object PlaybackSettings : Route
     @Serializable data object Equalizer : Route
+    @Serializable data object Sources : Route
     @Serializable data object Storage : Route
     @Serializable data object About : Route
     @Serializable data object Licenses : Route
@@ -47,5 +49,8 @@ interface Navigator {
     fun audioOutput()
     fun message(text: String, action: String? = null, onAction: () -> Unit = {})
 }
+
+/** The audio sources of this build by id, for naming where a track comes from. */
+val LocalProviders = staticCompositionLocalOf<Map<String, ProviderInfo>> { emptyMap() }
 
 val LocalNavigator = staticCompositionLocalOf<Navigator> { error("No Navigator") }

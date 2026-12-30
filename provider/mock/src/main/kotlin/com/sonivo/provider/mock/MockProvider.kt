@@ -10,8 +10,8 @@ import kotlinx.coroutines.delay
  * Development catalog: the titles of the frozen design with synthesised sample tones. Only the debug build contains this module.
  * [latencyMs] makes loading states visible.
  */
-class MockProvider(private val context: Context, private val latencyMs: Long = 250) : AudioCatalogProvider {
-    override val info = ProviderInfo("mock", "Sample catalog", "Development sample catalog: titles from the design, synthesised test tones as audio. It contains no Osho World recordings.", null, isSample = true)
+class MockProvider(private val context: Context, private val latencyMs: Long = 250) : AudioProvider {
+    override val info = ProviderInfo("mock", "Sample catalog", "Test tones for development", "Development sample catalog: titles from the design, synthesised test tones as audio. It contains no Osho World recordings.", null, isSample = true)
 
     private data class S(
         val id: String, val title: String, val alt: String, val desc: String, val art: String, val kind: SeriesKind, val lang: ContentLanguage, val count: Int,
@@ -53,13 +53,13 @@ class MockProvider(private val context: Context, private val latencyMs: Long = 2
         val part = if (s.lang == ContentLanguage.HINDI) "भाग" else "Part"
         AudioTrack(
             "${s.id}-$n", s.id, s.title, n, named?.first ?: "${s.title} — $part ${"%02d".format(n)}", listOfNotNull(named?.second?.takeIf { it.isNotEmpty() }, s.alt.takeIf { it.isNotEmpty() }).joinToString(" "),
-            s.artist, s.artistName, clip(n).second, art(s.art), kind, s.lang, available = !(s.id == "geeta-darshan" && n == 3),
+            s.artist, s.artistName, clip(n).second, art(s.art), kind, s.lang, available = !(s.id == "geeta-darshan" && n == 3), downloadable = true,
         )
     }
 
     private fun S.model() = AudioSeries(id, title, alt, desc, artist, artistName, art(art), kind, lang, count, (1..count).sumOf { clip(it).second }, cats)
 
-    override suspend fun getCategories(): List<AudioCategory> {
+    override suspend fun categories(): List<AudioCategory> {
         delay(latencyMs)
         fun c(id: String, t: String, d: String, color: Long, a: String) = AudioCategory(id, t, d, color, art(a))
         return listOf(
@@ -78,36 +78,34 @@ class MockProvider(private val context: Context, private val latencyMs: Long = 2
         )
     }
 
-    override suspend fun getArtists() = listOf(
+    override suspend fun artists() = listOf(
         Artist("osho", "Osho", "Speaker", art("osho"), "Hindi & English"),
         Artist("ensemble", "Osho Music Ensemble", "Artist", art("flute"), "Instrumental music"),
         Artist("commune", "Osho Commune Music", "Artist", art("silk"), "Celebration music"),
         Artist("meditations", "Osho Meditation", "Artist", art("lake"), "Music for meditation"),
     )
 
-    override suspend fun getSeriesPage(page: Int): SeriesPage {
+    override suspend fun home(): List<AudioSeries> { delay(latencyMs * 2); return catalog.map { it.model() } }
+
+    override suspend fun series(id: String) = catalog.firstOrNull { it.id == id }?.model()
+    override suspend fun tracks(seriesId: String): List<AudioTrack> { delay(latencyMs); return catalog.firstOrNull { it.id == seriesId }?.let(::tracksOf).orEmpty() }
+
+    override suspend fun search(request: SearchRequest): ProviderPage {
         delay(latencyMs)
-        val size = 8
-        return SeriesPage(catalog.drop(page * size).take(size).map { it.model() }, catalog.size, (page + 1) * size < catalog.size)
+        val q = SearchText.fold(request.query)
+        if (q.isEmpty()) return ProviderPage()
+        val all = catalog.asSequence().flatMap { tracksOf(it) }.filter { q in SearchText.key(it.title, it.altTitle, it.seriesTitle) }.drop(request.page * 30).take(31).toList()
+        return ProviderPage(tracks = all.take(30), hasMore = all.size > 30)
     }
 
-    override suspend fun getSeries(id: String) = catalog.firstOrNull { it.id == id }?.model()
-    override suspend fun getTracks(seriesId: String): List<AudioTrack> { delay(latencyMs); return catalog.firstOrNull { it.id == seriesId }?.let(::tracksOf).orEmpty() }
-
-    override suspend fun search(query: String): List<AudioTrack> {
-        delay(latencyMs)
-        val q = SearchText.fold(query)
-        return if (q.isEmpty()) emptyList() else catalog.asSequence().flatMap { tracksOf(it) }.filter { q in SearchText.key(it.title, it.altTitle, it.seriesTitle) }.take(30).toList()
-    }
-
-    override suspend fun getStreamUrl(trackId: String): StreamResult {
+    override suspend fun resolveStream(trackId: String): StreamResult {
         val number = trackId.substringAfterLast('-').toIntOrNull() ?: return StreamResult.Unavailable("Unknown track")
         if (trackId == "geeta-darshan-3") return StreamResult.Unavailable("Unavailable in catalog")
         val url = Uri.Builder().scheme(ContentResolver.SCHEME_ANDROID_RESOURCE).authority(context.packageName).appendPath(clip(number).first.toString()).build()
         return StreamResult.Available(url.toString(), "audio/mp4", downloadable = true)
     }
 
-    override suspend fun getTranscript(trackId: String) = if (!trackId.startsWith("ashtavakra-")) emptyList() else listOf(
+    override suspend fun transcript(trackId: String) = if (!trackId.startsWith("ashtavakra-")) emptyList() else listOf(
         TranscriptLine(0, "जब मन मौन होता है, तब पहली बार तुम स्वयं के भीतर के संगीत को सुनते हो।"),
         TranscriptLine(20_000, "अष्टावक्र कहते हैं—कुछ करना नहीं है, बस साक्षी होकर देख लेना है। देखना ही क्रांति है।"),
         TranscriptLine(45_000, "विचार आते हैं और चले जाते हैं; तुम आकाश हो, बादल नहीं।"),

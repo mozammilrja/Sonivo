@@ -6,12 +6,16 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.*
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import com.sonivo.core.model.*
+import com.sonivo.core.network.UnexpectedContentException
+import com.sonivo.core.network.UnsafeUrlException
 import com.sonivo.data.download.AudioSource
 import com.sonivo.data.download.TrackUnavailableException
 import dagger.hilt.android.AndroidEntryPoint
@@ -45,6 +49,7 @@ class PlaybackService : MediaLibraryService() {
     /** The current track followed another one by itself, so it may fade in. */
     private var advanced = false
     private lateinit var crossfader: Crossfader
+    private var pausedAt = 0L
     private var savedQueue: List<String>? = null
 
     override fun onCreate() {
@@ -59,7 +64,7 @@ class PlaybackService : MediaLibraryService() {
         crossfader = Crossfader(bridge.crossfading) { ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(source.playback)).setAudioAttributes(attributes(speech = false), false).build().also { it.audioSessionId = player.audioSessionId } }
         val open = packageManager.getLaunchIntentForPackage(packageName)?.putExtra(EXTRA_OPEN_PLAYER, true)
             ?.let { PendingIntent.getActivity(this, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-        session = MediaLibrarySession.Builder(this, player, Callback()).apply { open?.let(::setSessionActivity) }.build()
+        session = MediaLibrarySession.Builder(this, player, Callback()).setBitmapLoader(CacheBitmapLoader(DataSourceBitmapLoader.Builder(this).setDataSourceFactory(source.pictures).build())).apply { open?.let(::setSessionActivity) }.build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_sonivo) })
         effects.attach(player.audioSessionId)
         bridge.serviceRunning.value = true
@@ -137,7 +142,7 @@ class PlaybackService : MediaLibraryService() {
         val index = tracks.indexOfFirst { it.id == s.trackIds[s.index] }
         player.shuffleModeEnabled = s.shuffle
         player.repeatMode = repeatMode(s.repeat)
-        return MediaSession.MediaItemsWithStartPosition(tracks.map { MediaItems.of(this, it, s.contextTitle) }, index.coerceAtLeast(0), if (index >= 0) s.positionMs else 0)
+        return MediaSession.MediaItemsWithStartPosition(tracks.map { MediaItems.of(this, it, s.contextTitle) }, index.coerceAtLeast(0), if (index >= 0 && tracks[index].kind != TrackKind.RADIO) s.positionMs else 0)
     }
 
     private inner class Events : Player.Listener {
@@ -158,10 +163,16 @@ class PlaybackService : MediaLibraryService() {
             // The finished track is marked complete before the next one takes over.
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) finished(MediaItems.track(old.mediaItem)) else { if (reason == Player.DISCONTINUITY_REASON_SEEK && !crossfader.handingOver) crossfader.stop(); publish() }
         }
-        override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) { finished(current); publish() } }
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state != Player.STATE_ENDED) return
+            // Live streams have no end; the connection was closed.
+            if (current?.kind == TrackKind.RADIO && player.playWhenReady) { player.stop(); player.seekToDefaultPosition(); retryLater() } else { finished(current); publish() }
+        }
         override fun onAudioSessionIdChanged(id: Int) = effects.attach(id)
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!playWhenReady) crossfader.stop()
+            if (!playWhenReady) { crossfader.stop(); pausedAt = System.currentTimeMillis() }
+            // A live stream moved on while it was paused: join it again instead of playing old buffer.
+            else if (current?.kind == TrackKind.RADIO && pausedAt > 0 && System.currentTimeMillis() - pausedAt > 5_000 && player.playbackState != Player.STATE_IDLE) { player.stop(); player.seekToDefaultPosition(); player.prepare() }
             if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
             when {
                 bridge.sleepTimer.value == SleepTimerState.EndOfTrack -> bridge.sleepTimer.value = SleepTimerState.Off
@@ -180,7 +191,16 @@ class PlaybackService : MediaLibraryService() {
             if (player.hasNextMediaItem() && skipped++ < 5) { player.seekToNextMediaItem(); player.prepare(); player.play() }
             return
         }
-        if (causes.none { it is IOException } || attempts >= MAX_ATTEMPTS) { bridge.recovering.value = false; return }
+        current?.let { source.forget(it.id) }
+        // Unsafe addresses and web pages instead of audio stay what they are; a refused address may just have expired, so it gets one fresh try.
+        val status = causes.firstNotNullOfOrNull { (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode } ?: 0
+        val hopeless = causes.any { it is UnsafeUrlException || it is UnexpectedContentException } || (status in 400..499 && status != 408 && status != 429 && attempts >= 1)
+        if (causes.none { it is IOException } || hopeless) { attempts = 0; bridge.recovering.value = false; return }
+        retryLater()
+    }
+
+    private fun retryLater() {
+        if (attempts >= MAX_ATTEMPTS) { attempts = 0; bridge.recovering.value = false; return }
         val n = attempts++
         bridge.recovering.value = true
         retry?.cancel()

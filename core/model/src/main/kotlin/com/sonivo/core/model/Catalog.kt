@@ -4,9 +4,16 @@ enum class ContentLanguage(val label: String) { HINDI("Hindi"), ENGLISH("English
 
 enum class SeriesKind(val label: String, val itemNoun: String) {
     SERIES("Series", "Episodes"), ALBUM("Album", "Tracks"), KEERTAN("Keertans", "Tracks"), MEDITATION("Meditation", "Stages"),
+    AUDIOBOOK("Audiobook", "Chapters"), PODCAST("Podcast", "Episodes"), STATION("Radio station", "Live"),
 }
 
-enum class TrackKind { DISCOURSE, MUSIC, MEDITATION }
+/** DISCOURSE covers everything spoken: talks, audiobooks and podcasts. RADIO is live and cannot be seeked. */
+enum class TrackKind { DISCOURSE, MUSIC, MEDITATION, RADIO }
+
+enum class StreamType { PROGRESSIVE, HLS, DASH }
+
+/** What the source says about using a recording. Shown with the track, never guessed. */
+data class Rights(val licence: String = "", val licenceUrl: String? = null, val attribution: String = "")
 
 data class AudioCategory(
     val id: String,
@@ -40,6 +47,8 @@ data class AudioSeries(
     val categoryIds: List<String> = emptyList(),
     /** Original page of this series at the content source, kept for attribution. */
     val sourceUrl: String? = null,
+    val providerId: String = "",
+    val rights: Rights = Rights(),
 )
 
 data class AudioTrack(
@@ -56,6 +65,13 @@ data class AudioTrack(
     val kind: TrackKind = TrackKind.DISCOURSE,
     val language: ContentLanguage = ContentLanguage.NONE,
     val available: Boolean = true,
+    val providerId: String = "",
+    val rights: Rights = Rights(),
+    val streamType: StreamType = StreamType.PROGRESSIVE,
+    /** Only true when the source permits keeping the audio on the device. */
+    val downloadable: Boolean = false,
+    /** Podcast episodes have a date instead of a number. */
+    val publishedAt: Long = 0,
 )
 
 data class TranscriptLine(val startMs: Long, val text: String)
@@ -65,33 +81,6 @@ sealed interface StreamResult {
     data class Available(val url: String, val mimeType: String? = null, val downloadable: Boolean = false, val sizeBytes: Long? = null) : StreamResult
     data class Unavailable(val reason: String) : StreamResult
 }
-
-data class ProviderInfo(
-    val id: String,
-    val name: String,
-    val attribution: String,
-    val website: String?,
-    /** True for the development provider: the UI labels its content as sample audio. */
-    val isSample: Boolean,
-    /** False while no authorised source is configured; the app then says so instead of offering a retry. */
-    val connected: Boolean = true,
-)
-
-/** A catalog source. Everything that is specific to one source stays behind this interface. */
-interface AudioCatalogProvider {
-    val info: ProviderInfo
-    suspend fun getCategories(): List<AudioCategory>
-    suspend fun getArtists(): List<Artist>
-    /** One page of all series, starting at page 0. */
-    suspend fun getSeriesPage(page: Int): SeriesPage
-    suspend fun getSeries(id: String): AudioSeries?
-    suspend fun getTracks(seriesId: String): List<AudioTrack>
-    suspend fun search(query: String): List<AudioTrack>
-    suspend fun getStreamUrl(trackId: String): StreamResult
-    suspend fun getTranscript(trackId: String): List<TranscriptLine> = emptyList()
-}
-
-data class SeriesPage(val items: List<AudioSeries>, val total: Int, val hasMore: Boolean)
 
 /** Thrown by providers for failures that are not plain network errors. */
 class CatalogException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -103,4 +92,6 @@ object CategoryIds {
     const val MEDITATION = "meditation"
     const val SONGS = "songs"
     const val KEERTANS = "keertans"
+    const val PODCASTS = "podcasts"
+    const val RADIO = "radio"
 }

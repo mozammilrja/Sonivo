@@ -41,7 +41,7 @@ class SplashViewModel @Inject constructor(private val catalog: CatalogRepository
     init {
         viewModelScope.launch {
             firstStart = catalog.isEmpty()
-            if (firstStart && catalog.provider.connected) launch { catalog.refresh() } // Home shows the skeleton or the error while this runs
+            if (firstStart) launch { catalog.refresh() } // Home shows the skeleton or the error while this runs
             ready.value = true
         }
     }
@@ -71,8 +71,12 @@ enum class HomeFilter(val label: String) { ALL("All"), HINDI("Hindi"), ENGLISH("
 data class HomeState(
     val loading: Boolean = true, val series: List<AudioSeries> = emptyList(), val byCategory: Map<String, List<AudioSeries>> = emptyMap(), val history: List<HistoryItem> = emptyList(),
     val musicTracks: List<AudioTrack> = emptyList(), val meditationTracks: List<AudioTrack> = emptyList(), val downloads: List<AudioTrack> = emptyList(),
-    val online: Boolean = true, val syncError: String? = null, val sampleCatalog: Boolean = false, val sourceConnected: Boolean = true, val settings: UserSettings = UserSettings(),
-)
+    val online: Boolean = true, val syncError: String? = null, val sources: List<ProviderState> = emptyList(), val sourcesKnown: Boolean = false, val settings: UserSettings = UserSettings(),
+) {
+    val sampleCatalog get() = sources.any { it.info.isSample && it.enabled }
+    val sourceConnected get() = !sourcesKnown || sources.any { it.enabled }
+    val failed get() = sources.filter { it.health == ProviderHealth.FAILED }
+}
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, library: LibraryRepository, downloads: DownloadRepository, connectivity: Connectivity, settings: SettingsRepository, private val player: PlayerController) : ViewModel() {
@@ -80,14 +84,14 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
     val playing = player.state.map { it.current }.distinctUntilChanged().stateIn(this, null)
 
     private val content = combine(
-        catalog.series(), catalog.seriesInCategory(CategoryIds.HINDI), catalog.seriesInCategory(CategoryIds.ENGLISH), catalog.seriesInCategory(CategoryIds.MUSIC), catalog.seriesInCategory(CategoryIds.MEDITATION),
-    ) { all, h, e, m, d -> all to mapOf(CategoryIds.HINDI to h, CategoryIds.ENGLISH to e, CategoryIds.MUSIC to m, CategoryIds.MEDITATION to d) }
+        catalog.series(), catalog.seriesInCategory(CategoryIds.HINDI), catalog.seriesInCategory(CategoryIds.ENGLISH), catalog.seriesInCategory(CategoryIds.MUSIC), combine(catalog.seriesInCategory(CategoryIds.MEDITATION), catalog.seriesInCategory(CategoryIds.RADIO), catalog.seriesInCategory(CategoryIds.PODCASTS), ::Triple),
+    ) { all, h, e, m, (d, r, p) -> all to mapOf(CategoryIds.HINDI to h, CategoryIds.ENGLISH to e, CategoryIds.MUSIC to m, CategoryIds.MEDITATION to d, CategoryIds.RADIO to r, CategoryIds.PODCASTS to p) }
 
     val state = combine(
         content, library.history(12), combine(catalog.tracksOfKinds(setOf(TrackKind.MUSIC), 8), catalog.tracksOfKinds(setOf(TrackKind.MEDITATION), 8), ::Pair),
-        combine(downloads.downloads(), connectivity.online, ::Pair), combine(catalog.sync, settings.settings, ::Pair),
-    ) { (all, cats), history, (music, meditation), (dl, online), (sync, s) ->
-        HomeState(all.isEmpty() && sync.error == null, all, cats, history, music, meditation, dl.filter { it.status == DownloadStatus.COMPLETED }.map { it.track }, online, sync.error, catalog.provider.isSample, catalog.provider.connected, s)
+        combine(downloads.downloads(), connectivity.online, ::Pair), combine(catalog.sync, settings.settings, catalog.sources, ::Triple),
+    ) { (all, cats), history, (music, meditation), (dl, online), (sync, s, sources) ->
+        HomeState(all.isEmpty() && sync.error == null, all, cats, history, music, meditation, dl.filter { it.status == DownloadStatus.COMPLETED }.map { it.track }, online, sync.error, sources, true, s)
     }.stateIn(this, HomeState())
 
     init {
@@ -129,28 +133,27 @@ fun HomeContent(
             chips.forEach { f -> Chip(f.label, f == filter, { onFilter(f) }) }
         }
         when {
-            !s.sourceConnected && s.series.isEmpty() -> MessageState("No audio source is connected.", "Discourses, music and meditations appear here as soon as an audio source is available.", icon = R.drawable.ic_library_music)
+            !s.sourceConnected && s.series.isEmpty() -> MessageState("No audio source is connected.", "Choose where Sonivo may get audio from.", icon = R.drawable.ic_library_music, action = "Audio sources", onAction = { nav.go(Route.Sources) })
             s.series.isEmpty() && s.syncError != null && s.online -> MessageState("Couldn't load the catalog", s.syncError, icon = R.drawable.ic_error, action = "Try Again", onAction = onRefresh)
             !s.online -> OfflineList(s.downloads, playing, onPlay)
             s.loading -> HomeSkeleton()
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg)) {
                 if (s.sampleCatalog) item(key = "sample") { SText("Development build · sample catalog with test tones", Modifier.padding(horizontal = Space.md, vertical = Space.xs), Type.label, c.textMuted) }
+                if (s.failed.isNotEmpty()) item(key = "failed") { Notice("${s.failed.joinToString { it.info.name }} can't be reached", "Everything else keeps working. Pull a new copy later under Storage & Catalog Sync.", R.drawable.ic_cloud_off, Modifier.padding(vertical = Space.sm)) }
                 when (filter) {
                     HomeFilter.ALL -> all(s, playing, nav, onResume)
-                    HomeFilter.HINDI -> language(s, CategoryIds.HINDI, "Continue Listening · हिंदी", "Popular Hindi Series", ContentLanguage.HINDI, playing, nav, onResume)
-                    HomeFilter.ENGLISH -> language(s, CategoryIds.ENGLISH, "Continue Listening", "Essential English Series", ContentLanguage.ENGLISH, playing, nav, onResume)
-                    HomeFilter.MUSIC -> { grid("Spiritual Songs & Keertans", s.byCategory[CategoryIds.MUSIC].orEmpty(), nav); tracks("Popular Tracks", s.musicTracks, playing, onPlay) }
+                    HomeFilter.HINDI -> language(s, CategoryIds.HINDI, "Continue Listening · हिंदी", "Popular in Hindi", ContentLanguage.HINDI, playing, nav, onResume)
+                    HomeFilter.ENGLISH -> language(s, CategoryIds.ENGLISH, "Continue Listening", "Popular in English", ContentLanguage.ENGLISH, playing, nav, onResume)
+                    HomeFilter.MUSIC -> { grid("Music", s.byCategory[CategoryIds.MUSIC].orEmpty(), nav); tracks("Popular Tracks", s.musicTracks, playing, onPlay) }
                     HomeFilter.MEDITATION -> {
                         grid("Active Meditations", s.byCategory[CategoryIds.MEDITATION].orEmpty().filter { it.kind == SeriesKind.MEDITATION }, nav); tracks("Meditation Music", s.meditationTracks, playing, onPlay)
-                        grid("More for meditation", s.byCategory[CategoryIds.MEDITATION].orEmpty().filter { it.kind != SeriesKind.MEDITATION }, nav)
+                        grid(if (s.byCategory[CategoryIds.MEDITATION].orEmpty().any { it.kind == SeriesKind.MEDITATION }) "More for meditation" else "Calm music", s.byCategory[CategoryIds.MEDITATION].orEmpty().filter { it.kind != SeriesKind.MEDITATION }, nav)
                     }
                 }
             }
         }
     }
 }
-
-private fun HistoryItem.left() = if (completed) "Completed" else if (track.kind == TrackKind.DISCOURSE) "${((track.durationMs - positionMs) / 60_000).coerceAtLeast(1)} min left" else track.artistName
 
 private fun LazyListScope.quick(series: List<AudioSeries>, liked: Boolean, playing: AudioTrack?, nav: Navigator) = item {
     Column(Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Arrangement.spacedBy(Space.sm)) {
@@ -172,7 +175,7 @@ internal fun LazyListScope.shelf(title: String, series: List<AudioSeries>, nav: 
 private fun LazyListScope.recents(title: String, items: List<HistoryItem>, onResume: (HistoryItem) -> Unit) { if (items.isNotEmpty()) item(key = "recent-$title") {
     SectionTitle(title, Modifier.padding(top = Space.lg, bottom = Space.s12))
     LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.s12)) {
-        items(items, { it.track.id }) { h -> MediaCard(if (h.track.kind == TrackKind.DISCOURSE) "${h.track.seriesTitle} #${"%02d".format(h.track.number)}" else h.track.title, h.left(), h.track.artworkUrl, { onResume(h) }) }
+        items(items, { it.track.id }) { h -> MediaCard(h.track.shortTitle(), h.left(), h.track.artworkUrl, { onResume(h) }) }
     }
 } }
 
@@ -196,9 +199,11 @@ private fun LazyListScope.tracks(title: String, tracks: List<AudioTrack>, playin
 private fun LazyListScope.all(s: HomeState, playing: AudioTrack?, nav: Navigator, onResume: (HistoryItem) -> Unit) {
     quick(s.series, true, playing, nav)
     recents("Jump back in", s.history, onResume)
-    shelf("Popular Hindi Discourses", s.byCategory[CategoryIds.HINDI].orEmpty().take(12), nav)
-    shelf("English Discourse Series", s.byCategory[CategoryIds.ENGLISH].orEmpty().take(12), nav)
-    shelf("Meditation & Spiritual Songs", (s.byCategory[CategoryIds.MUSIC].orEmpty() + s.byCategory[CategoryIds.MEDITATION].orEmpty()).distinctBy { it.id }.take(12), nav)
+    shelf("Popular in Hindi", s.byCategory[CategoryIds.HINDI].orEmpty().take(12), nav)
+    shelf("Popular in English", s.byCategory[CategoryIds.ENGLISH].orEmpty().take(12), nav)
+    shelf("Music & Meditation", (s.byCategory[CategoryIds.MUSIC].orEmpty() + s.byCategory[CategoryIds.MEDITATION].orEmpty()).distinctBy { it.id }.take(12), nav)
+    shelf("Podcasts", s.byCategory[CategoryIds.PODCASTS].orEmpty().take(12), nav)
+    shelf("Live radio", s.byCategory[CategoryIds.RADIO].orEmpty().take(12), nav)
 }
 
 private fun LazyListScope.language(s: HomeState, category: String, continueTitle: String, title: String, lang: ContentLanguage, playing: AudioTrack?, nav: Navigator, onResume: (HistoryItem) -> Unit) {

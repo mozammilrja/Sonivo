@@ -1,6 +1,5 @@
 package com.sonivo.feature.settings
 
-import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,7 +30,6 @@ import androidx.lifecycle.viewModelScope
 import com.sonivo.core.model.*
 import com.sonivo.core.ui.*
 import com.sonivo.core.ui.R
-import com.sonivo.data.download.AudioSource
 import com.sonivo.service.playback.AudioEffects
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.text.DateFormat
@@ -43,17 +40,28 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val repo: SettingsRepository, private val catalog: CatalogRepository, private val downloads: DownloadRepository, private val audio: AudioSource) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val repo: SettingsRepository, private val catalog: CatalogRepository, private val downloads: DownloadRepository, private val feedStore: FeedStore, private val podcasts: PodcastSubscriptions, @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context) : ViewModel() {
     val settings = repo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
     val downloaded = downloads.downloads().map { l -> l.sumOf { it.bytesDone } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cache = MutableStateFlow(0L)
     val free = MutableStateFlow(0L)
     val sync = catalog.sync
-    val provider = catalog.provider
+    val sources = catalog.sources.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val feeds = feedStore.feeds().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val adding = MutableStateFlow(false)
+    val addError = MutableStateFlow<String?>(null)
+    fun enable(id: String, on: Boolean) { viewModelScope.launch { repo.update { it.copy(providerChoices = it.providerChoices + (id to on)) }; catalog.refresh() } }
+    fun addFeed(address: String, done: (String) -> Unit) { viewModelScope.launch {
+        adding.value = true; addError.value = null
+        try { val id = podcasts.add(address); repo.update { it.copy(providerChoices = it.providerChoices + ("podcast" to true)) }; catalog.refresh(); done(id) }
+        catch (e: java.io.IOException) { addError.value = ProviderManager.describe(e) } catch (e: CatalogException) { addError.value = e.message } finally { adding.value = false }
+    } }
+    fun removeFeed(url: String) { viewModelScope.launch { podcasts.remove(url); catalog.refresh() } }
+    fun clearCatalog() { viewModelScope.launch { catalog.clearMetadata() } }
     init { measure() }
-    private fun measure() { viewModelScope.launch { cache.value = audio.cacheBytes(); free.value = downloads.freeBytes() } }
+    private fun measure() { viewModelScope.launch { cache.value = ImageCache.bytes(context); free.value = downloads.freeBytes() } }
     fun update(f: (UserSettings) -> UserSettings) { viewModelScope.launch { repo.update(f) } }
-    fun clearCache() { viewModelScope.launch { audio.clearCache(); measure() } }
+    fun clearCache() { viewModelScope.launch { ImageCache.clear(context); measure() } }
     fun removeDownloads() { viewModelScope.launch { downloads.removeAll(); measure() } }
     fun refresh() { viewModelScope.launch { catalog.refresh() } }
 }
@@ -84,18 +92,20 @@ fun SettingsScreen(showDeveloper: Boolean, vm: SettingsViewModel = hiltViewModel
     val s by vm.settings.collectAsStateWithLifecycle()
     val bytes by vm.downloaded.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
     val languages = listOfNotNull("English".takeIf { s.showEnglish }, "Hindi".takeIf { s.showHindi }).joinToString(" & ")
     Page("Settings") {
         Row(Modifier.padding(vertical = Space.s12), Arrangement.spacedBy(Space.md), Alignment.CenterVertically) {
             Logo(56.dp)
-            Column { SText("Sonivo", style = Type.titleLg); SText("Sound Without Limits · " + when { sync.running -> "Syncing…"; s.lastSyncAt > 0 -> "Catalog synced"; !vm.provider.connected -> "No audio source"; else -> "Not synced yet" }, style = Type.label, color = Sonivo.colors.textSecondary) }
+            Column { SText("Sonivo", style = Type.titleLg); SText("Sound Without Limits · " + when { sync.running -> "Syncing…"; s.lastSyncAt > 0 -> "Catalog synced"; sources.none { it.enabled } -> "No audio source"; else -> "Not synced yet" }, style = Type.label, color = Sonivo.colors.textSecondary) }
         }
+        LinkRow("Audio Sources", sources.filter { it.enabled }.joinToString { it.info.name }.ifEmpty { "None switched on" }) { nav.go(Route.Sources) }
         LinkRow("Appearance & Language", "${when (s.theme) { ThemeMode.DARK -> "Dark theme"; ThemeMode.LIGHT -> "Light theme"; ThemeMode.SYSTEM -> "System theme" }} · $languages") { nav.go(Route.Appearance) }
         LinkRow("Playback", "Crossfade, gapless, discourse speed") { nav.go(Route.PlaybackSettings) }
         LinkRow("Equalizer", if (!AudioEffects.equalizerSupported) "Not supported by this device" else if (s.eqEnabled) "${s.eqPreset.label} preset" else "Off") { nav.go(Route.Equalizer) }
         LinkRow("Storage & Catalog Sync", "${Sizes.format(bytes)} downloaded") { nav.go(Route.Storage) }
-        LinkRow("About & Attribution", if (vm.provider.connected) "${vm.provider.name} & app info" else "App info") { nav.go(Route.About) }
+        LinkRow("About & Attribution", "Sources & app info") { nav.go(Route.About) }
         if (showDeveloper) LinkRow("Developer tools", "Debug builds only", R.drawable.ic_bug_report) { nav.go(Route.Developer) }
     }
 }
@@ -203,6 +213,7 @@ fun StorageScreen(vm: SettingsViewModel = hiltViewModel()) {
     val cache by vm.cache.collectAsStateWithLifecycle()
     val free by vm.free.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     var confirm by remember { mutableStateOf(false) }
@@ -215,18 +226,19 @@ fun StorageScreen(vm: SettingsViewModel = hiltViewModel()) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(share(downloads)).background(c.primary)); Box(Modifier.fillMaxHeight().fillMaxWidth(share(cache)).background(c.textSecondary))
         }
         Row(Modifier.padding(vertical = Space.s12), Arrangement.spacedBy(Space.md)) {
-            listOf(c.primary to "Downloads (${Sizes.format(downloads)})", c.textSecondary to "Cache (${Sizes.format(cache)})").forEach { (color, label) -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(10.dp).background(color, CircleShape)); SText(label, style = Type.label, color = c.textSecondary) } }
+            listOf(c.primary to "Downloads (${Sizes.format(downloads)})", c.textSecondary to "Covers (${Sizes.format(cache)})").forEach { (color, label) -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(10.dp).background(color, CircleShape)); SText(label, style = Type.label, color = c.textSecondary) } }
         }
         Pill("Clear cache (${Sizes.format(cache)})", { vm.clearCache(); nav.message("Cache cleared") }, Modifier.fillMaxWidth(), PillStyle.OUTLINE, enabled = cache > 0)
         if (downloads > 0) Pill("Remove all downloads", { confirm = true }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
         Box(Modifier.padding(vertical = Space.lg).fillMaxWidth().height(1.dp).background(c.divider))
-        if (sync.running) SyncCard(sync, vm.provider.name) else {
+        if (sync.running) SyncCard(sync, "catalog") else {
             Heading("Audio catalog sync")
-            if (!vm.provider.connected) { SText("No audio source is connected.", Modifier.padding(top = Space.xs), color = c.textSecondary); return@Page }
-            SText("Receives series, albums and permitted streaming URLs from ${vm.provider.name}.", Modifier.padding(top = Space.xs), color = c.textSecondary)
+            if (sources.none { it.enabled }) { SText("No audio source is connected.", Modifier.padding(top = Space.xs), color = c.textSecondary); return@Page }
+            SText("Receives titles and covers from ${sources.filter { it.enabled }.joinToString { it.info.name }}. Audio itself is only streamed, never stored.", Modifier.padding(top = Space.xs), color = c.textSecondary)
             Row(Modifier.padding(vertical = Space.s12)) { SText("Last synced", Modifier.weight(1f), Type.label, c.textSecondary); SText(if (s.lastSyncAt == 0L) "Never" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.lastSyncAt)), style = Type.label, color = c.primary) }
             sync.error?.let { SText(it, Modifier.padding(bottom = Space.sm), Type.label, c.error) }
             Pill("Refresh catalog now", vm::refresh, Modifier.fillMaxWidth())
+            Pill("Clear catalog data", { vm.clearCatalog(); nav.message("Catalog data cleared. Your library stays.") }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
         }
     }
     if (confirm) androidx.compose.material3.AlertDialog({ confirm = false }, containerColor = c.elevated, title = { SText("Remove all downloads?", style = Type.titleLg) }, text = { SText("This frees ${Sizes.format(downloads)}. You can download the tracks again.", color = c.textSecondary) },
@@ -237,9 +249,9 @@ fun StorageScreen(vm: SettingsViewModel = hiltViewModel()) {
 fun SyncCard(sync: SyncState, provider: String) {
     val c = Sonivo.colors
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.elevated).padding(Space.md), Arrangement.spacedBy(Space.s12)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s12), verticalAlignment = Alignment.CenterVertically) { SIcon(R.drawable.ic_sync, null, tint = c.primary); Column { SText("Syncing $provider…", weight = FontWeight.Bold); SText("Fetching series & permitted streaming URLs", style = Type.label, color = c.textSecondary) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s12), verticalAlignment = Alignment.CenterVertically) { SIcon(R.drawable.ic_sync, null, tint = c.primary); Column { SText("Syncing $provider…", weight = FontWeight.Bold); SText("Fetching titles and covers", style = Type.label, color = c.textSecondary) } }
         ProgressLine(if (sync.total > 0) sync.done.toFloat() / sync.total else 0f, height = 6.dp)
-        SText("${sync.done} of ${sync.total} series indexed", style = Type.label, color = c.textSecondary)
+        SText(if (sync.total > sync.done) "${sync.done} of ${sync.total} series indexed" else "${sync.done} titles loaded", style = Type.label, color = c.textSecondary)
     }
 }
 
@@ -247,12 +259,17 @@ fun SyncCard(sync: SyncState, provider: String) {
 fun AboutScreen(version: String, vm: SettingsViewModel = hiltViewModel()) {
     val c = Sonivo.colors
     val nav = LocalNavigator.current
-    val context = LocalContext.current
     Page("About Sonivo") {
         Column(Modifier.fillMaxWidth().padding(vertical = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) { Logo(80.dp); SText("sonivo", Modifier.padding(top = Space.sm), Type.headlineLg); SText("Sound Without Limits · Version $version", Modifier.padding(top = Space.sm), color = c.textSecondary) }
         Heading("Content attribution")
-        SText(vm.provider.attribution + " Sonivo is an independent multi-source audio platform (com.sonivo.audio).", Modifier.padding(top = Space.sm, bottom = Space.md), color = c.textSecondary)
-        vm.provider.website?.let { site -> LinkRow("Content source (${Uri.parse(site).host})", icon = R.drawable.ic_open_in_new) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site))) } } }
+        val sources by vm.sources.collectAsStateWithLifecycle()
+        val open = rememberOpenWeb()
+        SText("Sonivo is an independent player (com.sonivo.audio). It stores no audio itself: recordings come directly from these sources and belong to their rights holders. Each title shows its own licence.", Modifier.padding(top = Space.sm, bottom = Space.sm), color = c.textSecondary)
+        sources.filter { it.enabled }.forEach { p ->
+            SText(p.info.name, Modifier.padding(top = Space.sm), weight = FontWeight.SemiBold); SText(p.info.attribution, style = Type.label, color = c.textSecondary)
+            p.info.website?.let { site -> TextAction(Uri.parse(site).host.orEmpty(), { open(site) }, Modifier.offset(x = -Space.sm), c.primary) }
+        }
+        if (sources.none { it.enabled }) SText("No audio source is connected.", color = c.textSecondary)
         LinkRow("Open-source licenses") { nav.go(Route.Licenses) }
         LinkRow("Privacy & streaming terms") { nav.go(Route.Terms) }
     }
@@ -269,9 +286,57 @@ fun LicensesScreen() = Page("Open-source licenses") {
 }
 
 @Composable
-fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page("Privacy & streaming terms") {
+fun TermsScreen() = Page("Privacy & streaming terms") {
     @Composable fun part(title: String, body: String) { Heading(title, Modifier.padding(top = Space.md)); SText(body, Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary) }
     part("What stays on your device", "Liked audio, playlists, history, searches, downloads and settings are stored on this device. If Android's backup is switched on, your library and settings (not the audio) are included in your encrypted device backup. Sonivo has no account, no analytics and no advertising.")
-    part("What is sent", "To show the catalog and play audio, the app contacts the connected audio source, which sees your IP address and the requested item like any website does.")
-    part("Audio rights", "Recordings belong to their rights holders. Sonivo only plays what the connected source makes available, and only offers downloads where the source permits offline use.")
+    part("What is sent", "To show titles and play audio, the app contacts the audio sources you switched on, and the servers they stream from. These see your IP address and the requested title or search words, like any website does. Podcast publishers may count plays. For radio, the directory radio-browser.info is told which station starts.")
+    part("Audio rights", "Recordings belong to their rights holders. Every title shows its source and, where stated, its licence. Many Creative Commons licences forbid commercial use or changes. Public-domain status follows US law and can differ in your country. Radio stations are responsible for their own programmes.")
+}
+
+@Composable
+fun SourcesScreen(vm: SettingsViewModel = hiltViewModel()) {
+    val sources by vm.sources.collectAsStateWithLifecycle()
+    val feeds by vm.feeds.collectAsStateWithLifecycle()
+    val adding by vm.adding.collectAsStateWithLifecycle()
+    val error by vm.addError.collectAsStateWithLifecycle()
+    val nav = LocalNavigator.current
+    SourcesContent(sources, feeds, adding, error, vm::enable, { a -> vm.addFeed(a) { id -> nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, vm::removeFeed)
+}
+
+@Composable
+fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, adding: Boolean, error: String?, onEnable: (String, Boolean) -> Unit, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+    val c = Sonivo.colors
+    var asking by remember { mutableStateOf<ProviderInfo?>(null) }
+    var address by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(feeds.size) { address = "" }
+    Page("Audio Sources") {
+        SText("Sonivo plays audio directly from these sources. Each one works on its own.", Modifier.padding(vertical = Space.sm), color = c.textSecondary)
+        sources.forEach { p ->
+            val blocked = p.health == ProviderHealth.BLOCKED
+            Toggle(p.info.name, p.info.description, p.enabled, !blocked) { on -> if (on && p.info.notice.isNotEmpty()) asking = p.info else onEnable(p.info.id, on) }
+            val (text, color) = when (p.health) {
+                ProviderHealth.CONNECTED -> "Connected · ${p.detail}" to c.primary
+                ProviderHealth.LOADING -> "Loading…" to c.textSecondary
+                ProviderHealth.FAILED -> "Not reachable: ${p.detail}" to c.error
+                ProviderHealth.BLOCKED -> "Not available: ${p.detail}" to c.textSecondary
+                ProviderHealth.NOT_LOADED -> p.detail.ifEmpty { "Switched on" } to c.textSecondary
+                ProviderHealth.OFF -> "Off" to c.textSecondary
+            }
+            SText(text, Modifier.padding(bottom = Space.md), Type.label, color)
+        }
+        Heading("Add a podcast", Modifier.padding(top = Space.lg))
+        SText("Paste the RSS address from the publisher's website.", Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
+        Row(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).heightIn(min = Space.touch).clip(RoundedCornerShape(6.dp)).background(c.elevated).padding(horizontal = Space.s12), Alignment.CenterStart) {
+                if (address.isEmpty()) SText("https://…", color = c.textMuted)
+                androidx.compose.foundation.text.BasicTextField(address, { address = it.take(2_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Podcast address" }, singleLine = true, textStyle = Type.body.copy(color = c.textPrimary), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.primary),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri))
+            }
+            Pill(if (adding) "Checking…" else "Add", { onAdd(address) }, enabled = address.isNotBlank() && !adding, padding = Space.md)
+        }
+        error?.let { SText(it, Modifier.padding(top = Space.sm).semantics { liveRegion = LiveRegionMode.Polite }, Type.label, c.error) }
+        feeds.forEach { f -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText(f.title, weight = FontWeight.Medium, maxLines = 1); SText(Uri.parse(f.url).host.orEmpty(), style = Type.label, color = c.textSecondary, maxLines = 1) }; IconBtn(R.drawable.ic_close, "Remove ${f.title}", { onRemove(f.url) }, size = 20.dp, tint = c.textSecondary) } }
+    }
+    asking?.let { p -> androidx.compose.material3.AlertDialog({ asking = null }, containerColor = c.elevated, title = { SText("Switch on ${p.name}?", style = Type.titleLg) }, text = { SText(p.notice, color = c.textSecondary) },
+        confirmButton = { TextAction("Switch on", { onEnable(p.id, true); asking = null }, color = c.primary) }, dismissButton = { TextAction("Cancel", { asking = null }) }) }
 }

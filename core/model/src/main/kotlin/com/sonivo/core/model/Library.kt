@@ -46,6 +46,8 @@ data class UserSettings(
     val eqBands: List<Float> = EqPreset.SPOKEN_WORD.gains,
     val lastSyncAt: Long = 0,
     val splashSeen: Boolean = false,
+    /** Audio sources the listener switched on or off; others follow their default. */
+    val providerChoices: Map<String, Boolean> = emptyMap(),
 )
 
 /** What was playing when the app was last used, for resuming after a restart. */

@@ -9,9 +9,11 @@ data class SearchResults(val tracks: List<AudioTrack>, val series: List<AudioSer
     val isEmpty get() = tracks.isEmpty() && series.isEmpty() && artists.isEmpty()
 }
 
-interface CatalogRepository {
-    val provider: ProviderInfo
+/** Browsing: what the enabled sources offer, read from the local copy. */
+interface AudioCatalogueRepository {
     val sync: StateFlow<SyncState>
+    /** Every source of this build with its real state. */
+    val sources: Flow<List<ProviderState>>
     fun categories(): Flow<List<AudioCategory>>
     fun category(id: String): Flow<AudioCategory?>
     fun series(): Flow<List<AudioSeries>>
@@ -21,20 +23,62 @@ interface CatalogRepository {
     fun artist(id: String): Flow<Artist?>
     fun seriesByArtist(artistId: String): Flow<List<AudioSeries>>
     fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int): Flow<List<AudioTrack>>
-    suspend fun track(id: String): AudioTrack?
-    suspend fun tracksByIds(ids: List<String>): List<AudioTrack>
-    /** Loads the tracks of a series from the provider when they aren't stored yet. */
+    /** Loads the tracks of a series from its source when they aren't stored yet or may have changed. */
     suspend fun ensureTracks(seriesId: String): Result<Unit>
+    /** Fetches another page of a category. Returns whether there may be more. */
+    suspend fun loadMore(categoryId: String, page: Int): Result<Boolean>
     suspend fun refresh(): Result<Unit>
     suspend fun isEmpty(): Boolean
+    /** Forgets catalog data that nothing in the library refers to. */
+    suspend fun clearMetadata()
+}
+
+interface AudioSearchRepository {
+    suspend fun search(request: SearchRequest, provider: String? = null): SearchOutcome
     suspend fun search(query: String, limit: Int): Result<SearchResults>
     suspend fun suggestions(query: String): SearchResults
     suspend fun related(track: AudioTrack): SearchResults
-    suspend fun transcript(trackId: String): List<TranscriptLine>
+}
+
+interface AudioStreamRepository {
     suspend fun stream(trackId: String): StreamResult
 }
 
-interface LibraryRepository {
+interface AudioMetadataRepository {
+    suspend fun track(id: String): AudioTrack?
+    suspend fun tracksByIds(ids: List<String>): List<AudioTrack>
+    suspend fun transcript(trackId: String): List<TranscriptLine>
+    fun providerInfo(id: String): ProviderInfo?
+}
+
+interface CatalogRepository : AudioCatalogueRepository, AudioSearchRepository, AudioStreamRepository, AudioMetadataRepository
+
+data class PodcastFeed(val url: String, val title: String, val addedAt: Long)
+
+/** The feeds the listener added. */
+interface FeedStore {
+    fun feeds(): Flow<List<PodcastFeed>>
+    suspend fun add(feed: PodcastFeed)
+    suspend fun remove(url: String)
+}
+
+/** Adding and removing podcast feeds. */
+interface PodcastSubscriptions {
+    /** Checks the feed first. Returns the id of its series. */
+    suspend fun add(address: String): String
+    suspend fun remove(url: String)
+}
+
+/** What is needed to continue where the listener stopped. */
+interface PlaybackRepository {
+    suspend fun recordProgress(trackId: String, positionMs: Long, durationMs: Long)
+    suspend fun resumePosition(trackId: String): Long
+    /** [queueChanged] = false only updates position, index and modes. */
+    suspend fun savePlayback(snapshot: PlaybackSnapshot, queueChanged: Boolean = true)
+    suspend fun loadPlayback(): PlaybackSnapshot?
+}
+
+interface LibraryRepository : PlaybackRepository {
     fun liked(): Flow<List<AudioTrack>>
     fun isLiked(trackId: String): Flow<Boolean>
     suspend fun setLiked(trackId: String, liked: Boolean)
@@ -45,15 +89,10 @@ interface LibraryRepository {
     fun isFollowed(artistId: String): Flow<Boolean>
     suspend fun setFollowed(artistId: String, followed: Boolean)
     fun history(limit: Int = 200): Flow<List<HistoryItem>>
-    suspend fun recordProgress(trackId: String, positionMs: Long, durationMs: Long)
-    suspend fun resumePosition(trackId: String): Long
     suspend fun clearHistory()
     fun recentSearches(): Flow<List<String>>
     suspend fun addSearch(query: String)
     suspend fun clearSearches()
-    /** [queueChanged] = false only updates position, index and modes. */
-    suspend fun savePlayback(snapshot: PlaybackSnapshot, queueChanged: Boolean = true)
-    suspend fun loadPlayback(): PlaybackSnapshot?
 }
 
 interface PlaylistRepository {

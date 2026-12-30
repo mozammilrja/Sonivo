@@ -14,7 +14,7 @@ import org.junit.Test
 /** Opens every screen with realistic data and saves a picture of it for the comparison with the design. */
 class ScreenTourTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular Hindi Discourses")) }
+    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular in Hindi")) }
 
     private fun tracks(id: String): List<AudioTrack> = runBlocking { app.catalog().ensureTracks(id).getOrThrow(); app.catalog().tracks(id).first() }
     private fun screen(name: String, route: Route? = null, expect: String) { route?.let { rule.go(it) }; rule.waitFor(hasText(expect, substring = true)); shot(name) }

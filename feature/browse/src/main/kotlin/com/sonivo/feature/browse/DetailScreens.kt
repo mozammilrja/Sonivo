@@ -33,7 +33,16 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 @HiltViewModel(assistedFactory = CategoryViewModel.Factory::class)
-class CategoryViewModel @AssistedInject constructor(@Assisted id: String, catalog: CatalogRepository) : ViewModel() {
+class CategoryViewModel @AssistedInject constructor(@Assisted private val id: String, private val catalog: CatalogRepository) : ViewModel() {
+    data class Paging(val page: Int = 0, val loading: Boolean = false, val more: Boolean = true, val failed: Boolean = false)
+    val paging = MutableStateFlow(Paging())
+    init { next() }
+    fun next() {
+        val p = paging.value
+        if (p.loading || !p.more) return
+        paging.value = p.copy(loading = true, failed = false)
+        viewModelScope.launch { paging.value = catalog.loadMore(id, p.page).fold({ more -> Paging(p.page + 1, false, more) }, { p.copy(failed = true) }) }
+    }
     val category = catalog.category(id).stateIn(this, null)
     val series = catalog.seriesInCategory(id).map<List<AudioSeries>, List<AudioSeries>?> { it }.stateIn(this, null)
     @AssistedFactory interface Factory { fun create(id: String): CategoryViewModel }
@@ -43,11 +52,15 @@ class CategoryViewModel @AssistedInject constructor(@Assisted id: String, catalo
 fun CategoryScreen(id: String, vm: CategoryViewModel = hiltViewModel<CategoryViewModel, CategoryViewModel.Factory>(key = "category-$id") { it.create(id) }) {
     val category by vm.category.collectAsStateWithLifecycle()
     val series by vm.series.collectAsStateWithLifecycle()
+    val paging by vm.paging.collectAsStateWithLifecycle()
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val nearEnd by remember { derivedStateOf { scroll.layoutInfo.let { i -> (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 6 } } }
+    LaunchedEffect(nearEnd, paging) { if (nearEnd && paging.page > 0 && !paging.failed) vm.next() }
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     val cat = category ?: return
     val list = series
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg)) {
+    LazyColumn(Modifier.fillMaxSize(), scroll, PaddingValues(bottom = Space.lg)) {
         item {
             Column(Modifier.fillMaxWidth().vertical(listOf(Color(cat.colorArgb), c.background)).statusBarsPadding().padding(bottom = Space.lg)) {
                 IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(start = Space.sm, top = Space.sm))
@@ -56,12 +69,15 @@ fun CategoryScreen(id: String, vm: CategoryViewModel = hiltViewModel<CategoryVie
             }
         }
         if (list == null) item { ListSkeleton() }
+        else if (list.isEmpty() && paging.loading) item { ListSkeleton() }
         else if (list.isEmpty()) item { SText("Nothing here with your current catalog languages.", Modifier.padding(Space.md), color = c.textSecondary) }
         else {
             if (list.size > 2) shelf("Popular series", list.take(8), nav)
             item { SectionTitle("All in ${cat.title}", Modifier.padding(top = Space.lg, bottom = Space.xs)) }
             items(list, { it.id }) { s -> LibraryRow(s.title, s.subtitle(), { nav.go(Route.Series(s.id)) }, artworkUrl = s.artworkUrl, size = 48.dp) { Chevron() } }
         }
+        if (paging.failed) item { Column(Modifier.padding(Space.md)) { SText("Couldn't load more.", color = c.textSecondary); Pill("Try Again", vm::next, Modifier.padding(top = Space.sm), PillStyle.ELEVATED) } }
+        else if (paging.loading && !list.isNullOrEmpty()) item { ListSkeleton(2) }
     }
 }
 
@@ -82,7 +98,7 @@ class SeriesViewModel @AssistedInject constructor(@Assisted private val id: Stri
     fun playOrPause() { val u = ui.value; if (u.player.current?.seriesId == id) player.togglePlay() else player.play(u.tracks, 0, u.series?.title.orEmpty()) }
     fun shuffle() { val u = ui.value; if (u.player.current?.seriesId == id) player.toggleShuffle() else player.play(u.tracks, 0, u.series?.title.orEmpty(), shuffle = true) }
     fun play(t: AudioTrack) { val u = ui.value; if (u.player.current?.id == t.id) player.togglePlay() else player.play(u.tracks, u.tracks.indexOf(t), u.series?.title.orEmpty()) }
-    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available }.map { it.id }) } }
+    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
     fun removeDownloads() { viewModelScope.launch { ui.value.downloads.keys.forEach { downloads.remove(it) } } }
     fun queue() = player.addToQueue(ui.value.tracks)
     @AssistedFactory interface Factory { fun create(id: String): SeriesViewModel }
@@ -110,11 +126,11 @@ fun SeriesScreen(id: String, vm: SeriesViewModel = hiltViewModel<SeriesViewModel
                     SText(s.title, Modifier.semantics { heading() }, Type.headlineLg, maxLines = 3)
                     if (s.description.isNotEmpty()) SText(s.description, Modifier.padding(top = Space.xs), color = c.textSecondary, maxLines = 4)
                     Row(Modifier.padding(top = Space.xs).heightIn(min = 40.dp).clickable { nav.go(Route.Artist(s.artistId)) }, Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) { Artwork(u.artistImage, Modifier.size(24.dp), CircleShape); SText(s.artistName, style = Type.label, weight = FontWeight.SemiBold) }
-                    SText(listOfNotNull(s.language.label.ifEmpty { s.kind.label }, "${s.trackCount} ${s.kind.itemNoun}", s.durationMs.takeIf { it > 0 }?.let(Durations::long)).joinToString(" · "), style = Type.label, color = c.textSecondary)
+                    SText(listOfNotNull(s.language.label.ifEmpty { s.kind.label }, s.size(), s.durationMs.takeIf { it > 0 }?.let(Durations::long)).joinToString(" · "), style = Type.label, color = c.textSecondary)
                 }
                 Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     IconBtn(if (u.saved) R.drawable.ic_check_circle else R.drawable.ic_add_circle, if (u.saved) "Remove from library" else "Save to library", vm::toggleSaved, tint = if (u.saved) c.primary else c.textSecondary)
-                    IconBtn(if (downloading) R.drawable.ic_downloading else R.drawable.ic_arrow_circle_down, if (allDownloaded) "Remove downloads" else "Download all", {
+                    if (playable.any { it.downloadable } || u.downloads.isNotEmpty()) IconBtn(if (downloading) R.drawable.ic_downloading else R.drawable.ic_arrow_circle_down, if (allDownloaded) "Remove downloads" else "Download all", {
                         when { allDownloaded -> { vm.removeDownloads(); nav.message("Downloads removed") }; downloading -> nav.go(Route.ActiveDownloads); else -> { vm.download(); nav.message("Downloading ${playable.size} tracks", "View") { nav.go(Route.ActiveDownloads) } } }
                     }, tint = if (allDownloaded || downloading) c.primary else c.textSecondary, enabled = playable.isNotEmpty())
                     Box {
@@ -122,7 +138,7 @@ fun SeriesScreen(id: String, vm: SeriesViewModel = hiltViewModel<SeriesViewModel
                         androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = c.elevated) {
                             @Composable fun entry(label: String, act: () -> Unit) = androidx.compose.material3.DropdownMenuItem({ SText(label) }, { menu = false; act() })
                             entry("Add to queue") { vm.queue(); nav.message("Added to queue") }
-                            entry("Go to ${if (s.kind == SeriesKind.SERIES) "speaker" else "artist"}") { nav.go(Route.Artist(s.artistId)) }
+                            entry(when (s.kind) { SeriesKind.SERIES -> "Go to speaker"; SeriesKind.AUDIOBOOK -> "More by this author"; SeriesKind.PODCAST, SeriesKind.STATION -> "More like this"; else -> "Go to artist" }) { nav.go(Route.Artist(s.artistId)) }
                             entry("Share") { share(listOfNotNull("${s.title} · ${s.artistName}", s.sourceUrl).joinToString("\n")) }
                         }
                     }
@@ -136,6 +152,7 @@ fun SeriesScreen(id: String, vm: SeriesViewModel = hiltViewModel<SeriesViewModel
         if (u.tracks.isEmpty()) item { if (failed) Column { Notice("Couldn't load the tracks", "Check your connection and try again.", R.drawable.ic_wifi_off); Pill("Try Again", vm::load, Modifier.padding(Space.md)) } else ListSkeleton() }
         if (u.tracks.any { !it.available }) item { Notice("Some tracks are currently unavailable", "This audio stream is temporarily unavailable from the source catalog. Available tracks continue playing normally.", R.drawable.ic_block, Modifier.padding(vertical = Space.sm)) }
         items(u.tracks, { it.id }) { t -> TrackRow(t, { if (t.available) vm.play(t) else nav.message("This track is currently unavailable") }, active = u.player.current?.id == t.id, showArt = false, title = t.numbered(), downloaded = u.downloads[t.id] == DownloadStatus.COMPLETED) }
+        if (u.tracks.isNotEmpty()) item(key = "credit") { SourceCredit(s.providerId, s.rights, s.sourceUrl, Modifier.padding(Space.md)) }
     }
 }
 
@@ -172,7 +189,7 @@ fun ArtistScreen(id: String, vm: ArtistViewModel = hiltViewModel<ArtistViewModel
                 IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.statusBarsPadding().padding(Space.sm).background(Color.Black.copy(alpha = .5f), CircleShape), tint = Color.White)
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = Space.md)) {
                     SText(a.name, Modifier.semantics { heading() }, Type.display)
-                    SText(listOf("${u.series.sumOf { it.trackCount }} ${if (a.role == "Speaker") "discourses" else "tracks"}", a.summary).filter { it.isNotBlank() }.joinToString(" · "), Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
+                    SText(listOf(u.series.sumOf { it.trackCount }.let { n -> if (n > 0) "$n ${if (a.role == "Speaker") "discourses" else "tracks"}" else a.role }, a.summary).filter { it.isNotBlank() }.joinToString(" · "), Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
                 }
             }
             Row(Modifier.padding(start = Space.md, end = Space.md, top = Space.s12, bottom = Space.md), verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +203,7 @@ fun ArtistScreen(id: String, vm: ArtistViewModel = hiltViewModel<ArtistViewModel
         }
         if (u.popular.isNotEmpty()) item { SectionTitle("Popular", Modifier.padding(bottom = Space.xs)) }
         itemsIndexed(u.popular, { _, t -> t.id }) { i, t ->
-            TrackRow(t, { vm.playTrack(i) }, active = u.player.current?.id == t.id, title = if (t.kind == TrackKind.DISCOURSE) "${t.seriesTitle} #${"%02d".format(t.number)}" else t.title, subtitle = Durations.clock(t.durationMs), leading = { SText("${i + 1}", Modifier.width(20.dp), color = c.textSecondary, align = androidx.compose.ui.text.style.TextAlign.Center) })
+            TrackRow(t, { vm.playTrack(i) }, active = u.player.current?.id == t.id, title = t.shortTitle(), subtitle = if (t.durationMs > 0) Durations.clock(t.durationMs) else t.subtitle(), leading = { SText("${i + 1}", Modifier.width(20.dp), color = c.textSecondary, align = androidx.compose.ui.text.style.TextAlign.Center) })
         }
         shelf("Popular releases", u.series.take(20), nav)
     }

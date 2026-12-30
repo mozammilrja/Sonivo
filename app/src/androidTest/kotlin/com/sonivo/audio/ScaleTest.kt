@@ -25,7 +25,7 @@ class ScaleTest {
         try {
             val series = (1..335).map { AudioSeries("s$it", if (it % 2 == 0) "प्रवचन माला $it" else "Discourse Series $it", artistId = "o", artistName = "Osho", language = if (it % 2 == 0) ContentLanguage.HINDI else ContentLanguage.ENGLISH, trackCount = 17) }
             val tracks = series.flatMap { s -> (1..17).map { AudioTrack("${s.id}-$it", s.id, s.title, it, "${s.title} भाग $it", "", "o", "Osho", 3_600_000, language = s.language) } }.map { it.toEntity() }
-            ms("replace catalog", 1_500) { db.catalog().replaceCatalog(emptyList(), emptyList(), series.mapIndexed { i, s -> s.toEntity(i) }, series.map { SeriesCategoryEntity(it.id, "hindi") }) }
+            ms("replace catalog", 1_500) { db.catalog().replaceHome(setOf("mock"), setOf("mock"), emptyList(), emptyList(), series.mapIndexed { i, s -> s.copy(providerId = "mock").toEntity(i) }, series.map { SeriesCategoryEntity(it.id, "hindi") }) }
             db.catalog().putTracks(tracks)
             ms("search tracks", 250) { db.catalog().searchTracks("%pravachan mala 33%", "%zzz%", 60) }
             ms("search without a match", 250) { db.catalog().searchTracks("%nothing%", "%nichts%", 60) }

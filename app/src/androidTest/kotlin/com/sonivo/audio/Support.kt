@@ -30,5 +30,5 @@ fun reset() = runBlocking {
     onMain { app.player().cancelSleepTimer() }
     app.provider().failStreams = false
     app.downloads().removeAll(); app.library().clearHistory(); app.library().clearSearches(); app.playlists().let { p -> p.playlists().first().forEach { p.delete(it.id) } }
-    app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt) }
+    val real = app.settings().settings.first().providerChoices.isNotEmpty(); app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt) }; if (real) app.catalog().refresh()
 }

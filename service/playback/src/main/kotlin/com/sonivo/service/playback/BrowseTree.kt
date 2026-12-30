@@ -53,7 +53,7 @@ class BrowseTree @Inject constructor(
     }
 
     suspend fun item(id: String): MediaItem? = when {
-        '~' in id -> catalog.track(id.substringAfterLast('~'))?.let { MediaItems.of(context, it, mediaId = id) }
+        '~' in id -> catalog.track(id.substringAfter('~'))?.let { MediaItems.of(context, it, mediaId = id) }
         id == ROOT -> root()
         id.startsWith("series/") -> catalog.seriesById(id.removePrefix("series/")).first()?.folder()
         else -> catalog.track(id)?.let { MediaItems.of(context, it) }
@@ -72,7 +72,7 @@ class BrowseTree @Inject constructor(
             return queue(list.ifEmpty { tracks("recent").orEmpty() }, null)
         }
         val id = item.mediaId
-        if ('~' in id) return queue(tracks(id.substringBeforeLast('~')).orEmpty(), id.substringAfterLast('~'))
+        if ('~' in id) return queue(tracks(id.substringBefore('~')).orEmpty(), id.substringAfter('~'))
         tracks(id)?.let { return queue(it, null) }
         val track = catalog.track(id) ?: return emptyList<MediaItem>() to 0
         return queue(tracks("series/${track.seriesId}").orEmpty().ifEmpty { listOf(track) }, id)

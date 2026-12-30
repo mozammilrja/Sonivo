@@ -115,7 +115,8 @@ fun TrackOptionsSheet(track: AudioTrack, onClose: () -> Unit, vm: TrackOptionsVi
     val current by vm.current.collectAsStateWithLifecycle(null)
     Row(Modifier.padding(bottom = Space.sm), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
         Artwork(track.artworkUrl, Modifier.size(48.dp))
-        Column(Modifier.weight(1f)) { SText(track.numbered(), weight = FontWeight.Bold, maxLines = 2); SText("${track.artistName} · ${track.seriesTitle}", style = Type.label, color = c.textSecondary, maxLines = 1) }
+        Column(Modifier.weight(1f)) { SText(track.numbered(), weight = FontWeight.Bold, maxLines = 2); SText("${track.artistName} · ${track.seriesTitle}", style = Type.label, color = c.textSecondary, maxLines = 1)
+            SText(listOf(track.sourceName(), track.rights.licence).filter { it.isNotBlank() }.joinToString(" · "), style = Type.label, color = c.textSecondary, maxLines = 1) }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.selected))
     @Composable fun option(icon: Int, label: String, tint: androidx.compose.ui.graphics.Color = c.textSecondary, close: Boolean = true, act: () -> Unit) =
@@ -123,12 +124,12 @@ fun TrackOptionsSheet(track: AudioTrack, onClose: () -> Unit, vm: TrackOptionsVi
     option(if (liked) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (liked) "Remove from Liked Audio" else "Save to Liked Audio", c.primary, close = false) { vm.like(track.id, !liked) }
     option(R.drawable.ic_playlist_add, "Add to playlist") { nav.go(Route.AddToPlaylist(track.id)) }
     if (track.available) option(R.drawable.ic_queue_music, "Add to queue") { vm.queue(track); nav.message("Added to queue") }
-    if (track.available) option(R.drawable.ic_arrow_circle_down, when (download?.status) { null -> "Download"; DownloadStatus.COMPLETED -> "Remove download"; else -> "Cancel download" }, if (download?.status == DownloadStatus.COMPLETED) c.primary else c.textSecondary) {
+    if (track.available && (track.downloadable || download != null)) option(R.drawable.ic_arrow_circle_down, when (download?.status) { null -> "Download"; DownloadStatus.COMPLETED -> "Remove download"; else -> "Cancel download" }, if (download?.status == DownloadStatus.COMPLETED) c.primary else c.textSecondary) {
         val exists = download != null
         vm.toggleDownload(track.id, exists)
         if (exists) nav.message("Download removed") else nav.message("Downloading", "View") { nav.go(Route.ActiveDownloads) }
     }
-    option(R.drawable.ic_album, if (track.kind == TrackKind.DISCOURSE) "Go to series" else "Go to album") { nav.go(Route.Series(track.seriesId)) }
+    option(R.drawable.ic_album, when (track.kind) { TrackKind.DISCOURSE -> "Go to series"; TrackKind.RADIO -> "Go to station"; else -> "Go to album" }) { nav.go(Route.Series(track.seriesId)) }
     option(R.drawable.ic_person, if (track.kind == TrackKind.DISCOURSE) "Go to speaker" else "Go to artist") { nav.go(Route.Artist(track.artistId)) }
     option(R.drawable.ic_auto_awesome, "More like this") { nav.go(Route.Related(track.id)) }
     option(R.drawable.ic_share, "Share") { share("${track.numbered()} · ${track.seriesTitle} · ${track.artistName}") }

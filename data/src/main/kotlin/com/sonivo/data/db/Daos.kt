@@ -6,11 +6,14 @@ import com.sonivo.core.model.DownloadStatus
 import com.sonivo.core.model.TrackKind
 import kotlinx.coroutines.flow.Flow
 
+/** The listener refers to this track. */
+private const val IN_USE = "id IN (SELECT trackId FROM liked) OR id IN (SELECT trackId FROM history) OR id IN (SELECT trackId FROM download) OR id IN (SELECT trackId FROM playlist_track) OR id IN (SELECT trackId FROM queue_item)"
+
 @Dao
 abstract class CatalogDao {
     @Query("SELECT * FROM category ORDER BY position") abstract fun categories(): Flow<List<CategoryEntity>>
     @Query("SELECT * FROM category WHERE id = :id") abstract fun category(id: String): Flow<CategoryEntity?>
-    @Query("SELECT * FROM series ORDER BY position") abstract fun series(): Flow<List<SeriesEntity>>
+    @Query("SELECT * FROM series WHERE atHome ORDER BY position") abstract fun series(): Flow<List<SeriesEntity>>
     @Query("SELECT s.* FROM series s JOIN series_category c ON c.seriesId = s.id WHERE c.categoryId = :categoryId ORDER BY s.position")
     abstract fun seriesInCategory(categoryId: String): Flow<List<SeriesEntity>>
     @Query("SELECT * FROM series WHERE id = :id") abstract fun seriesById(id: String): Flow<SeriesEntity?>
@@ -20,9 +23,11 @@ abstract class CatalogDao {
     @Query("SELECT COUNT(*) FROM track WHERE seriesId = :seriesId") abstract suspend fun trackCount(seriesId: String): Int
     @Query("SELECT * FROM track WHERE kind IN (:kinds) AND available ORDER BY number, seriesId LIMIT :limit") abstract fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int): Flow<List<TrackEntity>>
     @Query("SELECT * FROM track WHERE id IN (:ids)") abstract suspend fun tracksByIds(ids: List<String>): List<TrackEntity>
-    @Query("SELECT COUNT(*) FROM series") abstract suspend fun seriesCount(): Int
+    @Query("SELECT COUNT(*) FROM series WHERE atHome") abstract suspend fun seriesCount(): Int
     @Query("SELECT COUNT(*) FROM track") abstract suspend fun allTrackCount(): Int
-    @Query("SELECT trackCount FROM series WHERE id = :id") abstract suspend fun expectedTracks(id: String): Int?
+    @Query("SELECT * FROM series WHERE id = :id") abstract suspend fun seriesNow(id: String): SeriesEntity?
+    @Query("SELECT id FROM track WHERE seriesId = :seriesId") abstract suspend fun trackIds(seriesId: String): List<String>
+    @Query("UPDATE series SET trackCount = :count, durationMs = :durationMs WHERE id = :id") abstract suspend fun setSize(id: String, count: Int, durationMs: Long)
 
     @Query("SELECT * FROM track WHERE searchKey LIKE :a ESCAPE '\\' OR searchKey LIKE :b ESCAPE '\\' ORDER BY seriesId, number LIMIT :limit") abstract suspend fun searchTracks(a: String, b: String, limit: Int): List<TrackEntity>
     @Query("SELECT * FROM series WHERE searchKey LIKE :a ESCAPE '\\' OR searchKey LIKE :b ESCAPE '\\' ORDER BY position LIMIT :limit") abstract suspend fun searchSeries(a: String, b: String, limit: Int): List<SeriesEntity>
@@ -35,27 +40,44 @@ abstract class CatalogDao {
     @Upsert abstract suspend fun putSeries(items: List<SeriesEntity>)
     @Upsert abstract suspend fun putTracks(items: List<TrackEntity>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun putLinks(items: List<SeriesCategoryEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addSeries(items: List<SeriesEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addArtists(items: List<ArtistEntity>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addCategories(items: List<CategoryEntity>)
     @Query("DELETE FROM category") abstract suspend fun clearCategories()
-    @Query("DELETE FROM series_category") abstract suspend fun clearLinks()
-    @Query("DELETE FROM series") abstract suspend fun clearSeries()
-    @Query("DELETE FROM artist") abstract suspend fun clearArtists()
+    @Query("DELETE FROM series_category WHERE seriesId IN (SELECT id FROM series WHERE providerId = :provider)") abstract suspend fun clearLinks(provider: String)
+    @Query("UPDATE series SET atHome = 0 WHERE providerId = :provider") abstract suspend fun leaveHome(provider: String)
+    @Query("SELECT DISTINCT providerId FROM series WHERE atHome") abstract suspend fun providersAtHome(): List<String>
 
-    /** Drops tracks of vanished series, except those the user liked, played, downloaded or put in a playlist. */
-    @Query(
-        """DELETE FROM track WHERE seriesId NOT IN (SELECT id FROM series)
-           AND id NOT IN (SELECT trackId FROM liked) AND id NOT IN (SELECT trackId FROM history)
-           AND id NOT IN (SELECT trackId FROM download) AND id NOT IN (SELECT trackId FROM playlist_track)"""
-    )
-    abstract suspend fun dropOrphanTracks()
+    /** Series nobody needs any more: not on the home page, not saved, and without a track the listener liked, played, downloaded or put in a playlist. */
+    @Query("DELETE FROM series WHERE NOT atHome AND id NOT IN (SELECT seriesId FROM saved_series) AND id NOT IN (SELECT seriesId FROM track WHERE $IN_USE)") abstract suspend fun dropUnusedSeries()
+    @Query("DELETE FROM track WHERE seriesId NOT IN (SELECT id FROM series) AND NOT ($IN_USE)") abstract suspend fun dropOrphanTracks()
+    @Query("DELETE FROM series_category WHERE seriesId NOT IN (SELECT id FROM series)") abstract suspend fun dropOrphanLinks()
+    @Query("DELETE FROM artist WHERE id NOT IN (SELECT artistId FROM series) AND id NOT IN (SELECT artistId FROM track) AND id NOT IN (SELECT artistId FROM followed_artist)") abstract suspend fun dropOrphanArtists()
+    @Query("DELETE FROM transcript_line WHERE trackId NOT IN (SELECT id FROM track)") abstract suspend fun dropOrphanTranscripts()
+    @Query("DELETE FROM track WHERE id IN (:ids) AND NOT ($IN_USE)") abstract suspend fun dropTracks(ids: List<String>)
 
-    /** All or nothing: a failed refresh never leaves half a catalog. */
+    /**
+     * Replaces the home page of the sources that answered, all or nothing. Sources that failed keep what they had; [active] lists all that
+     * are switched on, so content of the others disappears.
+     */
     @Transaction
-    open suspend fun replaceCatalog(categories: List<CategoryEntity>, artists: List<ArtistEntity>, series: List<SeriesEntity>, links: List<SeriesCategoryEntity>) {
-        clearCategories(); clearLinks(); clearSeries(); clearArtists()
+    open suspend fun replaceHome(active: Set<String>, answered: Set<String>, categories: List<CategoryEntity>, artists: List<ArtistEntity>, series: List<SeriesEntity>, links: List<SeriesCategoryEntity>) {
+        val gone = providersAtHome().filter { it !in active }
+        (answered + gone).forEach { clearLinks(it); leaveHome(it) }
+        if (answered.containsAll(active)) clearCategories()
         putCategories(categories); putArtists(artists); putSeries(series); putLinks(links)
-        dropOrphanTracks()
+        tidy()
     }
-    @Query("DELETE FROM track WHERE seriesId = :seriesId AND id NOT IN (:keep)") abstract suspend fun dropTracksExcept(seriesId: String, keep: List<String>)
+    @Transaction open suspend fun tidy() { dropUnusedSeries(); dropOrphanTracks(); dropOrphanLinks(); dropOrphanArtists(); dropOrphanTranscripts() }
+
+    @Transaction
+    open suspend fun replaceTracks(seriesId: String, items: List<TrackEntity>) {
+        val now = items.mapTo(HashSet()) { it.id }
+        val old = trackIds(seriesId).filter { it !in now }
+        putTracks(items)
+        old.chunked(500).forEach { dropTracks(it) } // SQLite limits the number of bound values
+        setSize(seriesId, items.size, items.sumOf { it.durationMs })
+    }
 }
 
 @Dao
@@ -93,6 +115,13 @@ interface LibraryDao {
 private const val PLAYLIST_ROW = """SELECT p.*, COUNT(t.id) AS trackCount, COALESCE(SUM(t.durationMs), 0) AS durationMs,
     (SELECT t2.artworkUrl FROM playlist_track x JOIN track t2 ON t2.id = x.trackId WHERE x.playlistId = p.id ORDER BY x.position LIMIT 1) AS artworkUrl
     FROM playlist p LEFT JOIN playlist_track pt ON pt.playlistId = p.id LEFT JOIN track t ON t.id = pt.trackId"""
+
+@Dao
+interface FeedDao {
+    @Query("SELECT * FROM podcast_feed ORDER BY addedAt") fun feeds(): Flow<List<PodcastFeedEntity>>
+    @Upsert suspend fun add(e: PodcastFeedEntity)
+    @Query("DELETE FROM podcast_feed WHERE url = :url") suspend fun remove(url: String)
+}
 
 @Dao
 interface PlaylistDao {

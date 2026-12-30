@@ -26,7 +26,7 @@ import org.junit.Test
 class SystemTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
-    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular Hindi Discourses")) }
+    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular in Hindi")) }
     private fun playSeries(id: String) { val t = runBlocking { app.catalog().ensureTracks(id).getOrThrow(); app.catalog().tracks(id).first() }; onMain { app.player().play(t, 0, t[0].seriesTitle) }; until("playing") { app.bridge().nowPlaying.value?.let { it.isPlaying && it.track.seriesId == id } == true } }
 
     /** Speaks to the service like Android Auto does. */
@@ -54,7 +54,7 @@ class SystemTest {
             device.executeShellCommand("svc wifi disable"); device.executeShellCommand("svc data disable"); rule.go(Route.Home); rule.waitFor(hasText("Available offline"), 30_000); shot("s04_offline")
             rule.onAllNodesWithText(t.title).onFirst().performClick(); until("plays offline") { app.player().state.value.isPlaying }
         } finally { device.executeShellCommand("svc wifi enable"); device.executeShellCommand("svc data enable") }
-        rule.waitFor(hasText("Popular Hindi Discourses"), 40_000)
+        rule.waitFor(hasText("Popular in Hindi"), 40_000)
         onMain { app.player().togglePlay() }
     }
 

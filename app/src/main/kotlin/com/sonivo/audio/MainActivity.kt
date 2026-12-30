@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.sonivo.core.model.DownloadRepository
 import com.sonivo.core.model.DownloadStatus
+import com.sonivo.core.model.ProviderRegistry
 import com.sonivo.core.model.SettingsRepository
 import com.sonivo.core.model.UserSettings
 import com.sonivo.core.ui.Route
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var registry: ProviderRegistry
     @Inject lateinit var downloads: DownloadRepository
     @Inject lateinit var player: PlayerControllerImpl
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -48,6 +50,7 @@ class MainActivity : ComponentActivity() {
         // Asked when the first track starts: that is when the notification becomes useful.
         lifecycleScope.launch { player.state.first { it.isPlaying }; askForNotifications() }
         val finished = finishedDownloads()
+        val providers = registry.all.associate { it.info.id to it.info }
         setContent {
             val s by state.collectAsStateWithLifecycle()
             val current = s ?: return@setContent
@@ -56,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(style, style); onDispose { }
             }
-            SonivoTheme(current.theme) { SonivoNavigation(requested, finished) }
+            SonivoTheme(current.theme) { SonivoNavigation(requested, finished, providers) }
         }
     }
 

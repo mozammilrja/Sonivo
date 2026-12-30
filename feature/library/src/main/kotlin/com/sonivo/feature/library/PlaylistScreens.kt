@@ -42,7 +42,7 @@ class PlaylistViewModel @AssistedInject constructor(@Assisted private val id: Lo
     val ui = combine(playlists.playlist(id), playlists.tracks(id), downloads.downloads(), player.state) { p, t, d, s -> PlaylistUi(p, t, d.filter { it.status == DownloadStatus.COMPLETED }.map { it.track.id }.toSet(), s, true) }.stateIn(this, PlaylistUi())
     fun play(i: Int, shuffle: Boolean = false) = player.play(ui.value.tracks, i, ui.value.playlist?.name.orEmpty(), shuffle)
     fun toggle() = if (ui.value.player.current != null && ui.value.player.contextTitle == ui.value.playlist?.name) player.togglePlay() else play(0)
-    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available }.map { it.id }) } }
+    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
     fun delete(then: () -> Unit) { viewModelScope.launch { playlists.delete(id); then() } }
     fun save(name: String, order: List<String>, then: () -> Unit) { viewModelScope.launch { playlists.rename(id, name); playlists.setTracks(id, order); then() } }
     @AssistedFactory interface Factory { fun create(id: Long): PlaylistViewModel }
@@ -86,7 +86,7 @@ fun PlaylistScreen(id: Long, justCreated: Boolean, vm: PlaylistViewModel = playl
                 SText("Playlist · Created by You · ${p.trackCount} tracks · ${Durations.long(p.durationMs)}", Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Type.label, c.textSecondary)
                 Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     val all = u.tracks.all { it.id in u.downloaded }
-                    IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${u.tracks.size} tracks", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = !all)
+                    if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${u.tracks.size} tracks", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = !all)
                     IconBtn(R.drawable.ic_edit, "Edit playlist", { nav.go(Route.EditPlaylist(id)) }, tint = c.textSecondary)
                     more()
                     Spacer(Modifier.weight(1f))

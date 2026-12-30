@@ -69,7 +69,7 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
             IconBtn(R.drawable.ic_add, "Create playlist", { nav.go(Route.CreatePlaylist()) }, size = 30.dp)
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) { LibraryFilter.entries.forEach { f -> Chip(f.label, f == filter, { filter = if (filter == f) null else f }) } }
-        if (u.isEmpty) { MessageState("Your library is empty", "Save Hindi and English discourse series, spiritual music, or create a playlist to build your collection.", icon = R.drawable.ic_library_music, action = "Explore Sonivo", onAction = { nav.go(Route.Home) }); return@Column }
+        if (u.isEmpty) { MessageState("Your library is empty", "Save audiobooks, music, podcasts and stations, or create a playlist to build your collection.", icon = R.drawable.ic_library_music, action = "Explore Sonivo", onAction = { nav.go(Route.Home) }); return@Column }
         Row(Modifier.padding(start = Space.md, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.heightIn(min = Space.touch).clickable { byName = !byName }, Arrangement.spacedBy(Space.xs), Alignment.CenterVertically) { SIcon(R.drawable.ic_swap_vert, "Sort by", size = 18.dp); SText(if (byName) "Alphabetical" else "Recents", style = Type.label, weight = FontWeight.SemiBold) }
             Spacer(Modifier.weight(1f))
@@ -112,7 +112,7 @@ class LikedViewModel @Inject constructor(private val library: LibraryRepository,
     fun toggle() = if (ui.value.player.contextTitle == TITLE) player.togglePlay() else play(0)
     fun unlike(t: AudioTrack) { viewModelScope.launch { library.setLiked(t.id, false) } }
     fun relike(t: AudioTrack) { viewModelScope.launch { library.setLiked(t.id, true) } }
-    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available }.map { it.id }) } }
+    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
     companion object { const val TITLE = "Liked Audio" }
 }
 
@@ -129,7 +129,7 @@ fun LikedScreen(vm: LikedViewModel = hiltViewModel()) {
                 SText("${u.tracks.size} tracks · Discourses & Music", Modifier.padding(horizontal = Space.md), Type.label, c.textSecondary)
                 Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     val all = u.tracks.isNotEmpty() && u.tracks.all { it.id in u.downloaded }
-                    IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${u.tracks.size} tracks", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty() && !all)
+                    if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${u.tracks.size} tracks", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty() && !all)
                     Spacer(Modifier.weight(1f))
                     IconBtn(R.drawable.ic_shuffle, "Shuffle", { vm.play(0, true) }, tint = if (u.player.shuffle && u.player.contextTitle == LikedViewModel.TITLE) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty())
                     Spacer(Modifier.width(Space.sm))
@@ -176,9 +176,7 @@ fun HistoryScreen(vm: HistoryViewModel = hiltViewModel()) {
                 list.groupBy { dayLabel(it.playedAt) }.forEach { (day, entries) ->
                     item(key = day) { SectionTitle(day, Modifier.padding(top = Space.s12, bottom = Space.xs), Type.titleMd.copy(fontWeight = FontWeight.Bold)) }
                     items(entries, { it.track.id }) { h ->
-                        val left = ((h.track.durationMs - h.positionMs) / 60_000).coerceAtLeast(1)
-                        val name = if (h.track.kind == TrackKind.DISCOURSE) "${h.track.seriesTitle} #${"%02d".format(h.track.number)}" else h.track.title
-                        TrackRow(h.track, { vm.play(h.track) }, active = h.track.id == current, title = name, subtitle = "${h.track.artistName} · " + if (h.completed) "Completed" else "$left min left")
+                        TrackRow(h.track, { vm.play(h.track) }, active = h.track.id == current, title = h.track.shortTitle(), subtitle = "${h.track.artistName} · ${h.left()}")
                     }
                 }
             }

@@ -1,6 +1,10 @@
 package com.sonivo.audio
 
 import android.app.Application
+import android.content.Context
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.sonivo.core.model.CatalogRepository
@@ -10,13 +14,17 @@ import com.sonivo.service.widget.WidgetUpdater
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class SonivoApp : Application(), Configuration.Provider {
+class SonivoApp : Application(), Configuration.Provider, SingletonImageLoader.Factory {
+    @Inject lateinit var http: OkHttpClient
+    /** Covers go through the same checks as everything else. */
+    override fun newImageLoader(context: Context) = ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory({ http })) }.build()
     @Inject lateinit var workers: HiltWorkerFactory
     @Inject lateinit var widgets: WidgetUpdater
     @Inject lateinit var catalog: CatalogRepository
@@ -29,6 +37,8 @@ class SonivoApp : Application(), Configuration.Provider {
         DeveloperTools.install()
         super.onCreate()
         widgets.start(scope)
+        // Version 1.0 kept a stream cache here.
+        scope.launch(Dispatchers.IO) { java.io.File(cacheDir, "stream").deleteRecursively() }
         scope.launch { downloads.forgetMissing() }
         // The first sync belongs to the splash screen; afterwards the catalog is refreshed quietly once a day.
         scope.launch { val last = settings.settings.first().lastSyncAt; if (last > 0 && System.currentTimeMillis() - last > 24 * 3_600_000L) catalog.refresh() }

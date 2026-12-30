@@ -20,7 +20,7 @@ import okhttp3.Request
  * oshoworld.com has no public API and its terms ask for written consent, so [Config.feedUrl] is empty until the operator supplies an
  * authorised feed. The payloads match the objects the site itself uses (docs/API_INTEGRATION.md). HTML pages are never scraped.
  */
-class OshoWorldProvider(private val client: OkHttpClient, private val config: Config) : AudioCatalogProvider {
+class OshoWorldProvider(private val client: OkHttpClient, private val config: Config) : AudioProvider {
     data class Config(
         val feedUrl: String,
         val mediaUrl: String = "https://oshoworld.com/",
@@ -45,17 +45,27 @@ class OshoWorldProvider(private val client: OkHttpClient, private val config: Co
     private val feed: HttpUrl? = config.feedUrl.trimEnd('/').takeIf { it.isNotEmpty() }?.plus("/")?.toHttpUrlOrNull()
     private val media = config.mediaUrl.toHttpUrlOrNull() ?: error("Invalid media URL")
 
-    override val info = if (feed == null) ProviderInfo(ID, "No audio source", "No audio source is connected.", null, isSample = false, connected = false) else ProviderInfo(ID, "Osho World", "Audio discourses, series metadata, and permitted streaming URLs are sourced from the Osho World archive (oshoworld.com) with original discourse ordering preserved.", "https://oshoworld.com", isSample = false)
+    override val info = ProviderInfo(ID, "Osho World", "Hindi and English discourses", "Audio discourses from the Osho World archive (oshoworld.com) with original discourse ordering preserved.", "https://oshoworld.com")
+    override val access get() = if (feed == null) ProviderAccess.Blocked("Waiting for written permission from the rights holder") else ProviderAccess.Ready
 
-    override suspend fun getCategories() = listOf(
+    override suspend fun categories() = listOf(
         AudioCategory(CategoryIds.HINDI, "Hindi Discourses", "Original Hindi discourse series by Osho", 0xFF8D67AB),
         AudioCategory(CategoryIds.ENGLISH, "English Discourses", "Original English discourse series by Osho", 0xFF1E3264),
     )
 
-    override suspend fun getArtists() = listOf(Artist(ARTIST_ID, "Osho", "Speaker", summary = "Discourses in Hindi and English"))
+    override suspend fun artists() = listOf(Artist(ARTIST_ID, "Osho", "Speaker", summary = "Discourses in Hindi and English"))
 
     /** Pages 0, 2, 4… are Hindi and 1, 3, 5… English, so both languages show up early in a long sync. */
-    override suspend fun getSeriesPage(page: Int): SeriesPage {
+    override suspend fun home(): List<AudioSeries> {
+        val all = LinkedHashMap<String, AudioSeries>()
+        var page = 0
+        do { val p = getSeriesPage(page++); p.items.forEach { all[it.id] = it } } while (p.hasMore && page < 1_000)
+        return all.values.toList()
+    }
+
+    data class SeriesPage(val items: List<AudioSeries>, val total: Int, val hasMore: Boolean)
+
+    suspend fun getSeriesPage(page: Int): SeriesPage {
         val language = if (page % 2 == 0) "hindi" else "english"
         val dto = get<SeriesListDto>(listOf("audio", "series-home", language), "page" to (page / 2 + 1).toString())
         val items = dto.items.map { it.toModel(language) }
@@ -66,12 +76,12 @@ class OshoWorldProvider(private val client: OkHttpClient, private val config: Co
         return SeriesPage(items, progress.values.sumOf { it.second }, hasMore = progress.size < 2 || progress.values.any { (have, total) -> have < total })
     }
 
-    override suspend fun getSeries(id: String): AudioSeries? = detail(id, 1)?.let { d ->
+    override suspend fun series(id: String): AudioSeries? = detail(id, 1)?.let { d ->
         AudioSeries(id, d.categoryData.title, artistId = ARTIST_ID, artistName = "Osho", language = language(d.categoryData.language), trackCount = d.total,
             artworkUrl = d.listData.firstOrNull()?.imageFile?.let(::mediaUrl), categoryIds = listOf(d.categoryData.language), sourceUrl = "https://oshoworld.com/$id")
     }
 
-    override suspend fun getTracks(seriesId: String): List<AudioTrack> {
+    override suspend fun tracks(seriesId: String): List<AudioTrack> {
         val out = LinkedHashMap<String, AudioTrack>()
         var page = 1
         while (true) {
@@ -82,16 +92,16 @@ class OshoWorldProvider(private val client: OkHttpClient, private val config: Co
                 if (url != null) streams[t.slug] = url
                 out[t.slug] = AudioTrack(
                     t.slug, seriesId, d.categoryData.title, t.index, t.title, "", ARTIST_ID, "Osho", Durations.parse(t.duration), t.imageFile?.let(::mediaUrl),
-                    TrackKind.DISCOURSE, language(d.categoryData.language), available = url != null,
+                    TrackKind.DISCOURSE, language(d.categoryData.language), available = url != null, downloadable = config.downloadsPermitted,
                 )
             }
             if (out.size >= d.total || out.size == before) return out.values.toList()
         }
     }
 
-    override suspend fun search(query: String): List<AudioTrack> = emptyList() // The feed has no search; the repository searches the synced catalog.
+    override suspend fun search(request: SearchRequest) = ProviderPage() // The feed has no search; the repository searches the synced catalog.
 
-    override suspend fun getStreamUrl(trackId: String): StreamResult {
+    override suspend fun resolveStream(trackId: String): StreamResult {
         val url = streams[trackId] ?: get<TrackDto>(listOf("audio", "item", trackId)).file?.let(::mediaUrl)
         return if (url == null) StreamResult.Unavailable("This audio is not available at the source") else StreamResult.Available(url, "audio/mpeg", config.downloadsPermitted)
     }

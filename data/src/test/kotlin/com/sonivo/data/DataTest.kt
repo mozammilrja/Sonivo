@@ -18,6 +18,7 @@ import java.io.IOException
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.rules.TemporaryFolder
@@ -30,21 +31,23 @@ private class FakeSettings : SettingsRepository {
     override suspend fun update(transform: (UserSettings) -> UserSettings) { settings.value = transform(settings.value) }
 }
 
-private class FakeProvider : AudioCatalogProvider {
-    override val info = ProviderInfo("fake", "Fake", "", null, true)
+private class FakeProvider(id: String = "mock", private val prefix: String = "s") : AudioProvider {
+    override val info = ProviderInfo(id, "Fake $id", "", "", null)
     var failure: Exception? = null
-    var series = (1..5).map { AudioSeries("s$it", if (it == 1) "गीता दर्शन" else "Series $it", artistId = "a", artistName = "Osho", language = if (it % 2 == 1) ContentLanguage.HINDI else ContentLanguage.ENGLISH, trackCount = 3, categoryIds = listOf(if (it % 2 == 1) "hindi" else "english")) }
+    var series = (1..5).map { AudioSeries("$prefix$it", if (it == 1) "गीता दर्शन" else "Series $it", artistId = "a", artistName = "Osho", language = if (it % 2 == 1) ContentLanguage.HINDI else ContentLanguage.ENGLISH, trackCount = 3, categoryIds = listOf(if (it % 2 == 1) "hindi" else "english"), rights = Rights("CC BY 4.0", "https://l", "By A")) }
     var trackLoads = 0
-    var pageDelay = 0L
-    private fun <T> guarded(v: T): T { failure?.let { throw it }; return v }
-    override suspend fun getCategories() = guarded(listOf(AudioCategory("hindi", "Hindi"), AudioCategory("english", "English")))
-    override suspend fun getArtists() = guarded(listOf(Artist("a", "Osho", "Speaker")))
-    override suspend fun getSeriesPage(page: Int): SeriesPage { delay(pageDelay); return guarded(SeriesPage(series.drop(page * 2).take(2), series.size, (page + 1) * 2 < series.size)) }
-    override suspend fun getSeries(id: String) = series.firstOrNull { it.id == id }
-    override suspend fun getTracks(seriesId: String): List<AudioTrack> { trackLoads++; return guarded((1..3).map { AudioTrack("$seriesId-$it", seriesId, "Series", it, "Track $it", "", "a", "Osho", 60_000, language = series.first { s -> s.id == seriesId }.language) }) }
-    override suspend fun search(query: String): List<AudioTrack> = guarded(emptyList())
-    override suspend fun getStreamUrl(trackId: String): StreamResult = StreamResult.Available("mem://$trackId", downloadable = true)
-    override suspend fun getTranscript(trackId: String) = guarded(listOf(TranscriptLine(0, "Line")))
+    var delayMs = 0L
+    var found = ProviderPage()
+    private suspend fun <T> guarded(v: T): T { delay(delayMs); failure?.let { throw it }; return v }
+    override suspend fun categories() = guarded(listOf(AudioCategory("hindi", "Hindi"), AudioCategory("english", "English")))
+    override suspend fun artists() = guarded(listOf(Artist("a", "Osho", "Speaker")))
+    override suspend fun home() = guarded(series)
+    override suspend fun browse(categoryId: String, page: Int) = guarded(ProviderPage(listOf(AudioSeries("extra$page", "Extra $page", artistId = "b", artistName = "B")), hasMore = page < 1))
+    override suspend fun series(id: String) = series.firstOrNull { it.id == id }
+    override suspend fun tracks(seriesId: String): List<AudioTrack> { trackLoads++; return guarded((1..3).map { AudioTrack("$seriesId-$it", seriesId, "Series", it, "Track $it", "", "a", "Osho", 60_000, language = series.firstOrNull { s -> s.id == seriesId }?.language ?: ContentLanguage.NONE, downloadable = true, rights = Rights("CC BY 4.0")) }) }
+    override suspend fun search(request: SearchRequest) = guarded(found)
+    override suspend fun resolveStream(trackId: String): StreamResult = StreamResult.Available("mem://$trackId", downloadable = true)
+    override suspend fun transcript(trackId: String) = guarded(listOf(TranscriptLine(0, "Line")))
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +57,9 @@ class DataTest {
     private val db = Room.inMemoryDatabaseBuilder(context, SonivoDatabase::class.java).allowMainThreadQueries().build()
     private val provider = FakeProvider()
     private val settings = FakeSettings()
-    private val catalog = CatalogRepositoryImpl(provider, db.catalog(), settings)
+    private val second = FakeProvider("two", "t")
+    private var providers = listOf<AudioProvider>(provider)
+    private val catalog = CatalogRepositoryImpl(ProviderManager(ProviderRegistry { providers }, settings.settings.map { it.providerChoices }), db.catalog(), settings)
     private val library = LibraryRepositoryImpl(db.library())
     private val playlists = PlaylistRepositoryImpl(db.playlists())
     private val files = DownloadFiles(context)
@@ -65,7 +70,7 @@ class DataTest {
     private suspend fun seed() { catalog.refresh().getOrThrow(); catalog.ensureTracks("s1").getOrThrow() }
 
     // Catalog
-    @Test fun `refresh reads every page and reports progress`() = runBlocking {
+    @Test fun `refresh loads the home page and reports progress`() = runBlocking {
         catalog.refresh().getOrThrow()
         assertEquals(5, catalog.series().first().size); assertEquals(SyncState(false, 5, 5), catalog.sync.value); assertEquals(3, catalog.seriesInCategory("hindi").first().size); assertTrue(settings.settings.value.lastSyncAt > 0)
     }
@@ -74,13 +79,13 @@ class DataTest {
         assertTrue(catalog.refresh().isFailure); assertEquals(5, catalog.series().first().size); assertNotNull(catalog.sync.value.error)
     }
     @Test fun `a sync finishes although its screen was closed`() = runBlocking {
-        provider.pageDelay = 50; val screen = launch { catalog.refresh() }; delay(70); screen.cancelAndJoin()
+        provider.delayMs = 100; val screen = launch { catalog.refresh() }; delay(70); screen.cancelAndJoin()
         withTimeout(5_000) { catalog.sync.first { !it.running && it.done == 5 } }; assertEquals(5, catalog.series().first().size)
     }
     @Test fun `tracks load once and vanished series keep what the user owns`() = runBlocking {
         seed(); catalog.ensureTracks("s1"); assertEquals(1, provider.trackLoads)
         library.setLiked("s1-2", true); provider.series = provider.series.drop(1); catalog.refresh().getOrThrow()
-        assertEquals(listOf("s1-2"), library.liked().first().map { it.id }); assertNull(catalog.track("s1-1"))
+        assertEquals(listOf("s1-2"), library.liked().first().map { it.id }); assertTrue(catalog.series().first().none { it.id == "s1" }); assertNotNull("its series stays complete", catalog.track("s1-1")); library.setLiked("s1-2", false); catalog.refresh(); assertNull(catalog.track("s1-1"))
     }
     @Test fun `hidden languages disappear`() = runBlocking { seed(); settings.update { it.copy(showHindi = false) }; assertTrue(catalog.series().first().all { it.language == ContentLanguage.ENGLISH }) }
     @Test fun `search works offline, in transliteration and reports failure only without matches`() = runBlocking {
@@ -90,6 +95,29 @@ class DataTest {
         assertTrue("wildcards are literal", catalog.search("%", 10).getOrThrow().isEmpty)
     }
     @Test fun `transcripts are kept for offline use`() = runBlocking { assertEquals(1, catalog.transcript("s1-1").size); provider.failure = IOException(); assertEquals("Line", catalog.transcript("s1-1").single().text) }
+
+    // Several sources
+    @Test fun `a failing source keeps its old titles and the others are updated`() = runBlocking {
+        providers = listOf(provider, second); catalog.refresh().getOrThrow(); assertEquals(10, catalog.series().first().size); assertEquals(listOf("s1", "two:t1", "s2"), catalog.series().first().take(3).map { it.id })
+        second.failure = IOException("down"); provider.series = provider.series.take(2); catalog.refresh().getOrThrow(); assertEquals(5, catalog.series().first().count { it.providerId == "two" }); assertEquals(2, catalog.series().first().count { it.providerId == "mock" }); assertNull(catalog.sync.value.error)
+    }
+    @Test fun `switching a source off hides it at once and forgets it with the next sync`() = runBlocking {
+        providers = listOf(provider, second); seed(); settings.update { it.copy(providerChoices = mapOf("two" to false)) }; assertTrue(catalog.series().first().none { it.providerId == "two" }); assertTrue(catalog.search(SearchRequest("Series")).results.series.none { it.providerId == "two" })
+        catalog.refresh(); assertNull(db.catalog().seriesNow("two:t1")); settings.update { it.copy(providerChoices = mapOf("two" to false, "mock" to false)) }; assertTrue(catalog.refresh().isFailure); assertTrue(catalog.isEmpty())
+    }
+    @Test fun `search merges sources, names failures and remembers found series`() = runBlocking {
+        providers = listOf(provider, second); seed(); second.failure = CatalogException("Busy"); provider.found = ProviderPage(listOf(AudioSeries("far", "Far away", artistId = "z", artistName = "Z", kind = SeriesKind.ALBUM)), hasMore = true)
+        val o = catalog.search(SearchRequest("far")); assertEquals("far", o.results.series.single().id); assertEquals("Busy", o.failures.single().message); assertTrue(o.hasMore)
+        catalog.ensureTracks("far").getOrThrow(); assertEquals(3, catalog.seriesById("far").first()!!.trackCount); assertTrue("not on the home page", catalog.series().first().none { it.id == "far" }); assertTrue(catalog.search(SearchRequest("far", AudioType.SPOKEN)).results.series.isEmpty())
+        library.setLiked("far-1", true); provider.found = ProviderPage(); catalog.refresh(); assertNotNull("kept for the liked track", catalog.seriesById("far").first())
+        library.setLiked("far-1", false); catalog.refresh(); assertNull(catalog.seriesById("far").first())
+    }
+    @Test fun `saved series and rights survive a sync`() = runBlocking {
+        seed(); library.setSeriesSaved("s1", true); provider.series = provider.series.drop(1); catalog.refresh(); val s = library.savedSeries().first().single(); assertEquals(Rights("CC BY 4.0", "https://l", "By A"), s.rights); assertEquals("mock", s.providerId)
+    }
+    @Test fun `categories load further pages`() = runBlocking { seed(); assertTrue(catalog.loadMore("hindi", 0).getOrThrow()); assertFalse(catalog.loadMore("hindi", 1).getOrThrow()); assertTrue(catalog.seriesInCategory("hindi").first().map { it.id }.containsAll(listOf("s1", "extra0", "extra1"))) }
+    @Test fun `clearing catalog data keeps the library`() = runBlocking { seed(); library.setLiked("s1-1", true); catalog.clearMetadata(); assertTrue(catalog.isEmpty()); assertEquals("s1-1", library.liked().first().single().id) }
+    @Test fun `podcast feeds are stored`() = runBlocking { val f = FeedStoreImpl(db.feeds()); f.add(PodcastFeed("https://a", "A", 1)); assertEquals("A", f.feeds().first().single().title); f.remove("https://a"); assertTrue(f.feeds().first().isEmpty()) }
 
     // Library
     @Test fun `history remembers positions and forgets finished ones`() = runBlocking {
@@ -112,7 +140,7 @@ class DataTest {
     // Preferences
     @Test fun `settings survive a restart`() = runBlocking {
         val file = File(temp.root, "t.preferences_pb")
-        val changed = UserSettings(ThemeMode.LIGHT, showHindi = false, crossfadeSec = 4, discourseSpeed = 1.5f, eqEnabled = true, eqPreset = EqPreset.CUSTOM, eqBands = listOf(.1f, .2f, .3f, .4f, .5f))
+        val changed = UserSettings(ThemeMode.LIGHT, showHindi = false, crossfadeSec = 4, discourseSpeed = 1.5f, eqEnabled = true, eqPreset = EqPreset.CUSTOM, eqBands = listOf(.1f, .2f, .3f, .4f, .5f), providerChoices = mapOf("radio" to true, "archive" to false))
         val first = CoroutineScope(Dispatchers.IO + SupervisorJob()); SettingsRepositoryImpl(PreferenceDataStoreFactory.create(scope = first) { file }).update { changed }; first.coroutineContext.job.cancelAndJoin()
         val second = CoroutineScope(Dispatchers.IO + SupervisorJob()); assertEquals(changed, SettingsRepositoryImpl(PreferenceDataStoreFactory.create(scope = second) { file }).settings.first()); second.cancel()
     }
@@ -130,7 +158,7 @@ class DataTest {
             override fun close() { uri = null }
         }
     }
-    private fun runner(s: DataSource.Factory, free: Long = 1L shl 40, stream: suspend (String) -> StreamResult = provider::getStreamUrl) = DownloadRunner(db.downloads(), files, stream, s, retryDelayMs = 1, freeBytes = { free })
+    private fun runner(s: DataSource.Factory, free: Long = 1L shl 40, stream: suspend (String) -> StreamResult = provider::resolveStream) = DownloadRunner(db.downloads(), files, stream, s, retryDelayMs = 1, freeBytes = { free })
     private suspend fun item(id: String) = downloads.status(id).first()
 
     @Test fun `downloads the queue and removes files`() = runBlocking {
@@ -164,10 +192,20 @@ class DataTest {
         downloads.resume("s1-1"); runner(Source()).run(); assertArrayEquals(audio, File(downloads.localPath("s1-1")!!).readBytes())
     }
 
+    // Streams
+    @Test fun `a stream address is reused briefly and renewed after a failure`() {
+        var asked = 0; val file = temp.newFile("a.bin").apply { writeBytes(audio) }
+        val source = AudioSource(context, object : AudioStreamRepository { override suspend fun stream(trackId: String): StreamResult = when (trackId) { "gone" -> StreamResult.Unavailable("Gone"); "busy" -> throw CatalogException("Busy"); else -> { asked++; StreamResult.Available(Uri.fromFile(file).toString()) } } }, db.downloads(), okhttp3.OkHttpClient())
+        fun open(id: String) = source.playback.createDataSource().let { d -> try { d.open(DataSpec(AudioSource.uri(id))) } finally { d.close() } }
+        assertEquals(audio.size.toLong(), open("x")); open("x"); assertEquals(1, asked); source.forget("x"); open("x"); assertEquals(2, asked)
+        assertThrows(TrackUnavailableException::class.java) { open("gone") }; assertThrows(TrackUnavailableException::class.java) { open("busy") }
+        assertTrue("nothing on disk", context.cacheDir.walk().none { it.isFile && it.length() > 100_000 })
+    }
+
     // Migration
     @get:Rule val migrations = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), SonivoDatabase::class.java)
     @Test fun `version 1 data survives the update`() {
-        migrations.createDatabase("m", 1).use { it.execSQL("INSERT INTO liked VALUES ('x', 5)"); it.execSQL("INSERT INTO playlist (name, createdAt) VALUES ('P', 1)") }
-        migrations.runMigrationsAndValidate("m", 2, true, *SonivoDatabase.MIGRATIONS).use { d -> d.query("SELECT trackId FROM liked").use { c -> assertTrue(c.moveToFirst()); assertEquals("x", c.getString(0)) }; d.query("SELECT COUNT(*) FROM transcript_line").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) } }
+        migrations.createDatabase("m", 1).use { it.execSQL("INSERT INTO liked VALUES ('x', 5)"); it.execSQL("INSERT INTO playlist (name, createdAt) VALUES ('P', 1)"); it.execSQL("INSERT INTO track VALUES ('x','s','S',1,'T','','a','A',5,NULL,'DISCOURSE','HINDI',1,'t')") }
+        migrations.runMigrationsAndValidate("m", 3, true, *SonivoDatabase.MIGRATIONS).use { d -> d.query("SELECT trackId FROM liked").use { c -> assertTrue(c.moveToFirst()); assertEquals("x", c.getString(0)) }; d.query("SELECT streamType, downloadable, title FROM track").use { c -> assertTrue(c.moveToFirst()); assertEquals("PROGRESSIVE", c.getString(0)); assertEquals(0, c.getInt(1)); assertEquals("T", c.getString(2)) }; d.query("SELECT COUNT(*) FROM transcript_line").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) } }
     }
 }

@@ -33,6 +33,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.sonivo.core.model.AudioTrack
+import com.sonivo.core.model.ProviderInfo
 import com.sonivo.core.ui.*
 import com.sonivo.core.ui.R
 import com.sonivo.feature.browse.*
@@ -49,13 +50,13 @@ private enum class Tab(val label: String, val route: Route, val icon: Int) { HOM
 /** Screens without bottom navigation, as in the design. */
 private val fullScreen = listOf(Route.Splash::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class)
 /** Settings pages keep the tabs away too, but still show what is playing. */
-private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Storage::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.ActiveDownloads::class)
+private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Sources::class, Route.Storage::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.ActiveDownloads::class)
 /** Headers of these reach under the status bar. */
 private val edgeToEdge = listOf(Route.Category::class, Route.Series::class, Route.Artist::class, Route.Liked::class, Route.Playlist::class) + fullScreen
 private val sheetEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
 
 @Composable
-fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flow<String>) {
+fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flow<String>, providers: Map<String, ProviderInfo>) {
     val controller = rememberNavController()
     val entry by controller.currentBackStackEntryAsState()
     var message by remember { mutableStateOf<Message?>(null) }
@@ -90,7 +91,7 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
 
     LaunchedEffect(finishedDownloads) { finishedDownloads.collect { navigator.message("$it is ready for offline listening", "Open") { navigator.go(Route.Downloads) } } }
 
-    CompositionLocalProvider(LocalNavigator provides navigator) {
+    CompositionLocalProvider(LocalNavigator provides navigator, LocalProviders provides providers) {
         val c = Sonivo.colors
         val full = has(fullScreen)
         Box(Modifier.fillMaxSize().background(c.background)) {
@@ -149,6 +150,7 @@ private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator,
     composable<Route.Appearance> { AppearanceScreen() }
     composable<Route.PlaybackSettings> { PlaybackSettingsScreen(onSpeed) }
     composable<Route.Equalizer> { EqualizerScreen() }
+    composable<Route.Sources> { SourcesScreen() }
     composable<Route.Storage> { StorageScreen() }
     composable<Route.About> { AboutScreen(BuildConfig.VERSION_NAME) }
     composable<Route.Licenses> { LicensesScreen() }

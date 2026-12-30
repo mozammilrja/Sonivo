@@ -144,7 +144,7 @@ private fun Header(s: PlayerState, t: AudioTrack, landscape: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(R.drawable.ic_keyboard_arrow_down, "Collapse player", nav::back, Modifier.offset(x = (-8).dp), size = 30.dp)
         Column(Modifier.weight(1f), horizontalAlignment = if (landscape) Alignment.Start else Alignment.CenterHorizontally) {
-            SText(when { s.isBuffering -> "BUFFERING STREAM…"; t.kind == TrackKind.DISCOURSE -> "PLAYING FROM SERIES"; else -> "PLAYING FROM ALBUM" }, style = Type.overline, color = c.textSecondary)
+            SText(when { s.isBuffering -> "BUFFERING STREAM…"; t.kind == TrackKind.RADIO -> "LIVE RADIO"; t.kind == TrackKind.DISCOURSE -> "PLAYING FROM SERIES"; else -> "PLAYING FROM ALBUM" }, style = Type.overline, color = c.textSecondary)
             SText(s.contextTitle, style = Type.label, weight = FontWeight.SemiBold, maxLines = 1)
         }
         if (landscape) IconBtn(R.drawable.ic_queue_music, "Queue", { nav.go(Route.Queue) })
@@ -176,7 +176,7 @@ private fun TitleRow(t: AudioTrack, liked: Boolean, onLike: () -> Unit, onArtist
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             SText(t.numbered(), Modifier.semantics { heading() }, Type.headlineMd, maxLines = 2)
-            SText(listOf(t.artistName, if (t.kind == TrackKind.DISCOURSE) "${t.language.label} Discourse".trim() else "").filter { it.isNotEmpty() }.joinToString(" · "), Modifier.clickable(onClick = onArtist).padding(vertical = 2.dp), color = c.textSecondary, maxLines = 1)
+            SText(listOf(t.artistName, t.sourceName()).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.clickable(onClick = onArtist).padding(vertical = 2.dp), color = c.textSecondary, maxLines = 1)
         }
         IconBtn(if (liked) R.drawable.ic_check_circle else R.drawable.ic_add_circle, if (liked) "Remove from Liked Audio" else "Add to Liked Audio", onLike, size = 30.dp, tint = if (liked) c.primary else c.textPrimary)
     }
@@ -184,8 +184,16 @@ private fun TitleRow(t: AudioTrack, liked: Boolean, onLike: () -> Unit, onArtist
 
 @Composable
 private fun Scrubber(vm: PlayerViewModel, s: PlayerState) {
+    if (s.isLive) { LiveLine(); return }
     val position by vm.position.collectAsStateWithLifecycle()
     ScrubberBar(position, s.durationMs, s.isDiscourse, vm.player::seekTo)
+}
+
+/** Live streams have no position to move. */
+@Composable
+private fun LiveLine() = Row(Modifier.fillMaxWidth().height(52.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) {
+    Box(Modifier.size(10.dp).background(Sonivo.colors.error, CircleShape)); SText("LIVE", style = Type.label, weight = FontWeight.Bold)
+    ProgressLine(1f, height = 6.dp, color = Sonivo.colors.textPrimary)
 }
 
 @Composable
