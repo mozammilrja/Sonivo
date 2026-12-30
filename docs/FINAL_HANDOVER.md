@@ -27,4 +27,4 @@ Then: Bluetooth, wired headset and car tests (REAL_DEVICE_QA.md), a public priva
 ## Documents
 IMPLEMENTATION_STATUS, SCREEN_CHECKLIST, REAL_DEVICE_QA, TESTING, SECURITY_AUDIT, ASSET_LICENSE_AUDIT, AUDIO_PROVIDER_STATUS, API_INTEGRATION, PERFORMANCE_REPORT, SIGNING, RELEASE_CHECKLIST, KNOWN_ISSUES, ARCHITECTURE, AUDIO_PLAYBACK, DATABASE, BUILD_AND_INSTALL.
 
-**Before the first push:** the repository contains the unconfirmed pictures in `provider/mock` and `docs/screenshots`. Keep it private, or remove them first.
+**Pictures in the repository:** `provider/mock` and `docs/screenshots` contain pictures whose rights are not confirmed. The owner chose to push them to the public repository on 30 December 2026. They are not part of release builds.
