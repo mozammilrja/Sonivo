@@ -1,0 +1,156 @@
+package com.sonivo.service.playback
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.sonivo.core.model.*
+import com.sonivo.data.download.TrackUnavailableException
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.guava.await
+
+@Singleton
+class PlayerControllerImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val bridge: PlaybackBridge, private val library: LibraryRepository, private val settings: SettingsRepository,
+) : PlayerController {
+    private val scope = MainScope()
+    private val mutable = MutableStateFlow(PlayerState())
+    override val state: StateFlow<PlayerState> = mutable.asStateFlow()
+    override val sleepTimer: StateFlow<SleepTimerState> = bridge.sleepTimer
+    private var controller: Deferred<MediaController>? = null
+
+    init { scope.launch { bridge.recovering.collect { ready()?.let(::publish) } } }
+
+    /** Called when the UI becomes visible. */
+    fun connect() { connection() }
+
+    /** Lets the service stop by itself once nothing is playing and no screen is visible. */
+    fun disconnect() { val c = controller; controller = null; scope.launch { runCatching { c?.await()?.release() } } }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun ready(): MediaController? = controller?.takeIf { it.isCompleted && !it.isCancelled && it.getCompletionExceptionOrNull() == null }?.getCompleted()
+
+    private fun connection(): Deferred<MediaController> = controller ?: scope.async {
+        val c = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java)))
+            .setListener(object : MediaController.Listener { override fun onDisconnected(controller: MediaController) { this@PlayerControllerImpl.controller = null } }).buildAsync().await()
+        c.addListener(object : Player.Listener { override fun onEvents(player: Player, events: Player.Events) = publish(c) })
+        publish(c)
+        c
+    }.also { controller = it }
+
+    private fun run(block: suspend (MediaController) -> Unit) { scope.launch { block(connection().await()) } }
+
+    private var queueKey: Any? = null
+    private var queue: List<AudioTrack> = emptyList()
+
+    private fun publish(c: MediaController) {
+        val timeline = c.currentTimeline
+        if (timeline != queueKey) { queueKey = timeline; queue = (0 until c.mediaItemCount).mapNotNull { MediaItems.track(c.getMediaItemAt(it)) } }
+        val track = MediaItems.track(c.currentMediaItem)
+        val recovering = bridge.recovering.value
+        mutable.value = PlayerState(
+            track, MediaItems.context(c.currentMediaItem).ifEmpty { track?.seriesTitle.orEmpty() }, c.isPlaying,
+            isBuffering = c.playWhenReady && (recovering || c.playbackState == Player.STATE_BUFFERING),
+            error = c.playerError?.takeIf { !recovering }?.let(::describe),
+            durationMs = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: track?.durationMs ?: 0,
+            speed = c.playbackParameters.speed, shuffle = c.shuffleModeEnabled, repeat = PlaybackService.repeatOf(c.repeatMode), queue = queue, index = c.currentMediaItemIndex.takeIf { track != null } ?: -1,
+        )
+    }
+
+    private fun describe(e: PlaybackException): String = when (e.errorCode) {
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Stream interrupted due to a temporary server or network error."
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FAILED -> "This audio format can't be played on your device."
+        else -> if (generateSequence<Throwable>(e) { it.cause }.any { it is TrackUnavailableException }) "This track is currently unavailable from the source catalog." else "Stream interrupted due to a temporary server or network error."
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val position: Flow<Long> = state.map { it.current?.id to it.isPlaying }.distinctUntilChanged().flatMapLatest {
+        flow { while (true) { emit(ready()?.currentPosition ?: 0L); delay(500) } }
+    }.flowOn(Dispatchers.Main.immediate) // the media controller only answers on the main thread, whoever collects
+
+    override fun play(tracks: List<AudioTrack>, index: Int, contextTitle: String, shuffle: Boolean) {
+        val wanted = tracks.getOrNull(index)
+        val playable = tracks.filter { it.available }
+        if (playable.isEmpty()) return
+        run { c ->
+            val start = if (shuffle) playable.indices.random() else playable.indexOfFirst { it.id == wanted?.id }.coerceAtLeast(0)
+            val first = playable[start]
+            val from = if (first.kind == TrackKind.DISCOURSE) library.resumePosition(first.id) else 0L
+            c.shuffleModeEnabled = shuffle
+            c.setMediaItems(playable.map { MediaItems.of(context, it, contextTitle) }, start, from)
+            c.prepare(); c.play()
+        }
+    }
+    override fun togglePlay() = run { c ->
+        if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause() else {
+            if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition(c.currentMediaItemIndex)
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            c.play()
+        }
+    }
+    override fun next() = run { it.seekToNext() }
+    override fun previous() = run { it.seekToPrevious() }
+    override fun seekTo(ms: Long) = run { it.seekTo(ms) }
+    override fun seekBy(deltaMs: Long) = run { c -> c.seekTo((c.currentPosition + deltaMs).coerceIn(0, c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
+    override fun setSpeed(speed: Float) { scope.launch { settings.update { it.copy(discourseSpeed = speed) } } }
+    override fun toggleShuffle() = run { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    override fun cycleRepeat() = run { c -> c.repeatMode = PlaybackService.repeatMode(RepeatSetting.entries.let { e -> e[(PlaybackService.repeatOf(c.repeatMode).ordinal + 1) % e.size] }) }
+    override fun retry() = run { it.prepare(); it.play() }
+    override fun addToQueue(tracks: List<AudioTrack>) = run { c ->
+        val items = tracks.filter { it.available }.map { MediaItems.of(context, it, MediaItems.context(c.currentMediaItem)) }
+        val empty = c.mediaItemCount == 0
+        // Directly after the current track, in front of the rest of the series.
+        c.addMediaItems(if (empty) 0 else c.currentMediaItemIndex + 1, items)
+        if (empty) c.prepare()
+    }
+    override fun skipToQueueIndex(index: Int) = run { it.seekToDefaultPosition(index); if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() }
+    override fun moveQueueItem(from: Int, to: Int) = run { it.moveMediaItem(from, to) }
+    override fun removeQueueItem(index: Int) = run { it.removeMediaItem(index) }
+    override fun clearUpNext() = run { c -> if (c.currentMediaItemIndex + 1 < c.mediaItemCount) c.removeMediaItems(c.currentMediaItemIndex + 1, c.mediaItemCount) }
+    override fun setSleepTimer(minutes: Int) { bridge.sleepTimer.value = SleepTimerState.Until(System.currentTimeMillis() + minutes * 60_000L, minutes) }
+    override fun sleepAtEndOfTrack() { bridge.sleepTimer.value = SleepTimerState.EndOfTrack }
+    override fun cancelSleepTimer() { bridge.sleepTimer.value = SleepTimerState.Off }
+    override fun selectOutput(id: Int) { bridge.preferredDevice.value = id }
+
+    override val outputs: Flow<List<OutputDevice>> = callbackFlow {
+        val audio = context.getSystemService(AudioManager::class.java)
+        fun list() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val changes = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) { trySend(list()) }
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) { trySend(list()) }
+        }
+        audio.registerAudioDeviceCallback(changes, null)
+        trySend(list())
+        awaitClose { audio.unregisterAudioDeviceCallback(changes) }
+    }.combine(bridge.preferredDevice) { devices, preferred -> describeOutputs(devices, preferred) }
+
+    private fun describeOutputs(devices: List<AudioDeviceInfo>, preferred: Int?): List<OutputDevice> {
+        val known = devices.mapNotNull { d ->
+            val kind = when (d.type) {
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> OutputKind.PHONE
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID -> OutputKind.BLUETOOTH
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_LINE_ANALOG -> OutputKind.WIRED
+                AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> OutputKind.USB
+                AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_DOCK -> OutputKind.OTHER
+                else -> return@mapNotNull null
+            }
+            val name = when (kind) { OutputKind.PHONE -> "This phone"; OutputKind.WIRED -> "Wired headphones"; else -> d.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Audio device" }
+            OutputDevice(d.id, name, kind, false)
+        }.distinctBy { it.kind to it.name }
+        // Without a choice Android prefers external devices to the speaker.
+        val active = known.firstOrNull { it.id == preferred } ?: known.firstOrNull { it.kind != OutputKind.PHONE } ?: known.firstOrNull()
+        return known.map { it.copy(active = it.id == active?.id) }.sortedByDescending { it.active }
+    }
+}

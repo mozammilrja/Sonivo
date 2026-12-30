@@ -1,0 +1,15 @@
+.gradle/
+build/
+.kotlin/
+.idea/
+*.iml
+local.properties
+# Signing material must never be committed
+*.jks
+*.keystore
+keystore.properties
+# The frozen Stitch export is 207 MB; GitHub rejects files over 100 MB
+stitch_oshora_audio_streaming_app.zip
+/dist/
+.DS_Store
+build/device-logs/

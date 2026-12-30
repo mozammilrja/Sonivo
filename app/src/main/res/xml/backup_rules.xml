@@ -1,0 +1,1 @@
+<full-backup-content><include domain="database" path="sonivo.db" requireFlags="clientSideEncryption" /><include domain="database" path="sonivo.db-wal" requireFlags="clientSideEncryption" /><include domain="file" path="datastore" requireFlags="clientSideEncryption" /></full-backup-content>

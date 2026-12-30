@@ -1,0 +1,26 @@
+package com.sonivo.service.playback
+
+import com.sonivo.core.model.AudioTrack
+import com.sonivo.core.model.SleepTimerState
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class NowPlaying(val track: AudioTrack, val isPlaying: Boolean, val progress: Float)
+
+/** State shared between the service and the UI, which run in the same process. Everything else goes through the media session. */
+@Singleton
+class PlaybackBridge @Inject constructor() {
+    val sleepTimer = MutableStateFlow<SleepTimerState>(SleepTimerState.Off)
+    /** Device the user picked, or null for Android's own choice. */
+    val preferredDevice = MutableStateFlow<Int?>(null)
+    /** The service is retrying after a network failure. */
+    val recovering = MutableStateFlow(false)
+    /** Two tracks are audible at once right now. */
+    val crossfading = MutableStateFlow(false)
+    internal val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
+    val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying.asStateFlow()
+    val serviceRunning = MutableStateFlow(false)
+}
