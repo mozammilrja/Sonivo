@@ -1,0 +1,18 @@
+# What the MIT License covers
+
+The [MIT License](LICENSE) covers Sonivo's source code, scripts, documentation and the synthesised test tones.
+
+## Not covered
+| Material | Where | Terms |
+|---|---|---|
+| Portrait and artwork | `provider/mock/src/main/res/drawable-nodpi/`, and visible in `docs/screenshots/` | **Usage rights are not confirmed. No permission is given.** Replace them in your own version |
+| Sonivo name and logo | `logo_wave.webp`, `ic_launcher_foreground.webp` | Not licensed. Use your own name and logo for a changed version |
+| Discourses, recordings and the name "Osho" | Not in this repository; sample titles are only used for testing | Belong to their rights holders. This project gives no right to stream or distribute them |
+
+## Third-party material
+| Material | Licence |
+|---|---|
+| Inter | [SIL Open Font License 1.1](licenses/Inter-OFL.txt) |
+| Noto Sans Devanagari | [SIL Open Font License 1.1](licenses/NotoSansDevanagari-OFL.txt) |
+| Material Symbols icons, Gradle wrapper | [Apache License 2.0](licenses/Apache-2.0.txt) |
+| Libraries fetched by Gradle | Their own licences; listed in the app under About |

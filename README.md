@@ -1,6 +1,6 @@
 # Sonivo
 
-**Sound Without Limits.** An Android player for spoken discourses, music and meditation, in Hindi and English.
+**Sound Without Limits.** A free, open-source Android player for spoken discourses, music and meditation, in Hindi and English.
 
 > **Status: 1.0.0 release candidate, not a public release.** No audio source is connected: release builds say so and play nothing. Debug builds use a sample catalog with synthesised test tones. Sonivo is not affiliated with or endorsed by any Osho organisation.
 
@@ -47,5 +47,8 @@ More in [BUILD_AND_INSTALL](docs/BUILD_AND_INSTALL.md).
 ## Documentation
 [Architecture](docs/ARCHITECTURE.md) · [Status](docs/IMPLEMENTATION_STATUS.md) · [Playback](docs/AUDIO_PLAYBACK.md) · [Database](docs/DATABASE.md) · [Audio sources](docs/API_INTEGRATION.md) · [Testing](docs/TESTING.md) · [Security](docs/SECURITY_AUDIT.md) · [Performance](docs/PERFORMANCE_REPORT.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Handover](docs/FINAL_HANDOVER.md)
 
+## Contributing
+Bug reports, ideas and pull requests are welcome: [CONTRIBUTING](CONTRIBUTING.md).
+
 ## Licence
-No licence has been chosen, so all rights are reserved. Third-party fonts, icons and libraries keep their own licences, listed in the app under About.
+Sonivo is free and open source under the [MIT License](LICENSE): use it, change it and share it. The artwork, the Sonivo name and logo, and any audio are **not** included: see [NOTICE](NOTICE.md).
