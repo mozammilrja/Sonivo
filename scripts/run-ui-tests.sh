@@ -9,6 +9,8 @@ S="${SERIAL:-$(adb devices | awk '$2=="device" && $1~/^emulator/{print $1; exit}
 [ -n "${SKIP_BUILD:-}" ] || ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -q
 adb -s "$S" install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null
 adb -s "$S" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >/dev/null
+# Fresh virtual devices have no lock screen; a phone's own setting is never touched.
+[[ "$S" == emulator-* ]] && adb -s "$S" shell "locksettings set-disabled false; settings put secure lock_screen_show_notifications 1; settings put secure lock_screen_allow_private_notifications 1" >/dev/null 2>&1
 classes=(); for c in "$@"; do classes+=("com.sonivo.audio.$c"); done
 arg=(); [ ${#classes[@]} -gt 0 ] && arg=(-e class "$(IFS=,; echo "${classes[*]}")")
 out="$(timeout "${LIMIT:-280}" adb -s "$S" shell am instrument -w "${arg[@]}" com.sonivo.audio.debug.test/androidx.test.runner.AndroidJUnitRunner)" || true

@@ -205,10 +205,11 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-            MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(
-                // Other apps may press play, but the catalog tree holds history, likes and playlists: only trusted browsers may read it.
-                if (Callers.mayBrowse(this@PlaybackService, controller)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(LIKE).build() else SessionCommands.EMPTY,
-            ).build()
+            // Whoever connects sees the current track and the queue, and the catalog tree holds history and likes. Unknown apps get nothing;
+            // headsets, the notification and the lock screen reach the session through the system.
+            if (!Callers.mayConnect(this@PlaybackService, controller)) MediaSession.ConnectionResult.reject()
+            else MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(LIKE).build()).build()
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> = scope.future {
             val t = current

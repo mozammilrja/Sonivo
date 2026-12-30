@@ -13,7 +13,8 @@ import androidx.media3.session.MediaSession
 object Callers {
     private val known = setOf("com.google.android.projection.gearhead", "com.google.android.googlequicksearchbox", "com.google.android.wearable.app")
 
-    fun mayBrowse(context: Context, c: MediaSession.ControllerInfo): Boolean = c.uid == Process.myUid() || c.isTrusted || allowed(context.packageManager, c.packageName, c.uid)
+    /** A negative user id: before Android 9 the system passes media buttons on without naming a caller. Browsers always carry a real one. */
+    fun mayConnect(context: Context, c: MediaSession.ControllerInfo): Boolean = c.uid == Process.myUid() || c.isTrusted || c.uid < 0 || allowed(context.packageManager, c.packageName, c.uid)
 
     internal fun allowed(pm: PackageManager, name: String, uid: Int): Boolean {
         val app = try { pm.getApplicationInfo(name, 0) } catch (_: PackageManager.NameNotFoundException) { return false }

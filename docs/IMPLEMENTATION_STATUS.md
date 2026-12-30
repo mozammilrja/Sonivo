@@ -14,8 +14,8 @@
 | Downloads | Tested | Device, JVM | Pause, resume, retry, storage and permission failures |
 | Offline mode | Tested | Device | |
 | Notifications | Tested | Device | Appearance is Android's |
-| Lock screen | Implemented | Emulator: playback and media commands | Its buttons were not pressed |
-| Real phone | Tested | 12 device tests | REAL_DEVICE_QA.md lists what is missing |
+| Lock screen | Tested | Emulator | Pause, play and next while locked; not on the phone |
+| Real phone | In Progress | 12 device tests on an earlier build | The release candidate still has to be installed |
 | Security audit | Tested | JVM, release checks | SECURITY_AUDIT.md |
 | No-source state | Tested | JVM, release build | |
 | Widgets | Tested | Device | Android 16 only |

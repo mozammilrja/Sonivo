@@ -11,4 +11,7 @@
 - [x] Security audit (SECURITY_AUDIT.md); signing path proven with a throwaway key
 - [ ] Owner confirms logo and name (ASSET_LICENSE_AUDIT.md)
 - [ ] Play Console: privacy policy address, data safety, foreground service declarations, Android Auto review
+- [x] Release candidate passed all tests on Android 16 and 10 virtual devices
+- [ ] Release candidate installed and checked on the Nothing Phone (REAL_DEVICE_QA.md)
+- [ ] Legal confirmation of who holds the rights to Osho recordings (AUDIO_PROVIDER_STATUS.md)
 - [ ] Test on phones with Android 8 to 17, Bluetooth headphones and a car or the Desktop Head Unit

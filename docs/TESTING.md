@@ -5,9 +5,10 @@ Last full run: 30 December 2026.
 | Suite | Result |
 |---|---|
 | Unit and JVM UI tests (`scripts/run-unit-tests.sh`) | 52 passed |
-| Device tests, Android 16 emulator (`scripts/run-ui-tests.sh`) | 15 passed |
-| Device tests, Nothing Phone (2a), Android 17 | 12 passed (selection that doesn't lock the phone, cut Wi-Fi or add widgets) |
-| Device tests, Android 10 emulator | 11 passed with the first 1.0.0 build; not repeated after the later changes |
+| Device tests, Android 16 emulator (`scripts/run-ui-tests.sh`) | 18 passed |
+| Separate intruder app (`scripts/intruder-test.sh`), Android 16 and 10 | 3 of 3 passed on each |
+| Device tests, Nothing Phone (2a), Android 17 | 12 passed on an earlier build, not the release candidate (selection that doesn't lock the phone, cut Wi-Fi or add widgets) |
+| Device tests, Android 10 emulator | 17 passed (without the widget test) |
 | `scripts/device-conditions.sh`: calls, Doze, process death, permissions, rotation | 17 of 17 passed |
 | `scripts/network-loss.sh`: stream cut and restored, minified staging build | Passed |
 | Lint | 0 errors, 35 warnings |
