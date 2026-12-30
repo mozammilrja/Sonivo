@@ -1,17 +1,25 @@
-# Release checklist
+# Release checklist, version 1.1.0
 
-- [x] Version 1.0.0 (1), package `com.sonivo.audio`
-- [x] Minified APK and AAB build; `scripts/verify-release.sh` passes
-- [x] No sample content, developer tools or cleartext traffic in the release
-- [x] Permissions limited to network, playback, downloads and notifications
-- [ ] **Written permission for the audio source** (docs/API_INTEGRATION.md) and its feed address. Without it the app shows "No audio source is connected"
-- [ ] **Release key.** Create it yourself and keep a backup; losing it ends updates:
-      `scripts/create-release-key.sh`, then `scripts/build-release.sh` (SIGNING.md)
-- [x] Unconfirmed portrait and artwork kept out of the release
-- [x] Security audit (SECURITY_AUDIT.md); signing path proven with a throwaway key
-- [ ] Owner confirms logo and name (ASSET_LICENSE_AUDIT.md)
-- [ ] Play Console: privacy policy address, data safety, foreground service declarations, Android Auto review
-- [x] Release candidate passed all tests on Android 16 and 10 virtual devices
-- [ ] Release candidate installed and checked on the Nothing Phone (REAL_DEVICE_QA.md)
-- [ ] Legal confirmation of who holds the rights to Osho recordings (AUDIO_PROVIDER_STATUS.md)
-- [ ] Test on phones with Android 8 to 17, Bluetooth headphones and a car or the Desktop Head Unit
+Evidence for the ticked items: [RELEASE_READINESS.md](RELEASE_READINESS.md).
+
+## Done
+- [x] Version 1.1.0 (2), package `com.sonivo.audio`, target API 37
+- [x] Release APK and AAB build and pass `scripts/verify-release.sh`
+- [x] Only podcasts are in the release; no sample content, developer tools or test addresses
+- [x] No known vulnerability in the libraries, no secrets in history or artefacts
+- [x] Device tests on Android 16 and 10 virtual devices
+- [x] Store texts and pictures without third-party content
+
+## Owner
+- [ ] Confirm that releases may contain podcasts by address ([RIGHTS_REGISTER.md](RIGHTS_REGISTER.md))
+- [ ] Confirm name and logo: where the logo comes from, and a trademark search
+- [ ] Create the signing key and back it up ([SIGNING.md](SIGNING.md))
+- [ ] Put the privacy policy online
+- [ ] Play Console: account, declarations, video, feature graphic, e-mail address, closed test ([PLAY_STORE.md](PLAY_STORE.md))
+- [ ] Install the signed 1.1.0 on a real phone: podcast, screen off, a call, headphones, mobile data
+
+## Only to add more sources
+- [ ] Internet Archive: written confirmation
+- [ ] Radio stations: permission per station
+- [ ] Jamendo: registration and answers
+- [ ] Osho World: permission, and legal advice on who holds the rights

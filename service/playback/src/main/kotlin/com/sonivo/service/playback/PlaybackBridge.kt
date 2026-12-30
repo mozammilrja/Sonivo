@@ -18,6 +18,8 @@ class PlaybackBridge @Inject constructor() {
     val preferredDevice = MutableStateFlow<Int?>(null)
     /** The service is retrying after a network failure. */
     val recovering = MutableStateFlow(false)
+    /** The last error can't be repaired by trying again. The media session only carries the first cause of an error, so the reason travels here. */
+    @Volatile var unavailable = false
     /** Two tracks are audible at once right now. */
     val crossfading = MutableStateFlow(false)
     internal val _nowPlaying = MutableStateFlow<NowPlaying?>(null)

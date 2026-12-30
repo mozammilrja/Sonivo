@@ -5,11 +5,12 @@ import com.sonivo.core.model.Durations
 import com.sonivo.core.model.StreamType
 import com.sonivo.core.network.UrlPolicy
 import java.io.StringReader
+import java.nio.charset.Charset
 import java.security.MessageDigest
+import java.time.DateTimeException
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
 import java.util.Locale
 import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
@@ -22,9 +23,21 @@ data class ParsedFeed(val title: String, val author: String, val description: St
 
 /** RSS 2.0 with iTunes tags, and Atom. Feeds are untrusted: document types and external entities are refused. */
 object FeedParser {
+    /** The encoding comes from the byte order mark, the server, the XML declaration, or is UTF-8. */
+    fun parse(bytes: ByteArray, declared: Charset?, policy: UrlPolicy): ParsedFeed {
+        val b = bytes.take(3).map { it.toInt() and 0xff }
+        val charset = when {
+            b == listOf(0xEF, 0xBB, 0xBF) -> Charsets.UTF_8
+            b.take(2) == listOf(0xFE, 0xFF) || b.take(2) == listOf(0xFF, 0xFE) -> Charsets.UTF_16
+            else -> declared ?: Regex("^\\s*<\\?xml[^>]{0,200}encoding=[\"']([A-Za-z0-9_-]{2,30})").find(String(bytes, 0, minOf(bytes.size, 300), Charsets.ISO_8859_1))?.let { m -> try { Charset.forName(m.groupValues[1]) } catch (_: IllegalArgumentException) { null } } ?: Charsets.UTF_8
+        }
+        return parse(String(bytes, charset), policy)
+    }
+
     fun parse(xml: String, policy: UrlPolicy): ParsedFeed {
         val text = xml.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
-        if (Regex("<!DOCTYPE|<!ENTITY", RegexOption.IGNORE_CASE).containsMatchIn(text)) throw CatalogException("This is not a podcast feed")
+        // A document type can only stand before the first element. Further down the same characters are harmless show notes.
+        if (!plainStart(text)) throw CatalogException("This is not a podcast feed")
         val h = Handler(policy)
         try {
             val factory = SAXParserFactory.newInstance().apply { isNamespaceAware = false }
@@ -32,6 +45,21 @@ object FeedParser {
         } catch (e: SAXException) { throw CatalogException("This is not a podcast feed", e) }
         if (!h.isFeed) throw CatalogException("This is not a podcast feed")
         return h.result()
+    }
+
+    /** Only the XML declaration, instructions and comments may come before the first element. */
+    private fun plainStart(s: String): Boolean {
+        var i = 0
+        while (true) {
+            while (i < s.length && s[i].isWhitespace()) i++
+            val end = when {
+                s.startsWith("<!--", i) -> s.indexOf("-->", i + 4)
+                s.startsWith("<?", i) -> s.indexOf("?>", i + 2).let { if (it < 0) it else it - 1 }
+                else -> return s.startsWith("<", i) && s.getOrNull(i + 1)?.isLetter() == true
+            }
+            if (end < 0) return false
+            i = end + 3
+        }
     }
 
     private class Handler(private val policy: UrlPolicy) : DefaultHandler() {
@@ -83,14 +111,14 @@ object FeedParser {
             val raw = i["url"] ?: return // text posts have no audio
             if (episodes.size >= 5_000) return
             val key = i["guid"] ?: i["id"] ?: raw
-            episodes += Episode(hash(key), plain(i["title"] ?: i["itunes:title"] ?: "Untitled episode").take(300), policy.secured(raw), duration(i["itunes:duration"]), date(i["pubDate"] ?: i["published"] ?: i["updated"] ?: i["dc:date"]),
+            episodes += Episode(hash(key), plain((i["title"] ?: i["itunes:title"] ?: "Untitled episode").take(2_000)).take(300), policy.secured(raw), duration(i["itunes:duration"]), date(i["pubDate"] ?: i["published"] ?: i["updated"] ?: i["dc:date"]),
                 policy.secured(i["image"]), if (i["hls"] != null) StreamType.HLS else StreamType.PROGRESSIVE)
         }
 
         fun result() = ParsedFeed(
-            plain(channel["title"] ?: "Podcast").take(200), plain(channel["itunes:author"] ?: channel["author-name"] ?: "").take(200), plain(channel["description"] ?: channel["itunes:summary"] ?: channel["subtitle"] ?: "").take(800),
-            policy.secured(channel["image"] ?: channel["rss-image"] ?: channel["logo"]), policy.secured(channel["link"]), channel["language"].orEmpty(), plain(channel["copyright"] ?: channel["rights"] ?: "").take(200),
-            episodes.distinctBy { it.id }.sortedByDescending { it.publishedAt }, policy.secured(channel["next"]),
+            plain((channel["title"] ?: "Podcast").take(5_000)).take(200), plain((channel["itunes:author"] ?: channel["author-name"] ?: "").take(5_000)).take(200), plain((channel["description"] ?: channel["itunes:summary"] ?: channel["subtitle"] ?: "").take(5_000)).take(800),
+            policy.secured(channel["image"] ?: channel["rss-image"] ?: channel["logo"]), policy.secured(channel["link"]), channel["language"].orEmpty(), plain((channel["copyright"] ?: channel["rights"] ?: "").take(5_000)).take(200),
+            order(episodes.distinctBy { it.id }), policy.secured(channel["next"]),
         )
     }
 
@@ -99,9 +127,17 @@ object FeedParser {
     /** `1:02:03`, `62:03` or plain seconds. */
     internal fun duration(s: String?): Long = when { s == null -> 0; ':' in s -> Durations.parse(s); else -> (s.toDoubleOrNull()?.toLong() ?: 0) * 1000 }
     internal fun date(s: String?): Long {
-        val t = s?.trim() ?: return 0
-        for (f in listOf<(String) -> Long>({ ZonedDateTime.parse(it.replace("GMT", "+0000").replace("UTC", "+0000").replace(Regex(" (EST|PST|EDT|PDT)$"), { m -> when (m.groupValues[1]) { "EST" -> " -0500"; "EDT" -> " -0400"; "PST" -> " -0800"; else -> " -0700" } }), RFC).toInstant().toEpochMilli() }, { OffsetDateTime.parse(it).toInstant().toEpochMilli() })) try { return f(t) } catch (_: DateTimeParseException) { }
-        return 0
+        // The weekday is often wrong and never needed.
+        val t = s?.trim()?.replace(Regex("^\\p{L}{2,10},?\\s+(?=\\d)"), "")?.replace(Regex("\\s+"), " ")?.take(60) ?: return 0
+        val zoned = t.replace(Regex("(?<= )(\\p{Lu}{1,4})$")) { m -> ZONES[m.value] ?: m.value }.replace(Regex("(?<= [+-]\\d{2}):(?=\\d{2}$)"), "")
+        return try { ZonedDateTime.parse(zoned, RFC).toInstant().toEpochMilli() } catch (_: DateTimeException) { try { OffsetDateTime.parse(t).toInstant().toEpochMilli() } catch (_: DateTimeException) { 0 } catch (_: ArithmeticException) { 0 } } catch (_: ArithmeticException) { 0 }
     }
-    private val RFC = DateTimeFormatter.ofPattern("[EEE, ]d MMM yyyy H:mm[:ss] Z", Locale.ENGLISH)
+    private val ZONES = mapOf("GMT" to "+0000", "UTC" to "+0000", "UT" to "+0000", "Z" to "+0000", "EST" to "-0500", "EDT" to "-0400", "CST" to "-0600", "CDT" to "-0500", "MST" to "-0700", "MDT" to "-0600", "PST" to "-0800", "PDT" to "-0700", "IST" to "+0530", "BST" to "+0100", "CET" to "+0100", "CEST" to "+0200")
+    private val RFC = DateTimeFormatter.ofPattern("d MMM yyyy H:mm[:ss] Z", Locale.ENGLISH)
+
+    /** Newest first. An episode without a usable date takes the one of its neighbour in the feed. */
+    private fun order(all: List<Episode>): List<Episode> {
+        var near = all.firstOrNull { it.publishedAt > 0 }?.publishedAt ?: return all
+        return all.map { e -> (if (e.publishedAt > 0) e.publishedAt.also { near = it } else near) to e }.sortedByDescending { it.first }.map { (at, e) -> e.copy(publishedAt = at) }
+    }
 }

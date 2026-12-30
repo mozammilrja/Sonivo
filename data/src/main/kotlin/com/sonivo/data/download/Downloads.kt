@@ -10,6 +10,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import com.sonivo.core.model.*
+import com.sonivo.core.network.BusyException
 import com.sonivo.data.db.DownloadDao
 import com.sonivo.data.db.DownloadEntity
 import com.sonivo.data.db.toModel
@@ -106,6 +107,11 @@ class DownloadRunner(
                 return transfer(item, onProgress)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: BusyException) {
+                if (++attempt >= 3) throw Fail(DownloadError.NETWORK)
+                delay(retryDelayMs * attempt)
+            } catch (_: CatalogException) {
+                throw Fail(DownloadError.UNAVAILABLE)
             } catch (e: IOException) {
                 if (freeBytes() < reserveBytes / 10) throw Fail(DownloadError.STORAGE_FULL)
                 if (e is HttpDataSource.InvalidResponseCodeException && e.responseCode in setOf(401, 403)) throw Fail(DownloadError.NOT_PERMITTED)

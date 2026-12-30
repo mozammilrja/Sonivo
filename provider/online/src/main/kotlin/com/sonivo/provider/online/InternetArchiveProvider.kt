@@ -3,6 +3,8 @@ package com.sonivo.provider.online
 import com.sonivo.core.model.*
 import com.sonivo.core.network.ProviderHttp
 import com.sonivo.core.network.UrlPolicy
+import java.io.IOException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -36,13 +38,19 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
 
     override suspend fun categories() = shelves.map { AudioCategory(it.id, it.title, it.description, it.color) }
 
-    override suspend fun home(): List<AudioSeries> {
+    /** Every shelf has its own time limit; a slow one never costs the others. */
+    override suspend fun home(): ProviderHome {
         val found = LinkedHashMap<String, AudioSeries>()
-        for (s in shelves.filter { it.atHome > 0 }) for (item in query(s.query, 0, s.atHome, s.music).series) {
-            val known = found[item.id]
-            found[item.id] = (known ?: item).copy(categoryIds = known?.categoryIds.orEmpty() + s.id)
+        val failed = mutableSetOf<String>()
+        var error: Exception? = null
+        val wanted = shelves.filter { it.atHome > 0 }
+        for (s in wanted) {
+            val page = try { withTimeoutOrNull(SHELF_MS) { query(s.query, 0, s.atHome, s.music) } ?: throw IOException("Too slow") } catch (e: IOException) { error = e; null } catch (e: CatalogException) { error = e; null }
+            if (page == null) { failed += s.id; continue }
+            for (item in page.series) found[item.id] = (found[item.id] ?: item).let { it.copy(categoryIds = it.categoryIds + s.id) }
         }
-        return found.values.toList()
+        if (failed.size == wanted.size) throw error!!
+        return ProviderHome(found.values.toList(), keepCategories = failed)
     }
 
     override suspend fun browse(categoryId: String, page: Int): ProviderPage = shelves.firstOrNull { it.id == categoryId }?.let { s -> query(s.query, page, PAGE, s.music).let { p -> p.copy(series = p.series.map { it.copy(categoryIds = listOf(s.id)) }) } } ?: ProviderPage()
@@ -52,10 +60,11 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         // Only letters, digits and spaces: the rest has a meaning in the Archive's query language.
         val words = request.query.map { if (it.isLetterOrDigit() || Character.getType(it).let { t -> t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt() }) it else ' ' }.joinToString("").split(' ').filter { it.isNotBlank() && it.uppercase() !in setOf("AND", "OR", "NOT", "TO") }.take(8)
         if (words.isEmpty()) return ProviderPage()
-        val terms = words.joinToString(" AND ")
+        // Each word may be in another field: "tolstoy war peace" is an author and a title.
+        val terms = words.joinToString(" AND ") { "(title:$it OR creator:$it OR subject:$it)" }
         val language = when (request.language) { ContentLanguage.HINDI -> " AND language:(hin OR hindi)"; ContentLanguage.ENGLISH -> " AND language:(eng OR english)"; else -> "" }
         val where = when (request.type) { AudioType.MUSIC -> NETLABELS; AudioType.SPOKEN -> LIBRIVOX; else -> "(($LIBRIVOX) OR ($NETLABELS))" }
-        return query("$where AND (title:($terms) OR creator:($terms) OR subject:($terms))$language", request.page, PAGE, null)
+        return query("$where AND $terms$language", request.page, PAGE, null)
     }
 
     private suspend fun query(q: String, page: Int, rows: Int, music: Boolean?): ProviderPage {
@@ -70,12 +79,12 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         val id = d["identifier"].text().takeIf(::validId) ?: return null
         val rights = rights(d) ?: return null
         val spoken = if (music != null) !music else "librivoxaudio" in d["collection"].texts()
-        val creators = d["creator"].texts().joinToString(", ").ifEmpty { if (spoken) "LibriVox" else "Unknown artist" }
-        val language = d["language"].texts().joinToString(" ").lowercase()
+        val creators = d["creator"].texts().joinToString(", ").ifEmpty { if (spoken) "LibriVox" else "Various artists" }
+        val language = d["language"].texts().flatMap { it.lowercase().split(Regex("[^\\p{L}]+")) }.toSet()
         return AudioSeries(
             id, plain(d["title"].text()).ifEmpty { id }, description = plain(d["description"].texts().joinToString("\n")).take(600), artistId = "by/" + creators.lowercase(), artistName = creators,
             artworkUrl = base.newBuilder().addPathSegments("services/img").addPathSegment(id).build().toString(), kind = if (spoken) SeriesKind.AUDIOBOOK else SeriesKind.ALBUM,
-            language = when { !spoken -> ContentLanguage.NONE; "hin" in language -> ContentLanguage.HINDI; "eng" in language -> ContentLanguage.ENGLISH; else -> ContentLanguage.NONE },
+            language = when { !spoken -> ContentLanguage.NONE; "hin" in language || "hindi" in language -> ContentLanguage.HINDI; "eng" in language || "english" in language -> ContentLanguage.ENGLISH; else -> ContentLanguage.NONE },
             durationMs = Durations.parse(d["runtime"].text()), sourceUrl = base.newBuilder().addPathSegment("details").addPathSegment(id).build().toString(), rights = rights,
         )
     }
@@ -85,8 +94,13 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         val url = d["licenseurl"].text().replace("http://", "https://").trim()
         val name = Licences.name(url) ?: return null
         val by = d["creator"].texts().joinToString(", ")
-        return Rights(name, url, listOf(by, "via Internet Archive").filter { it.isNotEmpty() }.joinToString(" "))
+        val credit = if ("librivoxaudio" in d["collection"].texts()) listOfNotNull(by.takeIf { it.isNotEmpty() }?.let { "Written by $it." }, "Read by ${reader(d) ?: "LibriVox volunteers"} for LibriVox, via Internet Archive") .joinToString(" ")
+            else if (by.isEmpty()) "Artists are named with each track, via Internet Archive" else "$by, via Internet Archive"
+        return Rights(name, url, credit)
     }
+
+    /** LibriVox names the reader only in the description; `creator` is the author. */
+    private fun reader(d: JsonObject): String? = Regex("(?i)\\bread (?:in \\p{L}+ )?by (.{2,90}?)(?=(?<!\\b\\p{Lu})\\.(?:\\s|$)|\\n|;|$)").find(plain(d["description"].texts().joinToString("\n").take(6_000)))?.groupValues?.get(1)?.trim()?.takeIf { !it.contains("volunteers", true) }
 
     private suspend fun item(id: String): JsonObject {
         if (!validId(id)) throw CatalogException("Unknown item")
@@ -105,13 +119,18 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         // Each recording exists in several formats; `original` names the file they were made from.
         val best = item["files"].list().filter { FORMATS.containsKey(it["format"].text()) && it["private"].text() != "true" }.groupBy { it["original"].text().ifEmpty { it["name"].text() } }
             .map { (_, same) -> same.minBy { FORMATS.getValue(it["format"].text()) } }
-        val sorted = best.sortedWith(compareBy({ it["track"].text().substringBefore('/').toIntOrNull() ?: Int.MAX_VALUE }, { it["name"].text() }))
+        fun number(f: JsonObject) = f["track"].text().substringBefore('/').trim().toIntOrNull() ?: Int.MAX_VALUE
+        // Repeated numbers mean several discs, which are kept in folders.
+        val discs = best.map(::number).filter { it != Int.MAX_VALUE }.let { it.size != it.toSet().size }
+        val sorted = best.sortedWith(compareBy({ if (discs) it["name"].text().substringBeforeLast('/', "") else "" }, ::number, { it["name"].text() }))
         return sorted.mapIndexed { i, f ->
             val name = f["name"].text()
             val title = plain(f["title"].text()).ifEmpty { name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ') }.replace(Regex("^\\d{1,3}\\s*[-–.:]\\s*"), "")
+            val artist = plain(f["artist"].text().ifEmpty { f["creator"].text() }.take(300)).ifEmpty { s.artistName }
+            val rights = if (s.kind == SeriesKind.ALBUM && meta["creator"].text().isEmpty()) s.rights.copy(attribution = "$artist, via Internet Archive") else s.rights
             AudioTrack(
-                "$seriesId/$name", seriesId, s.title, i + 1, title, "", s.artistId, if (s.kind == SeriesKind.AUDIOBOOK) s.artistName else plain(f["artist"].text().ifEmpty { f["creator"].text() }).ifEmpty { s.artistName }, length(f["length"].text()), s.artworkUrl,
-                if (s.kind == SeriesKind.AUDIOBOOK) TrackKind.DISCOURSE else TrackKind.MUSIC, s.language, rights = s.rights,
+                "$seriesId/$name", seriesId, s.title, i + 1, title, "", s.artistId, if (s.kind == SeriesKind.AUDIOBOOK) s.artistName else artist, length(f["length"].text()), s.artworkUrl,
+                if (s.kind == SeriesKind.AUDIOBOOK) TrackKind.DISCOURSE else TrackKind.MUSIC, s.language, rights = rights,
             )
         }
     }
@@ -128,13 +147,14 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
 
     private companion object {
         const val PAGE = 30
+        const val SHELF_MS = 14_000L
         const val CC = "licenseurl:*creativecommons.org*"
         const val LIBRIVOX = "collection:librivoxaudio AND $CC"
         const val NETLABELS = "collection:netlabels AND $CC"
         val COLLECTIONS = setOf("librivoxaudio", "netlabels")
         val FIELDS = listOf("identifier", "title", "creator", "licenseurl", "language", "runtime", "collection", "description")
         /** Lower is better: good quality without wasting mobile data. */
-        val FORMATS = mapOf("VBR MP3" to 0, "128Kbps MP3" to 1, "MP3" to 2, "Ogg Vorbis" to 3, "256Kbps MP3" to 4, "320Kbps MP3" to 5, "64Kbps MP3" to 6)
+        val FORMATS = mapOf("VBR MP3" to 0, "128Kbps MP3" to 1, "MP3" to 2, "Ogg Vorbis" to 3, "256Kbps MP3" to 4, "192Kbps MP3" to 4, "160Kbps MP3" to 4, "320Kbps MP3" to 5, "64Kbps MP3" to 6, "Flac" to 9)
     }
 }
 

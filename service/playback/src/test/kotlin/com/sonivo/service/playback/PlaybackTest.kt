@@ -21,6 +21,15 @@ class PlaybackTest {
         assertEquals("android.resource://${context.packageName}/drawable/art_ripple", item.mediaMetadata.artworkUri.toString()); assertNull(MediaItems.track(null)); assertEquals("application/x-mpegURL", item.localConfiguration!!.mimeType)
     }
     @Test fun `track addresses are escaped`() { assertEquals("s/1 ?", AudioSource.trackId(AudioSource.uri("s/1 ?"))); assertNull(AudioSource.trackId(android.net.Uri.parse("https://track/x"))) }
+    @Test fun `only passing trouble is repeated`() {
+        val spec = androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY)
+        fun http(code: Int) = androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(code, null, null, emptyMap(), spec, ByteArray(0))
+        val lost = androidx.media3.datasource.HttpDataSource.HttpDataSourceException(java.net.UnknownHostException(), spec, 2001, 1)
+        assertEquals("while asking for the address", 1_000L, StreamRetry.delay(java.io.IOException("x", java.net.UnknownHostException()), 1))
+        val never = androidx.media3.common.C.TIME_UNSET
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 5_000L), (1..4).map { StreamRetry.delay(lost, it) }); assertEquals(never, StreamRetry.delay(lost, StreamRetry.RETRIES + 1)); assertEquals(1_000L, StreamRetry.delay(http(403), 1)); assertEquals(never, StreamRetry.delay(http(403), 2)); assertTrue(StreamRetry.delay(http(503), 3) > 0)
+        listOf(com.sonivo.data.download.TrackUnavailableException("x"), java.io.IOException(com.sonivo.core.network.UnexpectedContentException("text/html")), com.sonivo.core.network.UnsafeUrlException("x")).forEach { assertEquals(never, StreamRetry.delay(it, 1)) }
+    }
     @Test fun `repeat modes convert both ways`() = RepeatSetting.entries.forEach { assertEquals(it, PlaybackService.repeatOf(PlaybackService.repeatMode(it))) }
     @Test fun `only the system and known browsers may read the library`() {
         val pm = context.packageManager; val shadow = org.robolectric.Shadows.shadowOf(pm)

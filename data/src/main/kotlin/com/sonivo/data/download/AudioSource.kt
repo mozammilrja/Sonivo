@@ -11,6 +11,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.sonivo.core.model.AudioStreamRepository
 import com.sonivo.core.model.CatalogException
 import com.sonivo.core.model.StreamResult
+import com.sonivo.core.network.BusyException
 import com.sonivo.core.network.SecureHttp
 import com.sonivo.data.db.DownloadDao
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,9 +32,11 @@ class TrackUnavailableException(reason: String) : IOException(reason)
  */
 @Singleton
 @OptIn(UnstableApi::class)
-class AudioSource @Inject constructor(@ApplicationContext context: Context, private val streams: AudioStreamRepository, private val downloads: DownloadDao, client: OkHttpClient) {
+class AudioSource @Inject constructor(@ApplicationContext context: Context, private val streams: AudioStreamRepository, private val downloads: DownloadDao, private val client: OkHttpClient) {
     private class Resolved(val uri: Uri, val at: Long)
     private val resolved = ConcurrentHashMap<String, Resolved>()
+    /** The last address that a source gave, for the case that it is too busy to repeat it. */
+    private val last = ConcurrentHashMap<String, Uri>()
     private val network = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(SecureHttp.audioClient(client)).setUserAgent(SecureHttp.USER_AGENT))
 
     val playback: DataSource.Factory = ResolvingDataSource.Factory(network) { spec -> trackId(spec.uri)?.let { spec.withUri(address(it)) } ?: spec }
@@ -43,17 +46,21 @@ class AudioSource @Inject constructor(@ApplicationContext context: Context, priv
 
     /** HLS asks for the same playlist every few seconds, and seeking opens the stream again: the source is not asked each time. */
     private fun address(trackId: String): Uri {
+        // Never remembered: the listener may delete the file at any time.
+        runBlocking { downloads.get(trackId) }?.path?.let(::File)?.takeIf { it.exists() }?.let { return Uri.fromFile(it) }
         val now = System.nanoTime() / 1_000_000
         resolved[trackId]?.takeIf { now - it.at < REUSE_MS }?.let { return it.uri }
-        return runBlocking { resolve(trackId) }.also { resolved.keys.retainAll { k -> now - (resolved[k]?.at ?: 0) < REUSE_MS }; resolved[trackId] = Resolved(it, now) }
+        return runBlocking { resolve(trackId) }.also { resolved.keys.retainAll { k -> now - (resolved[k]?.at ?: 0) < REUSE_MS }; resolved[trackId] = Resolved(it, now); if (last.size > 200) last.clear(); last[trackId] = it }
     }
+
+    /** Connections of a network that is gone would only run into their time limit. */
+    fun dropConnections() = client.connectionPool.evictAll()
 
     /** After a failure the address may have expired, so the next attempt asks the source again. */
     fun forget(trackId: String) { resolved.remove(trackId) }
 
     private suspend fun resolve(trackId: String): Uri {
-        downloads.get(trackId)?.path?.let(::File)?.takeIf { it.exists() }?.let { return Uri.fromFile(it) }
-        val r = try { streams.stream(trackId) } catch (e: CatalogException) { throw TrackUnavailableException(e.message ?: "Unavailable") }
+        val r = try { streams.stream(trackId) } catch (e: BusyException) { return last[trackId] ?: throw IOException("The source is busy") } catch (e: CatalogException) { return last[trackId] ?: throw TrackUnavailableException(e.message ?: "Unavailable") } catch (e: IOException) { throw IOException("The source couldn't be reached", e) }
         return when (r) {
             is StreamResult.Available -> Uri.parse(r.url)
             is StreamResult.Unavailable -> throw TrackUnavailableException(r.reason)

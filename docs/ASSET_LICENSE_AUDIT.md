@@ -10,7 +10,7 @@ Folder `provider/mock/src/main/res/drawable-nodpi/`. `scripts/verify-release.sh`
 | `art_osho.webp` | Portrait resembling Osho | Speaker page. **Needs image and personality rights; replace it if in doubt** |
 | `art_ripple.webp`, `art_light_ray.webp`, `art_flute.webp`, `art_lotus.webp`, `art_mountains.webp`, `art_forest.webp`, `art_lake.webp`, `art_leaf.webp`, `art_zen_garden.webp`, `art_silk.webp` | Still lifes and landscapes | Covers and category tiles |
 
-The release shows symbols on category tiles and a neutral cover until the audio source supplies artwork.
+Store pictures in `fastlane/` contain none of them either. The release shows symbols on category tiles and a neutral cover until the audio source supplies artwork.
 
 ## In the release
 | Asset | Source | Licence | Status |

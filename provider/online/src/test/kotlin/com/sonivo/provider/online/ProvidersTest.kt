@@ -31,7 +31,7 @@ class ProvidersTest {
     @After fun down() = server.close()
 
     // Internet Archive
-    private val book = """{"identifier":"gita_librivox","title":"पंचतंत्र","creator":["A. Writer","B. Reader"],"licenseurl":"http://creativecommons.org/publicdomain/mark/1.0/","language":"hin","runtime":"10:47:26","collection":["librivoxaudio"]}"""
+    private val book = """{"identifier":"gita_librivox","title":"पंचतंत्र","creator":["A. Writer","B. Reader"],"licenseurl":"http://creativecommons.org/publicdomain/mark/1.0/","language":"hin","runtime":"10:47:26","collection":["librivoxaudio"],"description":"LibriVox recording of X by A. Writer.<br />Read in English by J. M. Smallheer<div>More text</div>"}"""
     private fun meta(collection: String = "librivoxaudio", licence: String = "http://creativecommons.org/publicdomain/mark/1.0/") = """{"metadata":{"identifier":"gita_librivox","title":"T","creator":"A","collection":["$collection"],"licenseurl":"$licence"},"files":[
         {"name":"b_02.mp3","format":"128Kbps MP3","source":"original","track":"2","length":"998.75","title":"02 - Second"},{"name":"b_02_vbr.mp3","format":"VBR MP3","original":"b_02.mp3","track":"2","length":"16:38","title":"02 - Second"},
         {"name":"sub dir/b_01.mp3","format":"128Kbps MP3","source":"original","track":"1/2","length":"60","title":"01. First"},{"name":"hidden.mp3","format":"VBR MP3","private":"true"},{"name":"cover.jpg","format":"JPEG"}]}"""
@@ -40,7 +40,7 @@ class ProvidersTest {
     @Test fun `archive lists only items with a stated licence`() = runBlocking {
         answer = { """{"response":{"numFound":3,"docs":[$book,{"identifier":"no_licence","title":"X"},{"identifier":"odd","title":"Y","licenseurl":"https://example.com/licence"},{"identifier":"../evil","title":"Z","licenseurl":"https://creativecommons.org/licenses/by/4.0/"}]}}""" }
         val s = archive().browse("hindi", 0).series.single()
-        assertEquals("gita_librivox", s.id); assertEquals("A. Writer, B. Reader", s.artistName); assertEquals(ContentLanguage.HINDI, s.language); assertEquals(SeriesKind.AUDIOBOOK, s.kind); assertEquals("Public Domain", s.rights.licence); assertEquals(38_846_000, s.durationMs)
+        assertEquals("gita_librivox", s.id); assertEquals("A. Writer, B. Reader", s.artistName); assertEquals("Written by A. Writer, B. Reader. Read by J. M. Smallheer for LibriVox, via Internet Archive", s.rights.attribution); assertEquals(ContentLanguage.HINDI, s.language); assertEquals(SeriesKind.AUDIOBOOK, s.kind); assertEquals("Public Domain", s.rights.licence); assertEquals(38_846_000, s.durationMs)
         assertTrue("licenseurl:*creativecommons.org*" in asked[0].url.queryParameter("q")!!)
     }
     @Test fun `archive picks one good format per recording in order`() = runBlocking {
@@ -52,9 +52,12 @@ class ProvidersTest {
         answer = { meta(collection = "opensource_audio") }; assertThrows(CatalogException::class.java) { runBlocking { archive().tracks("gita_librivox") } }; assertNull(runBlocking { archive().series("gita_librivox") })
         answer = { meta(licence = "") }; assertThrows(CatalogException::class.java) { runBlocking { archive().tracks("gita_librivox") } }
     }
+    @Test fun `languages are whole words`() = runBlocking {
+        for ((given, wanted) in listOf("Chinese" to ContentLanguage.NONE, "Bengali" to ContentLanguage.NONE, "Hindi; English" to ContentLanguage.HINDI, "eng" to ContentLanguage.ENGLISH)) { answer = { """{"response":{"numFound":1,"docs":[${book.replace("\"hin\"", "\"$given\"")}]}}""" }; assertEquals(given, wanted, archive().browse("philosophy", 0).series.single().language) }
+    }
     @Test fun `archive search can't be steered by query syntax`() = runBlocking {
         answer = { """{"response":{"numFound":0,"docs":[]}}""" }; archive().search(SearchRequest("jazz) OR collection:(evil", AudioType.MUSIC)); val q = asked.last().url.queryParameter("q")!!
-        assertTrue(q, "title:(jazz AND collection AND evil)" in q); assertTrue("collection:netlabels" in q); assertEquals(ProviderPage(), archive().search(SearchRequest(" :*() "))); assertEquals(ProviderPage(), archive().search(SearchRequest("x", AudioType.RADIO))); archive().search(SearchRequest("गीता")); assertTrue("गीता" in asked.last().url.queryParameter("q")!!)
+        assertTrue(q, "(title:jazz OR creator:jazz OR subject:jazz) AND (title:collection OR creator:collection OR subject:collection) AND (title:evil" in q); assertTrue("collection:netlabels" in q); assertEquals(ProviderPage(), archive().search(SearchRequest(" :*() "))); assertEquals(ProviderPage(), archive().search(SearchRequest("x", AudioType.RADIO))); archive().search(SearchRequest("गीता")); assertTrue("गीता" in asked.last().url.queryParameter("q")!!)
     }
     @Test fun `licence names`() { assertEquals("CC BY-NC-SA 3.0", Licences.name("http://creativecommons.org/licenses/by-nc-sa/3.0/de/")); assertEquals("CC0 (no rights reserved)", Licences.name("https://creativecommons.org/publicdomain/zero/1.0/")); assertNull(Licences.name("https://evil.org/creativecommons.org/licenses/by/4.0")); assertNull(Licences.name("")) }
 
@@ -80,8 +83,8 @@ class ProvidersTest {
     @Test fun `podcast feeds are read newest first`() = runBlocking {
         answer = { rss }; val feeds = MemoryFeeds(); val p = PodcastProvider(http(), policy, feeds); val gid = p.add("feed://localhost:${server.port}/feed.xml".replace("feed://", "http://")); assertEquals("Talks & Tea", feeds.list.value.single().title)
         val sid = ProviderIds.local(gid); val s = p.series(sid); assertEquals("Radio One", s.artistName); assertEquals(ContentLanguage.HINDI, s.language); assertEquals("https://p.example.org/c.jpg", s.artworkUrl); assertEquals("(c) One", s.rights.licence)
-        val t = p.tracks(sid); assertEquals(listOf("New", "Old", "Local"), t.map { it.title }); assertEquals(listOf(true, true, false), t.map { it.available }); assertEquals(listOf(90_000L, 3_723_000L, 0L), t.map { it.durationMs }); assertEquals(StreamType.HLS, t[0].streamType)
-        assertEquals("https://p.example.org/1.mp3?t=1", (p.resolveStream(t[1].id) as StreamResult.Available).url); assertTrue(p.resolveStream(t[2].id) is StreamResult.Unavailable); assertEquals(1, p.home().size); assertEquals(1, asked.size)
+        val t = p.tracks(sid); assertEquals(listOf("New", "Local", "Old"), t.map { it.title }); assertEquals(listOf(true, false, true), t.map { it.available }); assertEquals(listOf(90_000L, 0L, 3_723_000L), t.map { it.durationMs }); assertEquals(StreamType.HLS, t[0].streamType)
+        assertFalse("the private address must not be readable from the id", "localhost" in String(java.util.Base64.getUrlDecoder().decode(sid.padEnd(32, 'A').take(32)))); assertEquals("https://p.example.org/1.mp3?t=1", (p.resolveStream(t[2].id) as StreamResult.Available).url); assertTrue(p.resolveStream(t[1].id) is StreamResult.Unavailable); assertEquals(1, p.home().series.size); assertEquals(1, asked.size)
     }
     @Test fun `atom feeds and further pages`() = runBlocking {
         fun page(n: Int, next: String) = """<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title><author><name>Me</name></author>$next<entry><id>$n</id><title>E$n</title><published>2024-01-0${n}T10:00:00Z</published><link rel="enclosure" type="audio/mpeg" href="https://a.example.org/$n.mp3"/></entry></feed>"""
@@ -91,6 +94,35 @@ class ProvidersTest {
         val p = PodcastProvider(http(), policy, MemoryFeeds())
         listOf("<html><body>hi</body></html>", "not xml", """<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss><channel><title>&x;</title></channel></rss>""", "<rss><channel><title>Empty</title></channel></rss>", "<rss><channel>").forEach { a -> answer = { a }; assertThrows(a, CatalogException::class.java) { runBlocking { p.add(base + "f") } } }
         listOf("file:///etc/passwd", "https://192.168.0.1/feed", "https://u:p@a.org/f", "nonsense words").forEach { a -> assertThrows(a, CatalogException::class.java) { runBlocking { p.add(a) } } }
+    }
+
+    @Test fun `a document type can't hide behind a comment`() {
+        val bomb = """<?xml version="1.0"?><!-- <a --><!DOCTYPE rss [<!ENTITY a "x"><!ENTITY b "&a;&a;">]><rss><channel><title>&b;</title></channel></rss>"""; assertThrows(CatalogException::class.java) { FeedParser.parse(bomb, policy) }
+        listOf("<!-- open", "<?xml", "", "text", "<!doctype html><rss/>").forEach { s -> assertThrows(s, CatalogException::class.java) { FeedParser.parse(s, policy) } }
+        assertEquals("T", FeedParser.parse("""<?xml version="1.0"?><!-- a --><?style x?><!--b--><rss><channel><title>T</title></channel></rss>""", policy).title)
+    }
+    @Test fun `a gap in a long archive doesn't withdraw its episodes`() = runBlocking {
+        fun page(n: Int, next: String) = """<rss><channel><title>A</title>$next<item><title>E$n</title><guid>$n</guid><enclosure url="https://a.example.org/$n.mp3" type="audio/mpeg"/></item></channel></rss>"""
+        var down = false; answer = { r -> if (r.url.encodedPath == "/p2") { if (down) 500 else page(2, "") } else page(1, """<atom:link rel="next" href="${base}p2"/>""") }
+        val feeds = MemoryFeeds(); val id = ProviderIds.local(PodcastProvider(http(), policy, feeds).add(base + "p1")); val t = PodcastProvider(http(), policy, feeds).tracks(id); assertEquals(2, t.size)
+        down = true; assertThrows(IOException::class.java) { runBlocking { PodcastProvider(http(), policy, feeds).resolveStream(t.first { it.title == "E2" }.id) } }; Unit
+    }
+    @Test fun `one dead feed costs only itself`() = runBlocking {
+        val feeds = MemoryFeeds(); listOf("good", "bad", "good2").forEach { feeds.add(PodcastFeed(base + it, it, 1)) }; answer = { r -> if ("bad" in r.url.encodedPath) 500 else rss }
+        val h = PodcastProvider(http(), policy, feeds).home(); assertEquals(2, h.series.size); assertEquals(1, h.keepSeries.size)
+    }
+    @Test fun `encodings, harmless markup and odd dates`() {
+        fun feed(enc: String, title: String, extra: String = "") = """<?xml version="1.0" encoding="$enc"?><rss><channel><title>$title</title><item><title>E</title><description><![CDATA[<!DOCTYPE html><p>notes</p>]]></description>$extra<enclosure url="https://a.example.org/1.mp3" type="audio/mpeg"/></item></channel></rss>"""
+        assertEquals("Café für Hörer", FeedParser.parse(feed("ISO-8859-1", "Café für Hörer").toByteArray(Charsets.ISO_8859_1), null, policy).title); assertEquals("गीता", FeedParser.parse(feed("UTF-8", "गीता").toByteArray(), Charsets.UTF_8, policy).title); assertEquals("गीता", FeedParser.parse(feed("UTF-16", "गीता").toByteArray(Charsets.UTF_16), null, policy).title)
+        val at = 1_672_740_000_000; listOf("Tue, 03 Jan 2023 10:00:00 GMT", "Mon, 03 Jan 2023 10:00:00 +0000", "Tuesday, 3 Jan 2023 04:00:00 CST", "03 Jan 2023 15:30:00 +05:30", "2023-01-03T10:00:00Z", "Tue,  3 Jan 2023 10:00 UT").forEach { assertEquals(it, at, FeedParser.date(it)) }; listOf("+999999999-01-01T00:00:00Z", "soon", "", null).forEach { assertEquals(0, FeedParser.date(it)) }
+    }
+    @Test fun `hostile titles don't keep the phone busy`() { val t = System.nanoTime(); plain("<br".repeat(7_000)); plain("\r\n ".repeat(7_000)); plain("<".repeat(20_000)); assertTrue((System.nanoTime() - t) / 1_000_000 < 1_500) }
+
+    @Test fun `archive keeps shelves that loaded and orders discs`() = runBlocking {
+        answer = { r -> if ("dark ambient" in r.url.queryParameter("q").orEmpty()) 500 else """{"response":{"numFound":1,"docs":[$book]}}""" }; val h = archive().home(); assertEquals(1, h.series.size); assertEquals(setOf("meditation"), h.keepCategories); answer = { 500 }; assertThrows(IOException::class.java) { runBlocking { archive().home() } }
+        fun f(n: String, t: Int) = """{"name":"$n","format":"VBR MP3","track":"$t","artist":"Band $t","length":"5"}"""
+        answer = { """{"metadata":{"identifier":"x","title":"T","collection":["netlabels"],"licenseurl":"http://creativecommons.org/licenses/by/4.0/"},"files":[${f("cd1/a.mp3", 1)},${f("cd2/a.mp3", 1)},${f("cd1/b.mp3", 2)},${f("cd2/b.mp3", 2)}]}""" }
+        val t = archive().tracks("x"); assertEquals(listOf("x/cd1/a.mp3", "x/cd1/b.mp3", "x/cd2/a.mp3", "x/cd2/b.mp3"), t.map { it.id }); assertEquals("Band 1, via Internet Archive", t[0].rights.attribution)
     }
 
     // Jamendo

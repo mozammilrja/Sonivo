@@ -1,4 +1,8 @@
-# Streaming tests, 30 December 2026
+# Earlier evidence: streaming tests of commit 278d633
+
+Kept unchanged as a record, apart from the corrections below. Current results: [TEST_REPORT_1.1.0.md](TEST_REPORT_1.1.0.md).
+
+**Corrections:** of the "87 automated tests" 84 ran, 3 live checks were skipped. The radio test only required one station. "One source among several" ran without a failing source. "Renewed addresses" was a unit test, not a player test.
 
 Real servers, no test doubles, unless noted. Virtual devices only.
 

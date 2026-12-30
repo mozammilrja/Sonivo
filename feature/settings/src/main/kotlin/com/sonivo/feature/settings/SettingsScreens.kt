@@ -1,5 +1,7 @@
 package com.sonivo.feature.settings
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +59,7 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
         catch (e: java.io.IOException) { addError.value = ProviderManager.describe(e) } catch (e: CatalogException) { addError.value = e.message } finally { adding.value = false }
     } }
     fun removeFeed(url: String) { viewModelScope.launch { podcasts.remove(url); catalog.refresh() } }
-    fun clearCatalog() { viewModelScope.launch { catalog.clearMetadata() } }
+    fun clearCatalog() { viewModelScope.launch { catalog.clearMetadata(); catalog.refresh() } }
     init { measure() }
     private fun measure() { viewModelScope.launch { cache.value = ImageCache.bytes(context); free.value = downloads.freeBytes() } }
     fun update(f: (UserSettings) -> UserSettings) { viewModelScope.launch { repo.update(f) } }
@@ -67,7 +69,7 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
 }
 
 @Composable
-private fun Page(title: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun Page(title: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().imePadding()) {
     TopBar(title, LocalNavigator.current::back, trailing = trailing)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.md).padding(bottom = Space.xl), content = content)
 }
@@ -102,7 +104,7 @@ fun SettingsScreen(showDeveloper: Boolean, vm: SettingsViewModel = hiltViewModel
         }
         LinkRow("Audio Sources", sources.filter { it.enabled }.joinToString { it.info.name }.ifEmpty { "None switched on" }) { nav.go(Route.Sources) }
         LinkRow("Appearance & Language", "${when (s.theme) { ThemeMode.DARK -> "Dark theme"; ThemeMode.LIGHT -> "Light theme"; ThemeMode.SYSTEM -> "System theme" }} · $languages") { nav.go(Route.Appearance) }
-        LinkRow("Playback", "Crossfade, gapless, discourse speed") { nav.go(Route.PlaybackSettings) }
+        LinkRow("Playback", "Crossfade, gapless, speed") { nav.go(Route.PlaybackSettings) }
         LinkRow("Equalizer", if (!AudioEffects.equalizerSupported) "Not supported by this device" else if (s.eqEnabled) "${s.eqPreset.label} preset" else "Off") { nav.go(Route.Equalizer) }
         LinkRow("Storage & Catalog Sync", "${Sizes.format(bytes)} downloaded") { nav.go(Route.Storage) }
         LinkRow("About & Attribution", "Sources & app info") { nav.go(Route.About) }
@@ -125,8 +127,8 @@ fun AppearanceScreen(vm: SettingsViewModel = hiltViewModel()) {
         }
         Heading("Catalog languages", Modifier.padding(top = Space.lg, bottom = Space.sm))
         // At least one language stays on, otherwise the catalog would look empty.
-        Toggle("Hindi (हिन्दी)", "Show Hindi discourse series & Devanagari titles", s.showHindi, s.showEnglish) { on -> vm.update { it.copy(showHindi = on) } }
-        Toggle("English", "Show English discourse series & talks", s.showEnglish, s.showHindi) { on -> vm.update { it.copy(showEnglish = on) } }
+        Toggle("Hindi (हिन्दी)", "Show Hindi titles", s.showHindi, s.showEnglish) { on -> vm.update { it.copy(showHindi = on) } }
+        Toggle("English", "Show English titles", s.showEnglish, s.showHindi) { on -> vm.update { it.copy(showEnglish = on) } }
     }
 }
 
@@ -140,10 +142,10 @@ fun PlaybackSettingsScreen(onSpeed: () -> Unit, vm: SettingsViewModel = hiltView
         SText("Music tracks overlap while one fades into the next", style = Type.label, color = c.textSecondary)
         SlimSlider(fade / 12f, "Crossfade seconds", "${fade.roundToInt()} seconds", { fade = it * 12 }) { v -> vm.update { it.copy(crossfadeSec = (v * 12).roundToInt()) } }
         Row(Modifier.padding(bottom = Space.md)) { SText("Off", Modifier.weight(1f), Type.label, c.textSecondary); SText("12s", style = Type.label, color = c.textSecondary) }
-        LinkRow("Discourse speed", PlaybackRules.speedLabel(s.discourseSpeed), onClick = onSpeed)
-        Toggle("Gapless playback", "Seamless transition between discourse parts", s.gapless) { on -> vm.update { it.copy(gapless = on) } }
-        Toggle("Autoplay next episode", "Continue with the next discourse in series", s.autoplayNext) { on -> vm.update { it.copy(autoplayNext = on) } }
-        Toggle("Skip silence", "Trim long pauses in discourses", s.skipSilence) { on -> vm.update { it.copy(skipSilence = on) } }
+        LinkRow("Speed of spoken audio", PlaybackRules.speedLabel(s.discourseSpeed), onClick = onSpeed)
+        Toggle("Gapless playback", "Seamless transition between parts", s.gapless) { on -> vm.update { it.copy(gapless = on) } }
+        Toggle("Autoplay next episode", "Continue with the next one in the series", s.autoplayNext) { on -> vm.update { it.copy(autoplayNext = on) } }
+        Toggle("Skip silence", "Trim long pauses in spoken audio", s.skipSilence) { on -> vm.update { it.copy(skipSilence = on) } }
         Toggle("Normalize volume", if (AudioEffects.levellingSupported) "Keep consistent volume across archive recordings" else "Not supported by this device", s.normalizeVolume && AudioEffects.levellingSupported, AudioEffects.levellingSupported) { on -> vm.update { it.copy(normalizeVolume = on) } }
     }
 }
@@ -277,19 +279,34 @@ fun AboutScreen(version: String, vm: SettingsViewModel = hiltViewModel()) {
 
 @Composable
 fun LicensesScreen() = Page("Open-source licenses") {
-    listOf(
-        "AndroidX, Jetpack Compose, Media3, Room, Glance" to "Copyright The Android Open Source Project. Apache License 2.0.", "Kotlin, Coroutines, Serialization" to "Copyright JetBrains s.r.o. and contributors. Apache License 2.0.",
-        "Dagger & Hilt, Guava" to "Copyright Google LLC. Apache License 2.0.", "OkHttp" to "Copyright Square, Inc. Apache License 2.0.", "Coil" to "Copyright Coil Contributors. Apache License 2.0.",
-        "Material Symbols" to "Copyright Google LLC. Apache License 2.0.", "Inter" to "Copyright The Inter Project Authors. SIL Open Font License 1.1.", "Noto Sans Devanagari" to "Copyright The Noto Project Authors. SIL Open Font License 1.1.",
-    ).forEach { (name, text) -> SText(name, Modifier.padding(top = Space.md), weight = FontWeight.SemiBold); SText(text, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary) }
-    SText("Full texts: apache.org/licenses/LICENSE-2.0 and openfontlicense.org", Modifier.padding(top = Space.lg), Type.label, Sonivo.colors.textSecondary)
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    var open by remember { mutableStateOf<String?>(null) }
+    @Composable fun row(name: String, text: String, full: Int? = null) {
+        Column(Modifier.fillMaxWidth().then(if (full != null) Modifier.clickable(onClickLabel = "Show the licence") { open = if (open == name) null else name } else Modifier).padding(vertical = Space.sm)) {
+            SText(name, weight = FontWeight.SemiBold); SText(text + if (full != null) " Tap for the full text." else "", Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary)
+            if (full != null && open == name) SText(remember(full) { resources.openRawResource(full).bufferedReader().readText() }, Modifier.padding(top = Space.sm), Type.label, Sonivo.colors.textSecondary)
+        }
+    }
+    val apache = com.sonivo.feature.settings.R.raw.licence_apache
+    row("Sonivo", "Copyright 2026 mozammilraja. MIT License: the code is free to use, change and share. Source: github.com/mozammilrja/Sonivo")
+    row("AndroidX, Jetpack Compose, Media3, Room, Glance", "Copyright The Android Open Source Project. Apache License 2.0.", apache)
+    row("Kotlin, Coroutines, Serialization", "Copyright JetBrains s.r.o. and contributors. Apache License 2.0.", apache)
+    row("Dagger & Hilt, Guava, Error Prone, J2ObjC", "Copyright Google LLC and contributors. Apache License 2.0.", apache)
+    row("OkHttp and Okio", "Copyright Square, Inc. Apache License 2.0.", apache)
+    row("Coil", "Copyright Coil Contributors. Apache License 2.0.", apache)
+    row("Accompanist, JSpecify, JSR-305, Inject annotations", "Copyright their authors. Apache License 2.0.", apache)
+    row("Protocol Buffers (in DataStore and Glance)", "Copyright Google Inc. BSD 3-Clause License.", com.sonivo.feature.settings.R.raw.licence_protobuf)
+    row("Public Suffix List (in OkHttp)", "Mozilla Public License 2.0, mozilla.org/MPL/2.0. Source: publicsuffix.org/list/public_suffix_list.dat")
+    row("Material Symbols", "Copyright Google LLC. Apache License 2.0.", apache)
+    row("Inter", "Copyright The Inter Project Authors.", com.sonivo.feature.settings.R.raw.licence_inter)
+    row("Noto Sans Devanagari", "Copyright The Noto Project Authors.", com.sonivo.feature.settings.R.raw.licence_noto)
 }
 
 @Composable
 fun TermsScreen() = Page("Privacy & streaming terms") {
     @Composable fun part(title: String, body: String) { Heading(title, Modifier.padding(top = Space.md)); SText(body, Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary) }
-    part("What stays on your device", "Liked audio, playlists, history, searches, downloads and settings are stored on this device. If Android's backup is switched on, your library and settings (not the audio) are included in your encrypted device backup. Sonivo has no account, no analytics and no advertising.")
-    part("What is sent", "To show titles and play audio, the app contacts the audio sources you switched on, and the servers they stream from. These see your IP address and the requested title or search words, like any website does. Podcast publishers may count plays. For radio, the directory radio-browser.info is told which station starts.")
+    part("What stays on your device", "Likes, playlists, history, searches, podcast addresses, followed artists, the queue, settings and covers are stored on this device. If Android's backup is switched on, all of this except covers is included in your encrypted device backup. Android Auto, the Google app, Wear OS and apps that came with the phone can browse your library, so that you can control Sonivo from them; apps with notification access see what is playing. Sonivo has no account, no analytics and no advertising.")
+    part("What is sent", (if ("archive" in LocalProviders.current) "The Internet Archive is switched on from the start and is contacted when you open the app; you can switch it off under Audio Sources. " else "") + "Sonivo contacts the sources that are switched on, the servers they stream from, and the servers that hold their covers. Those can belong to third parties and are contacted as soon as a cover is shown, also for titles in your library. All of them see your IP address and what is requested, like any website does. A private podcast address can contain a personal key; it goes to that podcast's server. Podcast publishers may count plays." + (if (LocalProviders.current.keys.any { it in setOf("archive", "radio", "jamendo") }) " Search words are sent to the sources that are switched on, except for podcasts." else " Your searches stay on the phone.") + (if ("radio" in LocalProviders.current) " For radio, the directory radio-browser.info is told which station starts." else ""))
     part("Audio rights", "Recordings belong to their rights holders. Every title shows its source and, where stated, its licence. Many Creative Commons licences forbid commercial use or changes. Public-domain status follows US law and can differ in your country. Radio stations are responsible for their own programmes.")
 }
 
@@ -300,18 +317,22 @@ fun SourcesScreen(vm: SettingsViewModel = hiltViewModel()) {
     val adding by vm.adding.collectAsStateWithLifecycle()
     val error by vm.addError.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
-    SourcesContent(sources, feeds, adding, error, vm::enable, { a -> vm.addFeed(a) { id -> nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, vm::removeFeed)
+    SourcesContent(sources, feeds, adding, error, vm::enable, { a, done -> vm.addFeed(a) { id -> done(); nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, vm::removeFeed)
 }
 
 @Composable
-fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, adding: Boolean, error: String?, onEnable: (String, Boolean) -> Unit, onAdd: (String) -> Unit, onRemove: (String) -> Unit) {
+fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, adding: Boolean, error: String?, onEnable: (String, Boolean) -> Unit, onAdd: (address: String, done: () -> Unit) -> Unit, onRemove: (String) -> Unit) {
     val c = Sonivo.colors
     var asking by remember { mutableStateOf<ProviderInfo?>(null) }
     var address by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(feeds.size) { address = "" }
+    val entry = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var typing by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    LaunchedEffect(typing, keyboard, error) { if (typing) entry.bringIntoView() }
+    fun add() { val sent = address; onAdd(sent) { if (address == sent) address = "" } }
     Page("Audio Sources") {
         SText("Sonivo plays audio directly from these sources. Each one works on its own.", Modifier.padding(vertical = Space.sm), color = c.textSecondary)
-        sources.forEach { p ->
+        sources.filter { it.health != ProviderHealth.BLOCKED || sources.any { s -> s.info.isSample } }.forEach { p ->
             val blocked = p.health == ProviderHealth.BLOCKED
             Toggle(p.info.name, p.info.description, p.enabled, !blocked) { on -> if (on && p.info.notice.isNotEmpty()) asking = p.info else onEnable(p.info.id, on) }
             val (text, color) = when (p.health) {
@@ -326,15 +347,17 @@ fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, addin
         }
         Heading("Add a podcast", Modifier.padding(top = Space.lg))
         SText("Paste the RSS address from the publisher's website.", Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
+        Column(Modifier.bringIntoViewRequester(entry)) {
         Row(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).heightIn(min = Space.touch).clip(RoundedCornerShape(6.dp)).background(c.elevated).padding(horizontal = Space.s12), Alignment.CenterStart) {
+            Box(Modifier.weight(1f).heightIn(min = Space.touch).onFocusChanged { typing = it.hasFocus }.clip(RoundedCornerShape(6.dp)).background(c.elevated).padding(horizontal = Space.s12), Alignment.CenterStart) {
                 if (address.isEmpty()) SText("https://…", color = c.textMuted)
                 androidx.compose.foundation.text.BasicTextField(address, { address = it.take(2_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Podcast address" }, singleLine = true, textStyle = Type.body.copy(color = c.textPrimary), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.primary),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri))
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (address.isNotBlank() && !adding) add() }))
             }
-            Pill(if (adding) "Checking…" else "Add", { onAdd(address) }, enabled = address.isNotBlank() && !adding, padding = Space.md)
+            Pill(if (adding) "Checking…" else "Add", { add() }, enabled = address.isNotBlank() && !adding, padding = Space.md)
         }
         error?.let { SText(it, Modifier.padding(top = Space.sm).semantics { liveRegion = LiveRegionMode.Polite }, Type.label, c.error) }
+        }
         feeds.forEach { f -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText(f.title, weight = FontWeight.Medium, maxLines = 1); SText(Uri.parse(f.url).host.orEmpty(), style = Type.label, color = c.textSecondary, maxLines = 1) }; IconBtn(R.drawable.ic_close, "Remove ${f.title}", { onRemove(f.url) }, size = 20.dp, tint = c.textSecondary) } }
     }
     asking?.let { p -> androidx.compose.material3.AlertDialog({ asking = null }, containerColor = c.elevated, title = { SText("Switch on ${p.name}?", style = Type.titleLg) }, text = { SText(p.notice, color = c.textSecondary) },

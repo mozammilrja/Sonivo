@@ -6,7 +6,7 @@
 
 **Sound Without Limits**
 
-A free, open-source Android player for discourses, music and meditation, in Hindi and English
+A free, open-source Android podcast and audio player, in Hindi and English
 
 [![CI](https://github.com/mozammilrja/Sonivo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mozammilrja/Sonivo/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1ED760)](LICENSE)
@@ -18,15 +18,16 @@ A free, open-source Android player for discourses, music and meditation, in Hind
 </div>
 
 > [!NOTE]
-> Sonivo plays audio straight from open sources: public-domain audiobooks and Creative Commons music at the **Internet Archive**, **podcasts** you add, and, if you switch it on, **live radio**. It hosts nothing itself. Version 1.1.0 is not released yet.
+> Sonivo hosts no audio. It streams **podcasts** you add, straight from their publishers. Audiobooks and music from the **Internet Archive** and **live radio** also work, but only in builds you make yourself: releases leave them out until [their permission is confirmed](docs/RIGHTS_REGISTER.md). Version 1.1.0 is not released yet.
 
 ## Screenshots
 
 <div align="center">
-<img src="docs/screenshots/online/online_home.png" alt="Home" width="24%">
-<img src="docs/screenshots/online/online_search.png" alt="Search" width="24%">
-<img src="docs/screenshots/online/online_player.png" alt="Player" width="24%">
-<img src="docs/screenshots/online/online_series.png" alt="Audiobook" width="24%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Home" width="24%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Player" width="24%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Podcast" width="24%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Search" width="24%">
+<p>With a demo podcast made for these pictures</p>
 </div>
 
 ## Features
@@ -84,7 +85,7 @@ Kotlin, Jetpack Compose, Media3, Room, DataStore, WorkManager, Hilt, Glance.
 
 <details><summary><b>Where does the audio come from?</b></summary>
 
-Directly from the sources you switch on under Settings → Audio Sources. [Sources](docs/PROVIDER_INTEGRATION_STATUS.md) · [Licences](docs/PROVIDER_LICENCE_MATRIX.md)
+Directly from the sources you switch on under Settings → Audio Sources. [Sources](docs/PROVIDER_INTEGRATION_STATUS.md) · [Licences](docs/PROVIDER_LICENCE_MATRIX.md) · [Rights](docs/RIGHTS_REGISTER.md)
 </details>
 
 <details><summary><b>Can I add my own audio source?</b></summary>
@@ -99,7 +100,7 @@ None. Your library stays on your device, or in your own encrypted Android backup
 
 <details><summary><b>What hasn't been tested yet?</b></summary>
 
-Version 1.1.0 on a real phone, real headphones, cars, and Android 8 and 9. [Test report](docs/REAL_DEVICE_QA.md)
+Version 1.1.0 on a real phone, real headphones, cars, and Android 8 and 9. [Test report](docs/TEST_REPORT_1.1.0.md)
 </details>
 
 ## Contribute

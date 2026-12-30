@@ -20,7 +20,7 @@ class LiveCheck {
     private fun say(s: String) = println("LIVE $s")
 
     @Test fun archive() = runBlocking {
-        live(); val p = InternetArchiveProvider(http(), policy); val home = p.home(); say("archive home ${home.size} titles, ${home.count { it.kind == SeriesKind.AUDIOBOOK }} audiobooks, Hindi ${home.count { "hindi" in it.categoryIds }}")
+        live(); val p = InternetArchiveProvider(http(), policy); val home = p.home().series; say("archive home ${home.size} titles, ${home.count { it.kind == SeriesKind.AUDIOBOOK }} audiobooks, Hindi ${home.count { "hindi" in it.categoryIds }}")
         assertTrue(home.size > 30); assertTrue(home.all { it.rights.licence.isNotEmpty() })
         for (s in listOf(home.first { "hindi" in it.categoryIds }, home.first { it.kind == SeriesKind.ALBUM })) { val t = p.tracks(s.id); assertTrue(t.isNotEmpty()); say("archive '${s.title}' ${t.size} tracks, ${s.rights.licence}, first '${t[0].title}' ${Durations.clock(t[0].durationMs)}: ${hear(p.resolveStream(t[0].id))}") }
         val f = p.search(SearchRequest("sherlock holmes")); say("archive search 'sherlock holmes' ${f.series.size}, more=${f.hasMore}: ${f.series.take(2).map { it.title }}"); assertTrue(f.series.isNotEmpty())

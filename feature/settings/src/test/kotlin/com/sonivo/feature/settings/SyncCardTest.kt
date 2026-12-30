@@ -30,9 +30,9 @@ class SyncCardTest {
     @Test fun `sources show their real state and radio asks first`() {
         val nav = FakeNavigator(); val calls = mutableListOf<String>()
         fun p(id: String, on: Boolean, h: ProviderHealth, d: String = "", notice: String = "") = ProviderState(ProviderInfo(id, id, "", "", null, notice = notice), on, h, d)
-        rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { SourcesContent(listOf(p("Archive", true, ProviderHealth.CONNECTED, "77 titles loaded"), p("Radio", false, ProviderHealth.OFF, notice = "Independent stations"), p("Osho", false, ProviderHealth.BLOCKED, "Needs permission")), emptyList(), false, "Bad address", { id, on -> calls += "$id $on" }, { calls += "add $it" }, {}) } } }
-        rule.onNodeWithText("Connected · 77 titles loaded").assertExists(); rule.onNodeWithText("Not available: Needs permission").assertExists(); rule.onNodeWithText("Bad address").assertExists()
+        rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { SourcesContent(listOf(p("Archive", true, ProviderHealth.CONNECTED, "77 titles loaded"), p("Radio", false, ProviderHealth.OFF, notice = "Independent stations"), p("Osho", false, ProviderHealth.BLOCKED, "Needs permission")), emptyList(), false, "Bad address", { id, on -> calls += "$id $on" }, { a, _ -> calls += "add $a" }, {}) } } }
+        rule.onNodeWithText("Connected · 77 titles loaded").assertExists(); rule.onNodeWithText("Osho").assertDoesNotExist(); rule.onNodeWithText("Bad address").assertExists()
         rule.onNodeWithText("Radio").performClick(); assertTrue(calls.isEmpty()); rule.onNodeWithText("Independent stations").assertExists(); rule.onNodeWithText("Switch on").performClick(); assertEquals(listOf("Radio true"), calls)
-        rule.onNodeWithText("Osho").performClick(); assertEquals(1, calls.size); rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextInput("https://a.org/f"); rule.onNodeWithText("Add").performClick(); assertEquals("add https://a.org/f", calls.last())
+        rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextInput("https://a.org/f"); rule.onNodeWithText("Add").performClick(); assertEquals("add https://a.org/f", calls.last())
     }
 }

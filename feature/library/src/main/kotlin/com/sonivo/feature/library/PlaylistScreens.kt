@@ -83,7 +83,7 @@ fun PlaylistScreen(id: Long, justCreated: Boolean, vm: PlaylistViewModel = playl
                 IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(start = Space.sm, top = Space.sm))
                 Box(Modifier.fillMaxWidth().padding(vertical = Space.md), Alignment.Center) { Artwork(p.artworkUrl, Modifier.size(224.dp).shadow(20.dp)) }
                 SText(p.name, Modifier.padding(horizontal = Space.md).semantics { heading() }, Type.headlineLg)
-                SText("Playlist · Created by You · ${p.trackCount} tracks · ${Durations.long(p.durationMs)}", Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Type.label, c.textSecondary)
+                SText("Playlist · Created by You · ${p.trackCount} tracks" + if (p.durationMs > 0) " · ${Durations.long(p.durationMs)}" else "", Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Type.label, c.textSecondary)
                 Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     val all = u.tracks.all { it.id in u.downloaded }
                     if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${u.tracks.size} tracks", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = !all)
@@ -132,9 +132,11 @@ fun AddToPlaylistScreen(trackId: String, vm: PlaylistEditorViewModel = hiltViewM
     val c = Sonivo.colors
     val all by vm.all.collectAsStateWithLifecycle()
     val before by remember(trackId) { vm.containing(trackId).map<Set<Long>, Set<Long>?> { it } }.collectAsStateWithLifecycle(null)
-    var chosen by remember { mutableStateOf<Set<Long>?>(null) }
+    // Only the changes are kept: playlists can appear in between, for example with "New playlist".
+    var added by rememberSaveable { mutableStateOf(LongArray(0)) }
+    var removed by rememberSaveable { mutableStateOf(LongArray(0)) }
     var query by rememberSaveable { mutableStateOf("") }
-    val selected = chosen ?: before ?: emptySet()
+    val selected = before.orEmpty() + added.toSet() - removed.toSet()
     Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
         Row(Modifier.padding(Space.sm), verticalAlignment = Alignment.CenterVertically) { IconBtn(R.drawable.ic_arrow_back, "Back", nav::back); SText("Add to playlist", Modifier.weight(1f).semantics { heading() }, Type.titleMd, weight = FontWeight.Bold, align = TextAlign.Center); Spacer(Modifier.size(Space.touch)) }
         Pill("New playlist", { nav.go(Route.CreatePlaylist(trackId)) }, Modifier.align(Alignment.CenterHorizontally), PillStyle.WHITE, padding = Space.lg)
@@ -143,7 +145,7 @@ fun AddToPlaylistScreen(trackId: String, vm: PlaylistEditorViewModel = hiltViewM
             if (all.isEmpty()) item { SText("You have no playlists yet.", Modifier.fillMaxWidth().padding(Space.lg), color = c.textSecondary, align = TextAlign.Center) }
             items(all.filter { SearchText.fold(query) in SearchText.key(it.name) }, { it.id }) { p ->
                 val on = p.id in selected
-                LibraryRow(p.name, "${p.trackCount} tracks", { chosen = if (on) selected - p.id else selected + p.id }, Modifier.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }, p.artworkUrl, size = 56.dp) { SIcon(if (on) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked, if (on) "Added" else "Not added", tint = if (on) c.primary else c.textSecondary) }
+                LibraryRow(p.name, "${p.trackCount} tracks", { if (on) { added = (added.toSet() - p.id).toLongArray(); removed += p.id } else { removed = (removed.toSet() - p.id).toLongArray(); added += p.id } }, Modifier.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }, p.artworkUrl, size = 56.dp) { SIcon(if (on) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked, if (on) "Added" else "Not added", tint = if (on) c.primary else c.textSecondary) }
             }
         }
         if (all.isNotEmpty()) Pill("Done", { vm.apply(trackId, before ?: emptySet(), selected) { nav.back(); nav.message("Playlists updated") } }, Modifier.align(Alignment.CenterHorizontally).padding(Space.md), enabled = before != null, padding = Space.xl)
@@ -157,9 +159,12 @@ fun EditPlaylistScreen(id: Long, vm: PlaylistViewModel = playlistVm(id)) {
     val c = Sonivo.colors
     val p = u.playlist ?: return
     var name by rememberSaveable(p.id) { mutableStateOf(p.name) }
-    var order by remember(p.id, u.loaded) { mutableStateOf(u.tracks) }
+    // Only ids are kept: they survive turning the phone.
+    var ids by rememberSaveable(p.id) { mutableStateOf(ArrayList(u.tracks.map { it.id })) }
+    val byId = remember(u.tracks) { u.tracks.associateBy { it.id } }
+    val order = ids.mapNotNull(byId::get)
     val list = rememberLazyListState()
-    fun move(from: Int, to: Int) { order = order.toMutableList().apply { add(to, removeAt(from)) } }
+    fun move(from: Int, to: Int) { ids = ArrayList(ids).apply { add(to, removeAt(from)) } }
     val drag = rememberReorder(list, ::move)
     Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
         Row(Modifier.padding(horizontal = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -177,7 +182,7 @@ fun EditPlaylistScreen(id: Long, vm: PlaylistViewModel = playlistVm(id)) {
             }
             itemsIndexed(order, { _, t -> "q-" + t.id }) { i, t ->
                 Row(drag.itemModifier("q-" + t.id).fillMaxWidth().background(c.background).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                    IconBtn(R.drawable.ic_remove_circle_outline, "Remove ${t.title}", { order = order - t }, size = 20.dp, tint = c.textSecondary)
+                    IconBtn(R.drawable.ic_remove_circle_outline, "Remove ${t.title}", { ids = ArrayList(ids - t.id) }, size = 20.dp, tint = c.textSecondary)
                     Column(Modifier.weight(1f)) { SText(t.title, weight = FontWeight.Medium, maxLines = 1); SText(t.artistName, style = Type.label, color = c.textSecondary, maxLines = 1) }
                     DragHandle(drag, "q-" + t.id, i, order.size) { to -> move(i, to) }
                 }

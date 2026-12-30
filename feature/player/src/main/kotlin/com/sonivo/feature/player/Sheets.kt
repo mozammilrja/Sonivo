@@ -57,7 +57,7 @@ fun SpeedSheet(onClose: () -> Unit, vm: PlayerViewModel = hiltViewModel()) = She
     PlaybackRules.SPEEDS.forEach { v -> Choice(if (v == 1f) "1.0x (Normal)" else PlaybackRules.speedLabel(v), s.discourseSpeed == v) { vm.player.setSpeed(v) } }
     Box(Modifier.padding(vertical = Space.sm).fillMaxWidth().height(1.dp).background(Sonivo.colors.selected))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { SText("Skip silence", weight = FontWeight.Medium); SText("Trim long pauses in discourses", style = Type.label, color = Sonivo.colors.textSecondary) }
+        Column(Modifier.weight(1f)) { SText("Skip silence", weight = FontWeight.Medium); SText("Trim long pauses in spoken audio", style = Type.label, color = Sonivo.colors.textSecondary) }
         SSwitch(s.skipSilence, vm::skipSilence, label = "Skip silence")
     }
 }
@@ -71,7 +71,8 @@ fun TimerSheet(onClose: () -> Unit, vm: PlayerViewModel = hiltViewModel()) = She
         SText("Stops in ${Durations.clock(left)}", Modifier.padding(start = Space.sm), Type.label, Sonivo.colors.textSecondary)
     }
     PlaybackRules.TIMER_MINUTES.forEach { m -> Choice(if (m == 60) "1 hour" else "$m minutes", (timer as? SleepTimerState.Until)?.minutes == m) { vm.player.setSleepTimer(m) } }
-    Choice("End of track", timer == SleepTimerState.EndOfTrack) { vm.player.sleepAtEndOfTrack() }
+    val now by vm.state.collectAsStateWithLifecycle()
+    if (!now.isLive) Choice("End of track", timer == SleepTimerState.EndOfTrack) { vm.player.sleepAtEndOfTrack() }
     if (timer != SleepTimerState.Off) Pill("Turn off timer", { vm.player.cancelSleepTimer(); onClose() }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
 }
 
@@ -130,7 +131,7 @@ fun TrackOptionsSheet(track: AudioTrack, onClose: () -> Unit, vm: TrackOptionsVi
         if (exists) nav.message("Download removed") else nav.message("Downloading", "View") { nav.go(Route.ActiveDownloads) }
     }
     option(R.drawable.ic_album, when (track.kind) { TrackKind.DISCOURSE -> "Go to series"; TrackKind.RADIO -> "Go to station"; else -> "Go to album" }) { nav.go(Route.Series(track.seriesId)) }
-    option(R.drawable.ic_person, if (track.kind == TrackKind.DISCOURSE) "Go to speaker" else "Go to artist") { nav.go(Route.Artist(track.artistId)) }
+    option(R.drawable.ic_person, "More from ${track.artistName}") { nav.go(Route.Artist(track.artistId)) }
     option(R.drawable.ic_auto_awesome, "More like this") { nav.go(Route.Related(track.id)) }
     option(R.drawable.ic_share, "Share") { share("${track.numbered()} · ${track.seriesTitle} · ${track.artistName}") }
 }

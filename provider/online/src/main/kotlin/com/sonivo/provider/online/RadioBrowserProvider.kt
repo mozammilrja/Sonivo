@@ -4,6 +4,7 @@ import com.sonivo.core.model.*
 import com.sonivo.core.network.ProviderHttp
 import com.sonivo.core.network.UrlPolicy
 import java.io.IOException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -28,10 +29,10 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
 
     override suspend fun categories() = shelves.map { AudioCategory(it.id, it.title, it.description, it.color) }
 
-    override suspend fun home(): List<AudioSeries> {
+    override suspend fun home(): ProviderHome {
         val found = LinkedHashMap<String, AudioSeries>()
         for (s in shelves.filter { it.atHome > 0 }) stations(0, s.atHome, *s.filter).forEach { x -> val st = x.series(); val known = found[st.id]; found[st.id] = (known ?: st).copy(categoryIds = known?.categoryIds.orEmpty() + s.id) }
-        return found.values.toList()
+        return ProviderHome(found.values.toList())
     }
 
     override suspend fun browse(categoryId: String, page: Int): ProviderPage {
@@ -58,10 +59,14 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
 
     /** The directory runs on several volunteer servers; the next one takes over when one fails. */
     private suspend fun call(path: List<String>, vararg query: Pair<String, String>): List<JsonObject> {
-        var error: IOException? = null
+        var error: Exception? = null
         repeat(servers.size) {
             val url = servers[server % servers.size].toHttpUrl().newBuilder().apply { path.forEach(::addPathSegment); query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
-            try { return parse(http.get(url)).let { it.obj()?.let(::listOf) ?: it.list() } } catch (e: IOException) { error = e; server++ }
+            try {
+                withTimeoutOrNull(SERVER_MS) { parse(http.get(url)).let { it.obj()?.let(::listOf) ?: it.list() } }?.let { return it }
+                error = IOException("Too slow")
+            } catch (e: IOException) { error = e } catch (e: CatalogException) { error = e }
+            server++
         }
         throw error ?: IOException("No directory server")
     }
@@ -87,12 +92,13 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
         val s = station(trackId) ?: return StreamResult.Unavailable("This station is no longer listed")
         if (!usable(s)) return StreamResult.Unavailable("This station is off the air or has no secure stream")
         // The directory asks players to report a start; it only counts per station and must never stop playback.
-        try { call(listOf("json", "url", trackId)) } catch (_: IOException) { } catch (_: CatalogException) { }
+        try { withTimeoutOrNull(1_500) { call(listOf("json", "url", trackId)) } } catch (_: IOException) { } catch (_: CatalogException) { }
         return StreamResult.Available(s["url_resolved"].text())
     }
 
     private companion object {
         const val PAGE = 30
+        const val SERVER_MS = 7_000L
         val SERVERS = listOf("https://de1.api.radio-browser.info/", "https://fi1.api.radio-browser.info/")
         val UUID = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
         val ADULT = setOf("adult", "xxx", "porn", "sex", "erotic", "nsfw")

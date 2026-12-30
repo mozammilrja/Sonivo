@@ -86,7 +86,7 @@ fun MiniPlayerBar(s: PlayerState, t: AudioTrack, position: Long, output: OutputD
                 else SText(if (s.error != null) "Couldn't play this track" else t.artistName, style = Type.label, color = c.textSecondary, maxLines = 1)
             }
             IconBtn(R.drawable.ic_speaker_group, "Audio output", onOutput, size = 20.dp, tint = if (external) c.primary else c.textSecondary)
-            if (s.isBuffering) Box(Modifier.size(Space.touch), Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp).semantics { contentDescription = "Buffering" }, c.primary, 2.dp) }
+            if (s.isBuffering) Box(Modifier.size(Space.touch).clip(CircleShape).clickable(onClickLabel = "Pause", role = Role.Button, onClick = onToggle), Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp).semantics { contentDescription = "Buffering" }, c.primary, 2.dp) }
             else IconBtn(if (s.isPlaying) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (s.isPlaying) "Pause" else "Play", onToggle)
         }
         ProgressLine(if (s.durationMs > 0) position.toFloat() / s.durationMs else 0f, height = 2.dp, color = if (c.isDark) c.textPrimary else c.primary, track = c.textPrimary.copy(alpha = .15f))
@@ -128,6 +128,7 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
                     Row(Modifier.weight(1f).heightIn(min = Space.touch).clickable(onClick = nav::audioOutput).semantics(mergeDescendants = true) { contentDescription = "Audio output" }, Arrangement.spacedBy(Space.xs), Alignment.CenterVertically) {
                         SIcon(R.drawable.ic_speaker_group, null, size = 20.dp, tint = if (external) c.primary else c.textSecondary); SText(output?.name ?: "This phone", style = Type.label, color = if (external) c.primary else c.textSecondary, maxLines = 1)
                     }
+                    if (!s.isDiscourse) IconBtn(R.drawable.ic_bedtime, if (timer == SleepTimerState.Off) "Sleep timer" else "Sleep timer on", onTimer, size = 20.dp, tint = if (timer == SleepTimerState.Off) c.textSecondary else c.primary)
                     if (s.isDiscourse) IconBtn(R.drawable.ic_subtitles, "Transcript", { nav.go(Route.Transcript) }, size = 20.dp, tint = c.textSecondary)
                     IconBtn(R.drawable.ic_auto_awesome, "More like this", { nav.go(Route.Related(t.id)) }, size = 20.dp, tint = c.textSecondary)
                     IconBtn(R.drawable.ic_queue_music, "Queue", { nav.go(Route.Queue) }, tint = c.textSecondary)
@@ -270,8 +271,7 @@ fun QueueScreen(vm: PlayerViewModel = hiltViewModel()) {
     val c = Sonivo.colors
     val list = rememberLazyListState()
     // Reorder locally while dragging; the player only hears about the final move.
-    val upNext = s.upNext
-    var order by remember(s.queue, s.index) { mutableStateOf(upNext.mapIndexed { i, t -> (s.index + 1 + i) to t }) }
+    var order by remember(s.queue, s.following) { mutableStateOf(s.following.mapNotNull { i -> s.queue.getOrNull(i)?.let { i to it } }) }
     val selected = remember(s.queue) { mutableStateListOf<Int>() }
     val drag = rememberReorder(list, { from, to -> order = order.toMutableList().apply { add(to, removeAt(from)) } }) { from, to -> vm.player.moveQueueItem(s.index + 1 + from, s.index + 1 + to) }
     Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) {
@@ -291,7 +291,7 @@ fun QueueScreen(vm: PlayerViewModel = hiltViewModel()) {
                 TrackRow(
                     t, { vm.player.skipToQueueIndex(i) }, drag.itemModifier("q-$i-${t.id}"), title = t.numbered(), artSize = 44.dp,
                     leading = { val on = i in selected; Box(Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Checkbox) { if (on) selected.remove(i) else selected.add(i) }, Alignment.Center) { SIcon(if (on) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked, "Select ${t.title}", size = 20.dp, tint = if (on) c.primary else c.textSecondary) } },
-                ) { DragHandle(drag, "q-$i-${t.id}", pos, order.size) { to -> vm.player.moveQueueItem(i, s.index + 1 + to) } }
+                ) { if (!s.shuffle) DragHandle(drag, "q-$i-${t.id}", pos, order.size) { to -> vm.player.moveQueueItem(i, s.index + 1 + to) } }
             }
         }
         Row(Modifier.fillMaxWidth().background(c.elevated).padding(horizontal = Space.md, vertical = Space.sm), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -368,7 +368,7 @@ fun RelatedScreen(trackId: String, vm: RelatedViewModel = hiltViewModel()) {
             else -> LazyColumn(contentPadding = PaddingValues(bottom = Space.lg)) {
                 item {
                     SectionTitle("Similar albums & series", Modifier.padding(bottom = Space.s12), Type.titleLg)
-                    LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.s12)) { items(x.series, { it.id }) { s -> MediaCard(s.title, "${s.kind.label} · ${s.trackCount} ${s.kind.itemNoun}", s.artworkUrl, { nav.go(Route.Series(s.id)) }) } }
+                    LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.s12)) { items(x.series, { it.id }) { s -> MediaCard(s.title, s.subtitle(), s.artworkUrl, { nav.go(Route.Series(s.id)) }) } }
                 }
                 if (x.tracks.isNotEmpty()) item { SectionTitle("Recommended tracks", Modifier.padding(top = Space.lg, bottom = Space.xs), Type.titleLg) }
                 items(x.tracks, { it.id }) { t -> TrackRow(t, { vm.play(t) }) }

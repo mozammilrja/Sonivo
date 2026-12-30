@@ -1,6 +1,8 @@
-# Audio provider status
+# Osho World: status
 
-**Blocked: no permission, no authorised feed.** Release builds say "No audio source is connected." and neither name nor link a source. Technical details: API_INTEGRATION.md.
+Only about this source. The others: [PROVIDER_INTEGRATION_STATUS.md](PROVIDER_INTEGRATION_STATUS.md).
+
+**Blocked: no permission, no authorised feed.** Releases don't offer it, and the build leaves out its feed address and token. Technical details: API_INTEGRATION.md.
 
 | Question | Finding, 30 December 2026 |
 |---|---|

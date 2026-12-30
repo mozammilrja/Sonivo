@@ -1,5 +1,7 @@
 # Provider status, 30 December 2026
 
+"Works" is technical. Only podcasts are in a release: [RIGHTS_REGISTER.md](RIGHTS_REGISTER.md).
+
 | Source | State | Default | Verified with real answers |
 |---|---|---|---|
 | Internet Archive (LibriVox audiobooks, netlabel music) | **Works** | On | Home, search, categories, streams |
@@ -12,7 +14,7 @@
 ## Registration and limits
 | Source | Needs | Limits |
 |---|---|---|
-| Internet Archive | Nothing | None published for these requests. Sonivo sends at most two a second |
+| Internet Archive | Nothing | None published for these requests. Catalogue requests are limited to two a second; covers and audio load separately |
 | Podcasts | Nothing | Feeds are re-read at most every ten minutes |
 | Radio Browser | Nothing; asks for a clear app name and reported starts, both done | None published; volunteer servers, "without guarantee to work" |
 | Jamendo | Client id from devportal.jamendo.com in `SONIVO_JAMENDO_CLIENT_ID` | Not published in the terms |
@@ -23,5 +25,5 @@
 - LibriVox has only **two** Hindi audiobooks. Hindi listeners mostly depend on radio and podcasts.
 - The Archive's pictures are sometimes scans or waveforms, or missing.
 - Podcasts have no search directory: listeners paste an address.
-- HLS and DASH are built in, but no real HLS or DASH stream was tested. 90 of 368 secure Hindi stations use HLS.
+- HLS was tested with real stations, DASH only with a local server. 90 of 368 secure Hindi stations use HLS.
 - Many stations have no secure address and are therefore not listed.

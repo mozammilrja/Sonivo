@@ -53,7 +53,7 @@ class BrowseTree @Inject constructor(
     }
 
     suspend fun item(id: String): MediaItem? = when {
-        '~' in id -> catalog.track(id.substringAfter('~'))?.let { MediaItems.of(context, it, mediaId = id) }
+        '~' in id && catalog.track(id) == null -> catalog.track(id.substringAfter('~'))?.let { MediaItems.of(context, it, mediaId = id) }
         id == ROOT -> root()
         id.startsWith("series/") -> catalog.seriesById(id.removePrefix("series/")).first()?.folder()
         else -> catalog.track(id)?.let { MediaItems.of(context, it) }
@@ -64,7 +64,7 @@ class BrowseTree @Inject constructor(
     /** The playable queue for a requested item and where to start in it. */
     suspend fun resolve(item: MediaItem): Pair<List<MediaItem>, Int> {
         // Items of our own app are complete except for the address, which Media3 strips between processes.
-        MediaItems.track(item)?.let { t -> if ('~' !in item.mediaId) return listOf(MediaItems.of(context, t, MediaItems.context(item))) to 0 }
+        MediaItems.track(item)?.let { t -> if (item.mediaId == t.id) return listOf(MediaItems.of(context, t, MediaItems.context(item))) to 0 }
         val query = item.requestMetadata.searchQuery
         if (item.mediaId.isEmpty() && query != null) {
             val found = catalog.search(query, 40).getOrNull()
@@ -72,7 +72,7 @@ class BrowseTree @Inject constructor(
             return queue(list.ifEmpty { tracks("recent").orEmpty() }, null)
         }
         val id = item.mediaId
-        if ('~' in id) return queue(tracks(id.substringBefore('~')).orEmpty(), id.substringAfter('~'))
+        if ('~' in id && catalog.track(id) == null) return queue(tracks(id.substringBefore('~')).orEmpty(), id.substringAfter('~'))
         tracks(id)?.let { return queue(it, null) }
         val track = catalog.track(id) ?: return emptyList<MediaItem>() to 0
         return queue(tracks("series/${track.seriesId}").orEmpty().ifEmpty { listOf(track) }, id)

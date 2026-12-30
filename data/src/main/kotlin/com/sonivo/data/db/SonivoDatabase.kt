@@ -38,6 +38,8 @@ abstract class SonivoDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE `$table` ADD COLUMN `attribution` TEXT NOT NULL DEFAULT ''")
                 }
                 db.execSQL("ALTER TABLE `series` ADD COLUMN `atHome` INTEGER NOT NULL DEFAULT 1")
+                // Version 1.0 had no sources; its catalog is loaded again. Likes, history and playlists stay.
+                db.execSQL("UPDATE `series` SET `atHome` = 0")
                 db.execSQL("ALTER TABLE `track` ADD COLUMN `streamType` TEXT NOT NULL DEFAULT 'PROGRESSIVE'")
                 db.execSQL("ALTER TABLE `track` ADD COLUMN `downloadable` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `track` ADD COLUMN `publishedAt` INTEGER NOT NULL DEFAULT 0")

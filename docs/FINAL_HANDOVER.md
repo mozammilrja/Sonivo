@@ -1,5 +1,7 @@
 # Handover, version 1.0.0 release candidate
 
+**Record of version 1.0.0.** Current state: [RELEASE_READINESS.md](RELEASE_READINESS.md).
+
 **Not ready for public release.** The app is technically verified on virtual devices with sample audio.
 
 | State | What |

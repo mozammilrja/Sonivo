@@ -2,14 +2,14 @@ package com.sonivo.core.network
 
 import com.sonivo.core.model.CatalogException
 import java.io.IOException
+import java.nio.charset.Charset
 import java.time.Duration
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -19,14 +19,32 @@ import okhttp3.Request
 import okhttp3.Response
 
 object SecureHttp {
-    const val USER_AGENT = "Sonivo/1.0 (Android)"
+    /** Names the version, so a source can tell a faulty release from a fixed one. Checked against versionName by scripts/verify-release.sh. */
+    const val USER_AGENT = "Sonivo/1.1.0 (Android)"
 
     /** Checks every request and every hop of a redirect. */
     fun client(policy: UrlPolicy): OkHttpClient {
         val guard = Interceptor { chain -> policy.check(chain.request().url); chain.proceed(chain.request()) }
-        return OkHttpClient.Builder().followSslRedirects(false).dns(policy.dns).addInterceptor(guard).addNetworkInterceptor(guard)
+        return OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).dns(policy.dns).addInterceptor { follow(it, policy) }.addNetworkInterceptor(guard)
             .connectTimeout(Duration.ofSeconds(15)).readTimeout(Duration.ofSeconds(20)).build()
     }
+
+    /** OkHttp would connect to the target of a redirect before anybody can object, so redirects are followed here. */
+    private fun follow(chain: Interceptor.Chain, policy: UrlPolicy): Response {
+        var request = chain.request()
+        repeat(MAX_REDIRECTS) {
+            policy.check(request.url)
+            val r = chain.proceed(request)
+            val target = r.takeIf { it.code in REDIRECTS }?.header("Location")?.let(request.url::resolve)
+            // Never from a secure to an insecure address: the caller sees the unfinished answer.
+            if (target == null || target.scheme != request.url.scheme) return r
+            r.close()
+            request = request.newBuilder().url(target).apply { if (target.host != request.url.host || target.port != request.url.port) removeHeader("Authorization") }.build()
+        }
+        throw java.net.ProtocolException("Too many redirects")
+    }
+    private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+    private const val MAX_REDIRECTS = 10
 
     /** For audio: an error page or a login form must never reach the player as if it were sound. */
     fun audioClient(base: OkHttpClient): OkHttpClient = base.newBuilder().addNetworkInterceptor { chain ->
@@ -39,42 +57,63 @@ object SecureHttp {
 
 class UnexpectedContentException(type: String) : IOException("Expected audio, got $type")
 
-/** Small text requests of one provider: one after another with a pause, limited in size, cancellable. */
-class ProviderHttp(private val client: OkHttpClient, private val policy: UrlPolicy, private val pauseMs: Long = 250) {
-    private val lock = Mutex()
+/** The source answered, but can't serve this right now. */
+class BusyException(message: String) : CatalogException(message)
+
+/**
+ * Small text requests of one provider: a pause between them, at most [parallel] at once, limited in size and time, and cancellable
+ * even while a slow server is still sending.
+ */
+class ProviderHttp(client: OkHttpClient, private val policy: UrlPolicy, private val pauseMs: Long = 250, parallel: Int = 1, timeoutMs: Long = 15_000) {
+    private val client = client.newBuilder().callTimeout(Duration.ofMillis(timeoutMs)).build()
+    private val slots = Semaphore(parallel)
+    private val pacing = Mutex()
     private var last = 0L
 
-    suspend fun get(url: HttpUrl, accept: String = "application/json", maxBytes: Long = 8_000_000): String {
+    class Answer(val bytes: ByteArray, val charset: Charset?)
+
+    suspend fun get(url: HttpUrl, accept: String = "application/json", maxBytes: Long = 8_000_000): String = fetch(url, accept, maxBytes).let { String(it.bytes, it.charset ?: Charsets.UTF_8) }
+
+    suspend fun fetch(url: HttpUrl, accept: String, maxBytes: Long): Answer {
         policy.check(url)
         val request = Request.Builder().url(url).header("Accept", accept).header("User-Agent", SecureHttp.USER_AGENT).build()
         repeat(2) { attempt ->
-            val response = lock.withLock {
-                delay((last + pauseMs - System.nanoTime() / 1_000_000).coerceIn(0, pauseMs))
-                try { client.newCall(request).await() } finally { last = System.nanoTime() / 1_000_000 }
+            val r = slots.withPermit {
+                pacing.withLock { delay((last + pauseMs - System.nanoTime() / 1_000_000).coerceIn(0, pauseMs)); last = System.nanoTime() / 1_000_000 }
+                client.newCall(request).read(maxBytes)
             }
-            response.use { r ->
-                if (r.isSuccessful) return withContext(Dispatchers.IO) {
-                    val source = r.body.source()
-                    if (source.request(maxBytes + 1)) throw CatalogException("The answer is too large")
-                    source.readString(r.body.contentType()?.charset() ?: Charsets.UTF_8)
-                }
-                when (r.code) {
-                    401, 403 -> throw CatalogException("Access was refused")
-                    404, 410 -> throw CatalogException("This is no longer available at the source")
-                    429, 503 -> { val wait = r.header("Retry-After")?.toLongOrNull() ?: 2; if (attempt == 1 || wait > 5) throw CatalogException("The source is busy, please try again later") else delay(wait * 1000) }
-                    in 300..399 -> throw CatalogException("The source redirects to an unsafe address")
-                    else -> throw IOException("HTTP ${r.code}")
-                }
+            when (r.code) {
+                in 200..299 -> return Answer(r.body, r.charset)
+                401, 403 -> throw CatalogException("Access was refused")
+                404, 410 -> throw CatalogException("This is no longer available at the source")
+                429, 503 -> if (attempt == 1 || r.retryAfter > 5) throw BusyException("The source is busy, please try again later") else delay(r.retryAfter * 1000)
+                in 300..399 -> throw CatalogException("The source redirects to an unsafe address")
+                else -> throw IOException("HTTP ${r.code}")
             }
         }
         throw IOException("No answer")
     }
 }
 
-suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
+private class Reply(val code: Int, val body: ByteArray, val charset: Charset?, val retryAfter: Long)
+
+/** Reads the whole answer before resuming, so that cancelling also ends a transfer that never finishes. */
+private suspend fun Call.read(maxBytes: Long): Reply = suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) { if (c.isActive) c.resumeWithException(e) }
-        override fun onResponse(call: Call, response: Response) { c.resume(response) { _, r, _ -> r.close() } }
+        override fun onFailure(call: Call, e: IOException) { if (c.isActive) c.resumeWith(Result.failure(e)) }
+        override fun onResponse(call: Call, response: Response) {
+            val result = runCatching {
+                response.use { r ->
+                    val type = r.body.contentType()
+                    if (!r.isSuccessful) return@use Reply(r.code, ByteArray(0), null, r.header("Retry-After")?.toLongOrNull() ?: 2)
+                    if (type?.type == "audio" || type?.type == "video") throw CatalogException("This address is a recording or station, not a list")
+                    val source = r.body.source()
+                    if (source.request(maxBytes + 1)) throw CatalogException("The answer is too large")
+                    Reply(r.code, source.readByteArray(), type?.charset(), 0)
+                }
+            }
+            if (c.isActive) c.resumeWith(result)
+        }
     })
 }

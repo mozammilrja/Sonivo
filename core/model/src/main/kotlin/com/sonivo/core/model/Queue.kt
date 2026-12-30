@@ -19,8 +19,10 @@ data class PlayerState(
     val repeat: RepeatSetting = RepeatSetting.OFF,
     val queue: List<AudioTrack> = emptyList(),
     val index: Int = -1,
+    /** Positions in [queue] in the order they will play. */
+    val following: List<Int> = if (index < 0) emptyList() else (index + 1 until queue.size).toList(),
 ) {
-    val upNext: List<AudioTrack> get() = if (index < 0) emptyList() else queue.drop(index + 1)
+    val upNext: List<AudioTrack> get() = following.mapNotNull(queue::getOrNull)
     val isLive: Boolean get() = current?.kind == TrackKind.RADIO
     val isDiscourse: Boolean get() = current?.kind == TrackKind.DISCOURSE
 }

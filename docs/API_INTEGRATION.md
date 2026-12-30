@@ -19,9 +19,11 @@ Set in `~/.gradle/gradle.properties` or the environment, never in the repository
 | `SONIVO_OSHOWORLD_FEED_URL` | Base address of the authorised feed |
 | `SONIVO_OSHOWORLD_MEDIA_URL` | Host of audio and pictures (default `https://oshoworld.com/`); other hosts are refused |
 | `SONIVO_OSHOWORLD_TOKEN` | Optional bearer token. It ends up inside the APK, so use a revocable, low-privilege one |
-| `SONIVO_OSHOWORLD_DOWNLOADS_PERMITTED` | `true` only if offline use is agreed |
+| `SONIVO_OSHOWORLD_DOWNLOADS_PERMITTED` | `true` only if offline use is agreed. Then also delete `app/src/release/AndroidManifest.xml` and declare the data sync service in Play Console |
+
+A release ignores all of these until `oshoworld=yes` is set in `app/approved-sources.properties`.
 
 Expected requests: `audio/series-home/{hindi|english}?page=n`, `audio/series/{slug}?page=n`, `audio/item/{slug}`. The shapes are those of the site's own JSON; `scripts/fixture-feed.py` is a runnable example. The feed has discourses only: music, meditation and transcripts need another source.
 
 ## Adding a provider
-Implement `AudioCatalogProvider` in a new module and bind it in the app's `ProviderModule`. Nothing else changes.
+See [UNIVERSAL_STREAMING_ARCHITECTURE.md](UNIVERSAL_STREAMING_ARCHITECTURE.md).

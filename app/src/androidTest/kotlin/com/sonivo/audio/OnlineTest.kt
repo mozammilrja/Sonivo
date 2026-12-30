@@ -3,6 +3,7 @@ package com.sonivo.audio
 import android.util.Log
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import com.sonivo.core.model.*
 import com.sonivo.core.ui.Route
 import kotlinx.coroutines.flow.first
@@ -23,7 +24,10 @@ class OnlineTest {
 
     private fun use(vararg on: String) = runBlocking {
         app.settings().update { it.copy(providerChoices = mapOf("mock" to ("mock" in on)) + on.associateWith { true }) }
-        app.catalog().refresh().getOrThrow(); say("sources: " + app.catalog().sources.first().filter { it.enabled }.joinToString { "${it.info.name} ${it.health} ${it.detail}" })
+        val began = System.currentTimeMillis(); app.catalog().refresh().getOrThrow()
+        // The Archive is sometimes too slow for one of its shelves, which the app then leaves out until the next sync.
+        repeat(3) { if ("archive" in on && app.catalog().seriesInCategory("english").first().none { it.providerId == "archive" }) { say("English shelf missing, again"); app.catalog().refresh() } }
+        if ("archive" in on) say("shelves after ${System.currentTimeMillis() - began} ms: " + listOf("hindi", "english", "music", "meditation", "philosophy").map { c -> c to app.catalog().seriesInCategory(c).first().count { it.providerId == "archive" } }); say("sources: " + app.catalog().sources.first().filter { it.enabled }.joinToString { "${it.info.name} ${it.health} ${it.detail}" })
     }
     @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset() }
     @After fun tearDown() { onMain { if (state.isPlaying) player.togglePlay() }; reset() }
@@ -37,40 +41,55 @@ class OnlineTest {
         rule.waitFor(hasText("01. ", substring = true), 30_000); Thread.sleep(1_500); shot("online_series"); rule.onAllNodesWithText("01. ", substring = true).onFirst().performClick(); hear("Archive audiobook")
         rule.go(Route.NowPlaying); rule.waitFor(hasText("Internet Archive", substring = true)); shot("online_player"); assertEquals("archive", state.current!!.providerId); assertTrue(state.durationMs > 60_000)
         onMain { player.seekTo(120_000) }; until("seeks in the stream", 30_000) { state.isPlaying && position() in 120_000..135_000 }; onMain { player.next() }; until("next chapter", 30_000) { state.current!!.number == 2 && state.isPlaying }
-        device.pressHome(); Thread.sleep(4_000); assertTrue(app.bridge().nowPlaying.value!!.isPlaying); val files = rule.activity.filesDir.walk().filter { it.isFile && it.length() > 1_000_000 }.toList(); assertTrue("audio on disk: $files", files.isEmpty()); assertFalse(java.io.File(rule.activity.cacheDir, "stream").exists())
+        device.pressHome(); Thread.sleep(4_000); assertTrue(app.bridge().nowPlaying.value!!.isPlaying); val files = rule.activity.filesDir.walk().filter { it.isFile && it.length() > 1_000_000 }.toList(); assertTrue("audio on disk: $files", files.isEmpty()); assertTrue(rule.activity.cacheDir.walk().filter { it.isFile && "image" !in it.path }.none { it.length() > 1_000_000 }); assertFalse(java.io.File(rule.activity.cacheDir, "stream").exists())
     }
 
     @Test fun archiveMusicWithLicence() {
         use("archive"); val album = runBlocking { app.catalog().seriesInCategory("music").first() }.first(); rule.go(Route.Series(album.id)); rule.waitFor(hasContentDescription("Play") and hasClickAction(), 30_000)
         val tracks = runBlocking { app.catalog().ensureTracks(album.id).getOrThrow(); app.catalog().tracks(album.id).first() }; onMain { player.play(tracks, 0, album.title) }; hear("Archive music")
-        assertTrue(state.current!!.rights.licence, state.current!!.rights.licence.startsWith("CC ") || "Public" in state.current!!.rights.licence); assertTrue(runBlocking { app.library().history().first() }.isNotEmpty()); assertFalse(state.current!!.downloadable)
+        assertTrue(state.current!!.rights.licence, state.current!!.rights.licence.startsWith("CC ") || "Public" in state.current!!.rights.licence); until("history") { runBlocking { app.library().history().first() }.isNotEmpty() }; assertFalse(state.current!!.downloadable)
     }
 
     @Test fun categoryLoadsFurtherPages() { use("archive"); rule.go(Route.Category("philosophy")); rule.waitFor(hasText("All in Philosophy"), 30_000); val before = runBlocking { app.catalog().seriesInCategory("philosophy").first() }.size; runBlocking { app.catalog().loadMore("philosophy", 1).getOrThrow() }; val after = runBlocking { app.catalog().seriesInCategory("philosophy").first() }.size; say("philosophy: $before then $after titles"); assertTrue(after > before) }
 
     @Test fun podcastFromAddress() {
-        rule.go(Route.Sources); rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextInput("feeds.npr.org/510289/podcast.xml"); rule.onNodeWithText("Add").performClick(); until("feed added", 30_000) { runBlocking { app.db().feeds().feeds().first() }.isNotEmpty() }; Thread.sleep(1_500); shot("online_sources")
+        rule.go(Route.Sources); rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextInput("feeds.npr.org/510289/podcast.xml"); rule.waitUntil(5_000) { rule.onNodeWithText("Add").isDisplayed() }; Thread.sleep(1_000); rule.onNodeWithText("Add").assertIsDisplayed().performClick(); try { until("feed added", 30_000) { runBlocking { app.db().feeds().feeds().first() }.isNotEmpty() } } catch (e: AssertionError) { shot("feed_not_added"); throw AssertionError("feed not added, the page says: " + rule.texts()) }; Thread.sleep(1_500); shot("online_sources")
         val s = runBlocking { app.catalog().seriesInCategory("podcasts").first { it.isNotEmpty() } }.first(); say("podcast: ${s.title}, ${s.trackCount} episodes"); val t = runBlocking { app.catalog().ensureTracks(s.id).getOrThrow(); app.catalog().tracks(s.id).first() }; rule.go(Route.Series(s.id)); Thread.sleep(2_000); shot("online_podcast"); onMain { player.play(t, 0, s.title) }; hear("Podcast")
         runBlocking { app.db().feeds().feeds().first().forEach { app.db().feeds().remove(it.url) } }
     }
 
+    /** Two stations of each kind have to deliver sound that really advances. */
     @Test fun liveRadio() {
-        use("radio"); val stations = runBlocking { app.catalog().seriesInCategory("hindi").first() }; assertTrue(stations.isNotEmpty()); var heard = 0
-        for (s in stations.take(6)) { val t = runBlocking { app.catalog().ensureTracks(s.id).getOrThrow(); app.catalog().tracks(s.id).first() }; onMain { player.play(t, 0, s.title) }
-            val ok = runCatching { until(s.title, 15_000) { state.error == null && state.current?.id == t[0].id && state.isPlaying } }.isSuccess; say("station '${s.title}' ${t[0].streamType}: ${if (ok) "plays" else state.error ?: "no sound in 15 s"}"); if (ok && heard++ == 0) { rule.go(Route.NowPlaying); rule.waitFor(hasText("LIVE")); Thread.sleep(1_500); shot("online_radio") }; if (heard == 2) break }
-        assertTrue(heard > 0)
+        use("radio"); runBlocking { app.catalog().loadMore("hindi", 0); app.catalog().loadMore("hindi", 1); app.catalog().loadMore("hindi", 2) }; val heard = mutableMapOf<StreamType, Int>()
+        for (s in runBlocking { app.catalog().seriesInCategory("hindi").first() }.take(70)) {
+            if (StreamType.HLS in heard && heard.values.all { it >= 2 } && heard.size == 2) break
+            val t = runBlocking { app.catalog().ensureTracks(s.id); app.catalog().tracks(s.id).first() }.firstOrNull() ?: continue
+            if ((heard[t.streamType] ?: 0) >= 2 || !t.available) continue
+            onMain { player.play(listOf(t), 0, s.title) }
+            val ok = runCatching { until(s.title, 15_000) { state.error == null && state.current?.id == t.id && state.isPlaying }; val from = position(); Thread.sleep(3_000); check(position() - from > 1_500) }.isSuccess
+            say("station '${s.title}' ${t.streamType}: ${if (ok) "plays" else state.error ?: "no sound"}"); if (ok) { if (heard.isEmpty()) { rule.go(Route.NowPlaying); rule.waitFor(hasText("LIVE")); Thread.sleep(1_500); shot("online_radio") }; heard.merge(t.streamType, 1, Int::plus) }
+        }
+        say("stations heard: $heard"); assertTrue("$heard", (heard[StreamType.PROGRESSIVE] ?: 0) >= 2 && (heard[StreamType.HLS] ?: 0) >= 2)
     }
 
     /** Jumps to a part that isn't loaded while there is no network, so the player really runs dry. */
     @Test fun networkLossInTheMiddleOfAStream() {
         use("archive"); val book = runBlocking { app.catalog().seriesInCategory("english").first() }.first { "Sherlock" in it.title }; val t = runBlocking { app.catalog().ensureTracks(book.id).getOrThrow(); app.catalog().tracks(book.id).first() }; assertTrue(t[0].durationMs > 1_200_000)
         onMain { player.play(t, 0, book.title) }; hear("before the cut")
-        try { device.executeShellCommand("svc wifi disable"); device.executeShellCommand("svc data disable"); Thread.sleep(2_000); onMain { player.seekTo(800_000) }; until("runs dry", 30_000) { !state.isPlaying }; assertNull("waits instead of giving up", state.error); Thread.sleep(3_000) }
+        try { device.executeShellCommand("svc wifi disable"); device.executeShellCommand("svc data disable"); Thread.sleep(2_000); onMain { player.seekTo(800_000) }; until("runs dry", 30_000) { !state.isPlaying }; assertNull("waits instead of giving up", state.error); Thread.sleep((InstrumentationRegistry.getArguments().getString("offline") ?: "3").toLong() * 1_000) }
         finally { device.executeShellCommand("svc wifi enable"); device.executeShellCommand("svc data enable") }
-        until("continues by itself", 60_000) { state.isPlaying && position() in 800_000..900_000 }; say("recovered at ${position()} ms")
+        val back = System.currentTimeMillis(); try { until("continues by itself", 90_000) { state.isPlaying && position() in 800_000..900_000 } } catch (e: AssertionError) { throw AssertionError("${e.message}; buffering ${state.isBuffering}, error ${state.error}, position ${position()}") }; say("continued ${(System.currentTimeMillis() - back) / 1000} s after switching on"); say("recovered at ${position()} ms")
     }
 
     @Test fun oneBrokenSourceDoesNotStopTheOthers() {
-        app.provider().failStreams = false; use("mock", "archive"); val o = runBlocking { app.catalog().search(SearchRequest("philosophy")) }; assertTrue(o.failures.isEmpty()); assertTrue(o.results.series.any { it.providerId == "archive" }); assertTrue(runBlocking { app.catalog().series().first() }.map { it.providerId }.toSet().size == 2)
+        app.provider().failCatalog = true; use("mock", "archive"); val states = runBlocking { app.catalog().sources.first() }.associate { it.info.id to it.health }; assertEquals(ProviderHealth.FAILED, states["mock"]); assertEquals(ProviderHealth.CONNECTED, states["archive"])
+        rule.go(Route.Home); rule.waitFor(hasText("can't be reached", substring = true)); rule.go(Route.SearchQuery()); rule.onNodeWithTag("search_field").performTextInput("philosophy"); rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("Not searched", substring = true), 30_000); rule.waitFor(hasText("Internet Archive", substring = true))
+    }
+
+    /** Neither titles nor addresses of real sources may appear in the log. */
+    @Test fun logsStaySilentAboutListening() {
+        device.executeShellCommand("logcat -c"); Log.i("SonivoMarker", "log is readable"); app.settings().let { runBlocking { it.update { s -> s.copy(providerChoices = mapOf("mock" to false, "archive" to true)) } } }; runBlocking { app.catalog().refresh().getOrThrow(); app.catalog().search(SearchRequest("sherlock")) }
+        val book = runBlocking { app.catalog().seriesInCategory("english").first() }.first(); val t = runBlocking { app.catalog().ensureTracks(book.id).getOrThrow(); app.catalog().tracks(book.id).first() }; onMain { player.play(t, 0, book.title) }; until("plays", 40_000) { state.isPlaying && position() > 2_000 }
+        val own = device.executeShellCommand("logcat -d --pid=${android.os.Process.myPid()}").lines(); assertTrue(own.any { "SonivoMarker" in it }); val leaks = own.filter { l -> "TestRunner" !in l && listOf("archive.org", "sherlock", t[0].title, book.title).any { l.contains(it, true) } }; assertTrue("$leaks", leaks.isEmpty())
     }
 }

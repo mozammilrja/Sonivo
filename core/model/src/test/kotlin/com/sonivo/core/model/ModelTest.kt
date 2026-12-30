@@ -38,6 +38,6 @@ class ModelTest {
 
     @Test fun `up next follows the current track`() {
         val q = (1..4).map { AudioTrack("$it", "s", "S", it, "T$it", "", "x", "X") }
-        assertEquals(listOf("3", "4"), PlayerState(q[1], queue = q, index = 1).upNext.map { it.id }); assertTrue(PlayerState().upNext.isEmpty())
+        assertEquals(listOf("3", "4"), PlayerState(q[1], queue = q, index = 1).upNext.map { it.id }); assertTrue(PlayerState().upNext.isEmpty()); assertEquals("shuffled", listOf("4", "1"), PlayerState(q[1], queue = q, index = 1, following = listOf(3, 0)).upNext.map { it.id })
     }
 }

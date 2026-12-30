@@ -15,10 +15,12 @@ class ConnectivityImpl @Inject constructor(@ApplicationContext context: Context)
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     override val online = MutableStateFlow(cm.getNetworkCapabilities(cm.activeNetwork)?.usable() == true)
 
+    override val network = MutableStateFlow(cm.activeNetwork?.networkHandle)
+
     init {
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { online.value = caps.usable() }
-            override fun onLost(network: Network) { online.value = false }
+            override fun onCapabilitiesChanged(network_: Network, caps: NetworkCapabilities) { online.value = caps.usable(); network.value = if (caps.usable()) network_.networkHandle else null }
+            override fun onLost(network_: Network) { online.value = false; network.value = null }
         })
     }
 

@@ -26,10 +26,12 @@ interface AudioCatalogueRepository {
     /** Loads the tracks of a series from its source when they aren't stored yet or may have changed. */
     suspend fun ensureTracks(seriesId: String): Result<Unit>
     /** Fetches another page of a category. Returns whether there may be more. */
-    suspend fun loadMore(categoryId: String, page: Int): Result<Boolean>
+    suspend fun loadMore(categoryId: String, page: Int): Result<CategoryPage>
     suspend fun refresh(): Result<Unit>
     suspend fun isEmpty(): Boolean
-    /** Forgets catalog data that nothing in the library refers to. */
+    /** Deletes titles that are neither on the home page nor needed by the library. Only for the start of the app. */
+    suspend fun tidy()
+    /** Forgets the catalog; the library stays. */
     suspend fun clearMetadata()
 }
 
@@ -50,6 +52,9 @@ interface AudioMetadataRepository {
     suspend fun transcript(trackId: String): List<TranscriptLine>
     fun providerInfo(id: String): ProviderInfo?
 }
+
+/** [incomplete]: one of several sources did not answer. */
+data class CategoryPage(val hasMore: Boolean, val incomplete: Boolean = false)
 
 interface CatalogRepository : AudioCatalogueRepository, AudioSearchRepository, AudioStreamRepository, AudioMetadataRepository
 
@@ -134,4 +139,6 @@ interface SettingsRepository {
 
 interface Connectivity {
     val online: StateFlow<Boolean>
+    /** Changes whenever the phone joins another network, or the same one again; null without one. */
+    val network: StateFlow<Long?>
 }

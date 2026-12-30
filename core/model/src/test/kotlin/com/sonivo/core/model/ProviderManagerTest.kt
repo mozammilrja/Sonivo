@@ -14,7 +14,8 @@ class ProviderManagerTest {
         private suspend fun <T> go(v: T): T { delay(slow); error?.let { throw it }; return v }
         private fun s(i: String) = AudioSeries(i, i, artistId = "a", artistName = "A")
         override suspend fun categories() = emptyList<AudioCategory>()
-        override suspend fun home() = go(series.map(::s))
+        override suspend fun home() = go(ProviderHome(series.map(::s)))
+        override suspend fun browse(categoryId: String, page: Int) = go(ProviderPage(series.map(::s)))
         override suspend fun series(id: String) = go(s(id))
         override suspend fun tracks(seriesId: String) = go(listOf(AudioTrack("$seriesId/1", seriesId, "", 1, "T", "", "a", "A")))
         override suspend fun search(request: SearchRequest) = go(ProviderPage(series.map(::s), hasMore = info.id == "one"))
@@ -26,6 +27,10 @@ class ProviderManagerTest {
     @Test fun `one broken and one slow source leave the others alone`() = runTest {
         val o = manager(P("one", listOf("a", "b")), P("two", error = IOException("x")), P("three", slow = 5_000), P("four")).search(SearchRequest("q"))
         assertEquals(listOf("one:a", "four:x", "one:b"), o.results.series.map { it.id }); assertEquals(listOf("two", "three"), o.failures.map { it.providerId }); assertTrue(o.hasMore)
+    }
+    @Test fun `an empty source doesn't hide that the other one failed`() = runTest {
+        assertThrows(IOException::class.java) { kotlinx.coroutines.runBlocking { manager(P("one", emptyList()), P("two", error = IOException("x"))).browse("c", 0) } }
+        val p = manager(P("one"), P("two", error = IOException("x"))).browse("c", 0); assertEquals(1, p.series.size); assertTrue(p.incomplete)
     }
     @Test fun `ids stay apart and find their way back`() = runTest {
         val m = manager(P("one"), P("two")); assertEquals(listOf("one:x", "two:x"), m.search(SearchRequest("q")).results.series.map { it.id }); val t = m.tracks("two:x").single()

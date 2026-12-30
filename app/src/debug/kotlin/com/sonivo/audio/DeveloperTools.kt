@@ -35,7 +35,7 @@ class DeveloperViewModel @Inject constructor(val provider: SampleProvider, priva
     fun failStreams(on: Boolean) { provider.failStreams = on; fail.value = on; Unit }
     fun refresh() = step("Catalog refresh") { catalog.refresh().getOrThrow(); "${catalog.series().first().size} series" }
     fun checkCatalog() = step("Sources") { manager.states.first().joinToString("\n") { "${it.info.name}: ${it.health} ${it.detail}" } }
-    fun database() = step("Database") { "${db.catalog().seriesCount()} series, ${db.catalog().allTrackCount()} tracks, ${db.library().liked().first().size} liked, ${db.playlists().playlists().first().size} playlists, ${db.downloads().snapshot().size} downloads, schema ${db.openHelper.readableDatabase.version}" }
+    fun database() = step("Database") { "${db.catalog().seriesCount(setOf("mock"))} series, ${db.catalog().allTrackCount()} tracks, ${db.library().liked().first().size} liked, ${db.playlists().playlists().first().size} playlists, ${db.downloads().snapshot().size} downloads, schema ${db.openHelper.readableDatabase.version}" }
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun stream() = step("Stream test") {
         val s = catalog.series().first().first(); catalog.ensureTracks(s.id).getOrThrow()

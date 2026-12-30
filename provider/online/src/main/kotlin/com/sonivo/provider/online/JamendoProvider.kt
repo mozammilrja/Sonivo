@@ -17,7 +17,7 @@ class JamendoProvider(private val http: ProviderHttp, private val policy: UrlPol
     private val shelves = listOf(Triple(CategoryIds.MUSIC, "", 0xFFE8115B to "Music"), Triple(CategoryIds.MEDITATION, "meditation+relaxation+ambient", 0xFF148A08 to "Meditation"), Triple("jazz", "jazz", 0xFF0D73EC to "Jazz"), Triple("electronic", "electronic", 0xFFB02897 to "Electronic"), Triple("classical", "classical", 0xFF27856A to "Classical & Piano"))
     override suspend fun categories() = shelves.map { AudioCategory(it.first, it.third.second, "Creative Commons music", it.third.first) }
 
-    override suspend fun home() = albums(0, 24).map { it.copy(categoryIds = listOf(CategoryIds.MUSIC)) }
+    override suspend fun home() = ProviderHome(albums(0, 24).map { it.copy(categoryIds = listOf(CategoryIds.MUSIC)) })
 
     override suspend fun browse(categoryId: String, page: Int): ProviderPage {
         val s = shelves.firstOrNull { it.first == categoryId } ?: return ProviderPage()

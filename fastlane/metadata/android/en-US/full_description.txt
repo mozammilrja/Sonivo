@@ -1,21 +1,17 @@
-Sonivo is a free and open-source player for spoken discourses, music and meditation, in Hindi and English.
+Sonivo is a free and open-source player for the podcasts you choose. It contains no audio of its own: paste the RSS address of a podcast, and its episodes stream directly from the publisher.
 
 PLAYBACK
 - Background playback with notification, lock screen and headset controls
-- Speed, sleep timer, queue, shuffle and repeat
-- Overlapping crossfade between music tracks, equalizer
+- Speed, 15 seconds back and 30 forward, sleep timer, queue and shuffle
 - Continues where you stopped, even after a restart
-
-FINDING AUDIO
-- Categories, series and artists
-- Search in Hindi, English and transliterated spelling
+- Recovers by itself when the connection drops
+- Equalizer and volume levelling, where the phone supports them
 
 YOUR LIBRARY
 - Likes, history and playlists
+- Search in Hindi, English and transliterated spelling
 - Two home screen widgets, light and dark theme
 
 PRIVATE
 - No account, no analytics, no advertising
-- Your library stays on your device
-
-Audio comes directly from open sources: public-domain audiobooks and Creative Commons music at the Internet Archive, podcasts you add, and live radio if you switch it on. Sonivo is independent of them and hosts no audio.
+- Your library stays on your device, or in your own encrypted Android backup

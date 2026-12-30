@@ -36,7 +36,7 @@ class JourneyTest {
     @Test fun criticalJourney() {
         rule.onNodeWithText("Search").performClick(); rule.waitFor(hasText("Browse all")); rule.onNodeWithText("Hindi Discourses").performClick()
         rule.waitFor(hasText("Popular series")); rule.onAllNodesWithText("अष्टावक्र महागीता").onFirst().performClick()
-        rule.waitFor(hasText("02. साक्षी भाव ही धर्म है")); rule.onNodeWithText("02. साक्षी भाव ही धर्म है").performClick()
+        rule.waitFor(hasText("02. साक्षी भाव ही धर्म है")); rule.onAllNodesWithText("02. साक्षी भाव ही धर्म है").onFirst().performClick()
         until("playback") { state.isPlaying && state.current?.id == "ashtavakra-2" }
         rule.onNode(hasText("Home") and isSelectable()).performClick(); rule.waitFor(hasText("Jump back in"))
         rule.onNodeWithTag("mini_player").assertIsDisplayed(); rule.onNodeWithContentDescription("Pause").performClick(); until("paused by mini player") { !state.isPlaying }

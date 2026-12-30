@@ -19,11 +19,11 @@ abstract class CatalogDao {
     @Query("SELECT * FROM series WHERE id = :id") abstract fun seriesById(id: String): Flow<SeriesEntity?>
     @Query("SELECT * FROM series WHERE artistId = :artistId ORDER BY position") abstract fun seriesByArtist(artistId: String): Flow<List<SeriesEntity>>
     @Query("SELECT * FROM artist WHERE id = :id") abstract fun artist(id: String): Flow<ArtistEntity?>
-    @Query("SELECT * FROM track WHERE seriesId = :seriesId ORDER BY number") abstract fun tracks(seriesId: String): Flow<List<TrackEntity>>
+    @Query("SELECT * FROM track WHERE seriesId = :seriesId ORDER BY publishedAt DESC, number") abstract fun tracks(seriesId: String): Flow<List<TrackEntity>>
     @Query("SELECT COUNT(*) FROM track WHERE seriesId = :seriesId") abstract suspend fun trackCount(seriesId: String): Int
     @Query("SELECT * FROM track WHERE kind IN (:kinds) AND available ORDER BY number, seriesId LIMIT :limit") abstract fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int): Flow<List<TrackEntity>>
     @Query("SELECT * FROM track WHERE id IN (:ids)") abstract suspend fun tracksByIds(ids: List<String>): List<TrackEntity>
-    @Query("SELECT COUNT(*) FROM series WHERE atHome") abstract suspend fun seriesCount(): Int
+    @Query("SELECT COUNT(*) FROM series WHERE atHome AND providerId IN (:providers)") abstract suspend fun seriesCount(providers: Set<String>): Int
     @Query("SELECT COUNT(*) FROM track") abstract suspend fun allTrackCount(): Int
     @Query("SELECT * FROM series WHERE id = :id") abstract suspend fun seriesNow(id: String): SeriesEntity?
     @Query("SELECT id FROM track WHERE seriesId = :seriesId") abstract suspend fun trackIds(seriesId: String): List<String>
@@ -44,12 +44,15 @@ abstract class CatalogDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addArtists(items: List<ArtistEntity>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addCategories(items: List<CategoryEntity>)
     @Query("DELETE FROM category") abstract suspend fun clearCategories()
-    @Query("DELETE FROM series_category WHERE seriesId IN (SELECT id FROM series WHERE providerId = :provider)") abstract suspend fun clearLinks(provider: String)
-    @Query("UPDATE series SET atHome = 0 WHERE providerId = :provider") abstract suspend fun leaveHome(provider: String)
+    @Query("DELETE FROM series_category WHERE seriesId IN (:ids)") abstract suspend fun clearLinks(ids: List<String>)
+    @Query("UPDATE series SET atHome = 0 WHERE id IN (:ids)") abstract suspend fun leaveHome(ids: List<String>)
+    @Query("SELECT id FROM series WHERE atHome AND providerId = :provider") abstract suspend fun homeIds(provider: String): List<String>
+    @Query("SELECT DISTINCT c.seriesId FROM series_category c JOIN series s ON s.id = c.seriesId WHERE s.providerId = :provider AND c.categoryId IN (:categories)") abstract suspend fun idsIn(provider: String, categories: Set<String>): List<String>
+    @Query("SELECT id, trackCount, durationMs FROM series WHERE trackCount > 0") abstract suspend fun sizes(): List<SeriesSize>
     @Query("SELECT DISTINCT providerId FROM series WHERE atHome") abstract suspend fun providersAtHome(): List<String>
 
     /** Series nobody needs any more: not on the home page, not saved, and without a track the listener liked, played, downloaded or put in a playlist. */
-    @Query("DELETE FROM series WHERE NOT atHome AND id NOT IN (SELECT seriesId FROM saved_series) AND id NOT IN (SELECT seriesId FROM track WHERE $IN_USE)") abstract suspend fun dropUnusedSeries()
+    @Query("DELETE FROM series WHERE NOT atHome AND id NOT IN (SELECT seriesId FROM saved_series) AND artistId NOT IN (SELECT artistId FROM followed_artist) AND id NOT IN (SELECT seriesId FROM track WHERE $IN_USE)") abstract suspend fun dropUnusedSeries()
     @Query("DELETE FROM track WHERE seriesId NOT IN (SELECT id FROM series) AND NOT ($IN_USE)") abstract suspend fun dropOrphanTracks()
     @Query("DELETE FROM series_category WHERE seriesId NOT IN (SELECT id FROM series)") abstract suspend fun dropOrphanLinks()
     @Query("DELETE FROM artist WHERE id NOT IN (SELECT artistId FROM series) AND id NOT IN (SELECT artistId FROM track) AND id NOT IN (SELECT artistId FROM followed_artist)") abstract suspend fun dropOrphanArtists()
@@ -57,16 +60,22 @@ abstract class CatalogDao {
     @Query("DELETE FROM track WHERE id IN (:ids) AND NOT ($IN_USE)") abstract suspend fun dropTracks(ids: List<String>)
 
     /**
-     * Replaces the home page of the sources that answered, all or nothing. Sources that failed keep what they had; [active] lists all that
-     * are switched on, so content of the others disappears.
+     * Replaces the home page of the sources that answered, all or nothing. Sources that failed keep what they had, as do the series and
+     * categories in [keep]; [active] lists all that are switched on, so content of the others disappears. Nothing is deleted here:
+     * the listener may be looking at it. [tidy] does that at the next start.
      */
     @Transaction
-    open suspend fun replaceHome(active: Set<String>, answered: Set<String>, categories: List<CategoryEntity>, artists: List<ArtistEntity>, series: List<SeriesEntity>, links: List<SeriesCategoryEntity>) {
+    open suspend fun replaceHome(active: Set<String>, answered: Set<String>, keepSeries: Set<String>, keepCategories: Map<String, Set<String>>, categories: List<CategoryEntity>, artists: List<ArtistEntity>, series: List<SeriesEntity>, links: List<SeriesCategoryEntity>) {
+        val keep = keepSeries + keepCategories.flatMap { (provider, c) -> idsIn(provider, c) }
         val gone = providersAtHome().filter { it !in active }
-        (answered + gone).forEach { clearLinks(it); leaveHome(it) }
+        val leaving = answered.flatMap { homeIds(it) }.filter { it !in keep } + gone.flatMap { homeIds(it) }
+        leaving.chunked(500).forEach { clearLinks(it); leaveHome(it) }
         if (answered.containsAll(active)) clearCategories()
-        putCategories(categories); putArtists(artists); putSeries(series); putLinks(links)
-        tidy()
+        // Sources often don't tell the size of a series; what was counted when it was opened stays valid.
+        val known = sizes().associateBy { it.id }
+        putCategories(categories); putArtists(artists)
+        putSeries(series.map { s -> known[s.id]?.takeIf { s.trackCount == 0 }?.let { s.copy(trackCount = it.trackCount, durationMs = if (s.durationMs > 0) s.durationMs else it.durationMs) } ?: s })
+        putLinks(links)
     }
     @Transaction open suspend fun tidy() { dropUnusedSeries(); dropOrphanTracks(); dropOrphanLinks(); dropOrphanArtists(); dropOrphanTranscripts() }
 
@@ -79,6 +88,8 @@ abstract class CatalogDao {
         setSize(seriesId, items.size, items.sumOf { it.durationMs })
     }
 }
+
+data class SeriesSize(val id: String, val trackCount: Int, val durationMs: Long)
 
 @Dao
 interface LibraryDao {

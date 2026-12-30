@@ -40,16 +40,17 @@ import kotlinx.coroutines.launch
 
 internal fun <T> Flow<T>.stateIn(vm: ViewModel, initial: T) = stateIn(vm.viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
-enum class LibraryFilter(val label: String) { PLAYLISTS("Playlists"), SERIES("Series"), ALBUMS("Albums"), DOWNLOADED("Downloaded") }
+enum class LibraryFilter(val label: String) { PLAYLISTS("Playlists"), SERIES("Series"), ALBUMS("Albums"), RADIO("Radio"), DOWNLOADED("Downloaded") }
 
-data class LibraryUi(val liked: Int = 0, val downloads: List<DownloadItem> = emptyList(), val history: Int = 0, val playlists: List<Playlist> = emptyList(), val series: List<AudioSeries> = emptyList(), val artists: List<Artist> = emptyList(), val loaded: Boolean = false) {
-    val isEmpty get() = loaded && liked == 0 && downloads.isEmpty() && history == 0 && playlists.isEmpty() && series.isEmpty() && artists.isEmpty()
+data class LibraryUi(val liked: Int = 0, val downloads: List<DownloadItem> = emptyList(), val history: Int = 0, val playlists: List<Playlist> = emptyList(), val series: List<AudioSeries> = emptyList(), val artists: List<Artist> = emptyList(), val loaded: Boolean = false, /** Queued, paused or failed downloads. */ val pending: Int = 0) {
+    val hasDownloads get() = downloads.isNotEmpty() || pending > 0
+    val isEmpty get() = loaded && liked == 0 && !hasDownloads && history == 0 && playlists.isEmpty() && series.isEmpty() && artists.isEmpty()
 }
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(library: LibraryRepository, playlists: PlaylistRepository, downloads: DownloadRepository) : ViewModel() {
     val ui = combine(library.liked(), downloads.downloads(), library.history(1), playlists.playlists(), combine(library.savedSeries(), library.followedArtists(), ::Pair)) { l, d, h, p, (s, a) ->
-        LibraryUi(l.size, d.filter { it.status == DownloadStatus.COMPLETED }, h.size, p, s, a, true)
+        LibraryUi(l.size, d.filter { it.status == DownloadStatus.COMPLETED }, h.size, p, s, a, true, d.count { it.status != DownloadStatus.COMPLETED })
     }.stateIn(this, LibraryUi())
 }
 
@@ -58,7 +59,8 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
     val u by vm.ui.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
     val c = Sonivo.colors
-    var filter by rememberSaveable { mutableStateOf<LibraryFilter?>(null) }
+    var picked by rememberSaveable { mutableStateOf<LibraryFilter?>(null) }
+    val filter = picked.takeIf { it != LibraryFilter.DOWNLOADED || u.hasDownloads }
     var byName by rememberSaveable { mutableStateOf(false) }
     var grid by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -68,7 +70,7 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
             IconBtn(R.drawable.ic_search, "Search", { nav.go(Route.SearchQuery()) })
             IconBtn(R.drawable.ic_add, "Create playlist", { nav.go(Route.CreatePlaylist()) }, size = 30.dp)
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) { LibraryFilter.entries.forEach { f -> Chip(f.label, f == filter, { filter = if (filter == f) null else f }) } }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) { LibraryFilter.entries.filter { it != LibraryFilter.DOWNLOADED || u.hasDownloads }.forEach { f -> Chip(f.label, f == filter, { picked = if (filter == f) null else f }) } }
         if (u.isEmpty) { MessageState("Your library is empty", "Save audiobooks, music, podcasts and stations, or create a playlist to build your collection.", icon = R.drawable.ic_library_music, action = "Explore Sonivo", onAction = { nav.go(Route.Home) }); return@Column }
         Row(Modifier.padding(start = Space.md, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.heightIn(min = Space.touch).clickable { byName = !byName }, Arrangement.spacedBy(Space.xs), Alignment.CenterVertically) { SIcon(R.drawable.ic_swap_vert, "Sort by", size = 18.dp); SText(if (byName) "Alphabetical" else "Recents", style = Type.label, weight = FontWeight.SemiBold) }
@@ -88,6 +90,8 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
     }
 }
 
+private val SPOKEN = setOf(SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST)
+
 private class LibraryEntry(val key: String, val title: String, val subtitle: String, val pinned: Boolean, val open: () -> Unit, val cover: @Composable (Modifier) -> Unit)
 
 private val likedBrush = Brush.linearGradient(listOf(Color(0xFF4D3494), Color(0xFF8C7AC8)))
@@ -95,10 +99,10 @@ private val likedBrush = Brush.linearGradient(listOf(Color(0xFF4D3494), Color(0x
 private fun libraryRows(u: LibraryUi, f: LibraryFilter?, nav: Navigator, c: SonivoColors): List<LibraryEntry> = buildList {
     val tile = RoundedCornerShape(4.dp)
     if (f == null || f == LibraryFilter.PLAYLISTS) add(LibraryEntry("liked", "Liked Audio", "Playlist · ${u.liked} tracks", true, { nav.go(Route.Liked) }) { m -> Box(m.background(likedBrush, tile), Alignment.Center) { SIcon(R.drawable.ic_favorite, null, tint = Color.White) } })
-    if (f == null || f == LibraryFilter.DOWNLOADED) add(LibraryEntry("downloads", "Downloaded Audio", "Offline · ${u.downloads.size} tracks" + (u.downloads.sumOf { it.bytesTotal }.takeIf { it > 0 }?.let { " · " + Sizes.format(it) } ?: ""), true, { nav.go(Route.Downloads) }) { m -> Box(m.background(c.downloadTile, tile), Alignment.Center) { SIcon(R.drawable.ic_arrow_circle_down, null, tint = c.primary) } })
-    if (f == null) add(LibraryEntry("history", "Listening History", "Recently played discourses & music", true, { nav.go(Route.History) }) { m -> Box(m.background(c.elevated, tile), Alignment.Center) { SIcon(R.drawable.ic_history, null, tint = c.textSecondary) } })
+    if (u.hasDownloads && (f == null || f == LibraryFilter.DOWNLOADED)) add(LibraryEntry("downloads", "Downloaded Audio", "Offline · ${u.downloads.size} tracks" + (u.downloads.sumOf { it.bytesTotal }.takeIf { it > 0 }?.let { " · " + Sizes.format(it) } ?: "") + (if (u.pending > 0) " · ${u.pending} unfinished" else ""), true, { nav.go(Route.Downloads) }) { m -> Box(m.background(c.downloadTile, tile), Alignment.Center) { SIcon(R.drawable.ic_arrow_circle_down, null, tint = c.primary) } })
+    if (f == null) add(LibraryEntry("history", "Listening History", "Everything you played", true, { nav.go(Route.History) }) { m -> Box(m.background(c.elevated, tile), Alignment.Center) { SIcon(R.drawable.ic_history, null, tint = c.textSecondary) } })
     if (f == null || f == LibraryFilter.PLAYLISTS) u.playlists.forEach { p -> add(LibraryEntry("p${p.id}", p.name, "Playlist · You · ${p.trackCount} tracks", false, { nav.go(Route.Playlist(p.id)) }) { m -> Artwork(p.artworkUrl, m) }) }
-    val series = when (f) { null -> u.series; LibraryFilter.SERIES -> u.series.filter { it.kind == SeriesKind.SERIES }; LibraryFilter.ALBUMS -> u.series.filter { it.kind != SeriesKind.SERIES }; else -> emptyList() }
+    val series = when (f) { null -> u.series; LibraryFilter.SERIES -> u.series.filter { it.kind in SPOKEN }; LibraryFilter.RADIO -> u.series.filter { it.kind == SeriesKind.STATION }; LibraryFilter.ALBUMS -> u.series.filter { it.kind !in SPOKEN && it.kind != SeriesKind.STATION }; else -> emptyList() }
     series.forEach { s -> add(LibraryEntry("s${s.id}", s.title, "${s.kind.label} · ${s.artistName}", false, { nav.go(Route.Series(s.id)) }) { m -> Artwork(s.artworkUrl, m) }) }
     if (f == null) u.artists.forEach { a -> add(LibraryEntry("a${a.id}", a.name, a.role, false, { nav.go(Route.Artist(a.id)) }) { m -> Artwork(a.imageUrl, m, androidx.compose.foundation.shape.CircleShape) }) }
 }
@@ -126,7 +130,7 @@ fun LikedScreen(vm: LikedViewModel = hiltViewModel()) {
             Column(Modifier.fillMaxWidth().vertical(Tone.LIKED.header(c)).statusBarsPadding().padding(bottom = Space.sm)) {
                 IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(start = Space.sm, top = Space.sm))
                 SText("Liked Audio", Modifier.padding(horizontal = Space.md, vertical = Space.xs).semantics { heading() }, Type.display)
-                SText("${u.tracks.size} tracks · Discourses & Music", Modifier.padding(horizontal = Space.md), Type.label, c.textSecondary)
+                SText("${u.tracks.size} tracks", Modifier.padding(horizontal = Space.md), Type.label, c.textSecondary)
                 Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     val all = u.tracks.isNotEmpty() && u.tracks.all { it.id in u.downloaded }
                     if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${u.tracks.size} tracks", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty() && !all)
@@ -182,7 +186,7 @@ fun HistoryScreen(vm: HistoryViewModel = hiltViewModel()) {
             }
         }
     }
-    if (confirm) Confirm("Clear listening history?", "Saved positions of unfinished discourses are removed too.", "Clear", { confirm = false }) { vm.clear() }
+    if (confirm) Confirm("Clear listening history?", "Saved positions of unfinished episodes and chapters are removed too.", "Clear", { confirm = false }) { vm.clear() }
 }
 
 @Composable

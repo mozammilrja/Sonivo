@@ -202,3 +202,13 @@ fun rememberShare(): (String) -> Unit {
         context.startActivity(android.content.Intent.createChooser(send, "Share"))
     }
 }
+
+/** A page whose content is still on its way, or can't be had. There is always a way back. */
+@Composable
+fun PendingPage(failed: Boolean, onRetry: (() -> Unit)?) {
+    val nav = LocalNavigator.current
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(Space.sm))
+        if (failed) MessageState("Couldn't load this page", "The audio source didn't answer, or no longer offers this title.", icon = R.drawable.ic_error, action = if (onRetry != null) "Try Again" else null, onAction = onRetry ?: {}) else ListSkeleton()
+    }
+}

@@ -91,7 +91,7 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
         content, library.history(12), combine(catalog.tracksOfKinds(setOf(TrackKind.MUSIC), 8), catalog.tracksOfKinds(setOf(TrackKind.MEDITATION), 8), ::Pair),
         combine(downloads.downloads(), connectivity.online, ::Pair), combine(catalog.sync, settings.settings, catalog.sources, ::Triple),
     ) { (all, cats), history, (music, meditation), (dl, online), (sync, s, sources) ->
-        HomeState(all.isEmpty() && sync.error == null, all, cats, history, music, meditation, dl.filter { it.status == DownloadStatus.COMPLETED }.map { it.track }, online, sync.error, sources, true, s)
+        HomeState(all.isEmpty() && (sync.running || (sync.error == null && s.lastSyncAt == 0L)), all, cats, history, music, meditation, dl.filter { it.status == DownloadStatus.COMPLETED }.map { it.track }, online, sync.error, sources, true, s)
     }.stateIn(this, HomeState())
 
     init {
@@ -104,8 +104,8 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
     fun play(tracks: List<AudioTrack>, index: Int, context: String) = player.play(tracks, index, context)
     /** History entries continue in their own series. */
     fun resume(item: HistoryItem) { viewModelScope.launch {
-        catalog.ensureTracks(item.track.seriesId)
-        val tracks = catalog.tracks(item.track.seriesId).first().ifEmpty { listOf(item.track) }
+        // What is stored plays at once; only an unknown series has to be fetched first.
+        val tracks = catalog.tracks(item.track.seriesId).first().ifEmpty { catalog.ensureTracks(item.track.seriesId); catalog.tracks(item.track.seriesId).first() }.takeIf { l -> l.any { it.id == item.track.id } } ?: listOf(item.track)
         player.play(tracks, tracks.indexOfFirst { it.id == item.track.id }.coerceAtLeast(0), item.track.seriesTitle)
     } }
 }
@@ -137,6 +137,7 @@ fun HomeContent(
             s.series.isEmpty() && s.syncError != null && s.online -> MessageState("Couldn't load the catalog", s.syncError, icon = R.drawable.ic_error, action = "Try Again", onAction = onRefresh)
             !s.online -> OfflineList(s.downloads, playing, onPlay)
             s.loading -> HomeSkeleton()
+            s.series.isEmpty() && s.history.isEmpty() -> MessageState("Nothing here yet", "Add a podcast or switch on an audio source to start listening.", icon = R.drawable.ic_library_music, action = "Audio sources", onAction = { nav.go(Route.Sources) })
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg)) {
                 if (s.sampleCatalog) item(key = "sample") { SText("Development build · sample catalog with test tones", Modifier.padding(horizontal = Space.md, vertical = Space.xs), Type.label, c.textMuted) }
                 if (s.failed.isNotEmpty()) item(key = "failed") { Notice("${s.failed.joinToString { it.info.name }} can't be reached", "Everything else keeps working. Pull a new copy later under Storage & Catalog Sync.", R.drawable.ic_cloud_off, Modifier.padding(vertical = Space.sm)) }
@@ -218,14 +219,13 @@ private fun OfflineBar(onDownloads: () -> Unit) {
     val c = Sonivo.colors
     Row(Modifier.fillMaxWidth().background(c.elevated).padding(start = Space.md, end = Space.sm), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) {
         SIcon(R.drawable.ic_cloud_off, null, size = 18.dp, tint = c.textSecondary)
-        SText("You're offline · Showing downloaded audio", Modifier.weight(1f), Type.label, maxLines = 2)
-        TextAction("Downloads", onDownloads, color = c.primary)
+        SText("You're offline", Modifier.weight(1f), Type.label, maxLines = 2)
     }
 }
 
 @Composable
 private fun OfflineList(tracks: List<AudioTrack>, playing: AudioTrack?, onPlay: (List<AudioTrack>, Int, String) -> Unit) {
-    if (tracks.isEmpty()) { MessageState("Nothing downloaded yet", "Download series or music while you're online to listen without a connection.", icon = R.drawable.ic_wifi_off); return }
+    if (tracks.isEmpty()) { MessageState("You're offline", "Sonivo streams its audio, so it needs a connection. Your library is still here.", icon = R.drawable.ic_wifi_off); return }
     LazyColumn(Modifier.fillMaxSize()) {
         item { SectionTitle("Available offline", Modifier.padding(vertical = Space.s12), Type.headlineLg) }
         items(tracks, { it.id }) { t -> TrackRow(t, { onPlay(tracks, tracks.indexOf(t), "Downloaded Audio") }, active = playing?.id == t.id, downloaded = true) }
@@ -241,7 +241,7 @@ fun FirstLaunchOffline(onRetry: () -> Unit) {
         Spacer(Modifier.weight(1f))
         Box(Modifier.size(80.dp).background(c.elevated, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { SIcon(R.drawable.ic_wifi_off, null, size = 40.dp, tint = c.textSecondary) }
         SText("You're offline", Modifier.padding(top = Space.lg), Type.headlineMd)
-        SText("Connect to Wi-Fi or mobile data to load the Sonivo catalog of discourses, music, and meditations for the first time.", Modifier.padding(top = Space.sm, start = Space.lg, end = Space.lg), Type.body, c.textSecondary, align = TextAlign.Center)
+        SText("Connect to Wi-Fi or mobile data to load audio for the first time.", Modifier.padding(top = Space.sm, start = Space.lg, end = Space.lg), Type.body, c.textSecondary, align = TextAlign.Center)
         Pill("Try Again", onRetry, Modifier.padding(top = Space.lg))
         TextAction("Open Network Settings", { runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }, Modifier.padding(top = Space.sm))
         Spacer(Modifier.weight(1.3f))

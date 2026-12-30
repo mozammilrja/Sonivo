@@ -43,7 +43,7 @@ class OshoWorldProviderTest {
     @Test fun `the longer language is loaded completely`() = runBlocking {
         val all = mutableListOf<AudioSeries>(); var p = 0
         do { val r = provider.getSeriesPage(p++); all += r.items } while (r.hasMore)
-        assertEquals(4, provider.home().size); assertEquals(listOf("adhyatam", "bird-1", "bird-2", "bird-3"), all.map { it.id }); assertEquals(ContentLanguage.HINDI, all[0].language); assertEquals(server.url("/uploads/a.jpg").toString(), all[0].artworkUrl)
+        assertEquals(4, provider.home().series.size); assertEquals(listOf("adhyatam", "bird-1", "bird-2", "bird-3"), all.map { it.id }); assertEquals(ContentLanguage.HINDI, all[0].language); assertEquals(server.url("/uploads/a.jpg").toString(), all[0].artworkUrl)
         assertEquals("https://oshoworld.com/adhyatam", all[0].sourceUrl); assertTrue(token.all { it == "Bearer secret" })
     }
 

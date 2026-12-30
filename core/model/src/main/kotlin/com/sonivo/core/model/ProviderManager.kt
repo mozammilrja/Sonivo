@@ -2,6 +2,7 @@ package com.sonivo.core.model
 
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,10 +12,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** Asks the sources, several at once and each with its own time limit, so a slow or broken one never holds up the rest. */
-class ProviderManager(private val registry: ProviderRegistry, private val choices: Flow<Map<String, Boolean>>, private val timeoutMs: Long = 20_000) {
+class ProviderManager(private val registry: ProviderRegistry, private val choices: Flow<Map<String, Boolean>>, private val timeoutMs: Long = 20_000, private val homeTimeoutMs: Long = 75_000) {
     private data class Seen(val health: ProviderHealth, val detail: String = "")
     private val seen = MutableStateFlow<Map<String, Seen>>(emptyMap())
 
@@ -33,8 +35,9 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
     fun info(id: String) = registry[id]?.info
     suspend fun enabled(): List<AudioProvider> = choices.first().let { c -> registry.all.filter { isOn(it, c) } }
 
-    private suspend fun <T> ask(p: AudioProvider, block: suspend AudioProvider.() -> T): Result<T> = try {
-        Result.success(withTimeout(timeoutMs) { p.block() })
+    private suspend fun <T> ask(p: AudioProvider, limitMs: Long = timeoutMs, block: suspend AudioProvider.() -> T): Result<T> = try {
+        // Never on the main thread: some answers take a while to read.
+        Result.success(withContext(Dispatchers.Default) { withTimeout(limitMs) { p.block() } })
     } catch (e: TimeoutCancellationException) {
         Result.failure(IOException("${p.info.name} took too long to answer"))
     } catch (e: CancellationException) {
@@ -44,10 +47,10 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
     }
 
     private suspend fun <T> askAll(only: String? = null, block: suspend AudioProvider.() -> T): List<Pair<AudioProvider, Result<T>>> = coroutineScope {
-        enabled().filter { only == null || it.info.id == only }.map { p -> async { p to ask(p, block) } }.awaitAll()
+        enabled().filter { only == null || it.info.id == only }.map { p -> async { p to ask(p, block = block) } }.awaitAll()
     }
 
-    class HomePart(val provider: ProviderInfo, val series: List<AudioSeries>, val categories: List<AudioCategory>, val artists: List<Artist>)
+    class HomePart(val provider: ProviderInfo, val series: List<AudioSeries>, val categories: List<AudioCategory>, val artists: List<Artist>, val keepSeries: Set<String>, val keepCategories: Set<String>)
 
     /** A source only counts as connected once it has really delivered series. */
     suspend fun home(onDone: (loaded: Int) -> Unit = {}): List<Result<HomePart>> = coroutineScope {
@@ -55,12 +58,13 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
             async {
                 val id = p.info.id
                 seen.update { it + (id to Seen(ProviderHealth.LOADING)) }
-                val r = ask(p) { HomePart(info, home().map { it.global(info) }, categories(), artists().map { a -> a.copy(id = ProviderIds.global(id, a.id)) }) }
+                val r = ask(p, homeTimeoutMs) { val h = home(); HomePart(info, h.series.map { it.global(info) }, categories(), artists().map { a -> a.copy(id = ProviderIds.global(id, a.id)) }, h.keepSeries.map { ProviderIds.global(id, it) }.toSet(), h.keepCategories) }
                 val part = r.getOrNull()
                 seen.update { it + (id to when {
                     part == null -> Seen(ProviderHealth.FAILED, describe(r.exceptionOrNull()))
+                    part.series.isEmpty() && part.keepSeries.isNotEmpty() -> Seen(ProviderHealth.FAILED, "Couldn't be reached")
                     part.series.isEmpty() -> Seen(ProviderHealth.NOT_LOADED, "Nothing here yet")
-                    else -> Seen(ProviderHealth.CONNECTED, "${part.series.size} titles loaded")
+                    else -> Seen(ProviderHealth.CONNECTED, if (part.series.size == 1) "1 title loaded" else "${part.series.size} titles loaded")
                 }) }
                 part?.let { onDone(it.series.size) }
                 r
@@ -80,9 +84,12 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
 
     suspend fun browse(categoryId: String, page: Int): ProviderPage {
         val answers = askAll { browse(categoryId, page) }
-        if (answers.isNotEmpty() && answers.all { it.second.isFailure }) throw answers.first().second.exceptionOrNull()!!
         val pages = answers.mapNotNull { (p, r) -> r.getOrNull()?.let { p to it } }
-        return ProviderPage(interleave(pages.map { (p, x) -> x.series.map { it.global(p.info) } }), emptyList(), pages.any { it.second.hasMore })
+        val series = interleave(pages.map { (p, x) -> x.series.map { it.global(p.info) } })
+        val failure = answers.firstNotNullOfOrNull { it.second.exceptionOrNull() }
+        // An empty page of one source must not hide that the one with the titles failed.
+        if (failure != null && series.isEmpty()) throw failure
+        return ProviderPage(series, emptyList(), pages.any { it.second.hasMore }, incomplete = failure != null)
     }
 
     suspend fun series(globalId: String): AudioSeries? = owner(globalId)?.let { p -> ask(p) { series(ProviderIds.local(globalId)) }.getOrThrow()?.global(p.info) }

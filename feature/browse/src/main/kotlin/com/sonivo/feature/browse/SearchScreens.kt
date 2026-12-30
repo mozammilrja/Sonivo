@@ -103,18 +103,21 @@ sealed interface SearchUi {
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
-class SearchViewModel @Inject constructor(private val catalog: CatalogRepository, private val library: LibraryRepository, private val playlists: PlaylistRepository, private val player: PlayerController) : ViewModel() {
+class SearchViewModel @Inject constructor(private val catalog: CatalogRepository, private val library: LibraryRepository, private val playlists: PlaylistRepository, private val player: PlayerController, private val saved: androidx.lifecycle.SavedStateHandle) : ViewModel() {
     val query = MutableStateFlow("")
+    val starting = MutableStateFlow(false)
     private val mutable = MutableStateFlow<SearchUi>(SearchUi.Idle)
     val ui = mutable.asStateFlow()
     val playing = player.state.map { it.current?.id }.distinctUntilChanged().stateIn(this, null)
     private var job: Job? = null
     private var submitted: String? = null
     private var page = 0
-    val choice = MutableStateFlow(SearchChoice())
+    val choice = MutableStateFlow(SearchChoice(AudioType.entries.getOrElse(saved["type"] ?: 0) { AudioType.ALL }, saved.get<String>("language")?.let { l -> ContentLanguage.entries.firstOrNull { it.name == l } }, saved["provider"]))
     val sources = catalog.sources.map { l -> l.filter { it.enabled }.map { it.info } }.stateIn(this, emptyList())
 
     init {
+        // Android may have ended the app in the background meanwhile.
+        saved.get<String>("submitted")?.let(::submit)
         viewModelScope.launch {
             query.debounce(200).map { it.trim() }.distinctUntilChanged().collectLatest { q ->
                 if (q == submitted) return@collectLatest
@@ -123,12 +126,12 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
         }
     }
 
-    fun type(text: String) { if (text.trim() != submitted) { submitted = null; job?.cancel() }; query.value = text }
+    fun type(text: String) { if (text.trim() != submitted) { submitted = null; saved["submitted"] = null; job?.cancel() }; query.value = text }
 
     fun submit(text: String = query.value) {
         val q = text.trim()
         if (q.isEmpty()) return
-        submitted = q; query.value = q
+        submitted = q; query.value = q; saved["submitted"] = q
         job?.cancel()
         job = viewModelScope.launch {
             mutable.value = SearchUi.Loading
@@ -145,7 +148,7 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
     }
 
     private suspend fun ask(q: String) = choice.value.let { c -> catalog.search(SearchRequest(q, c.type, c.language, page), c.provider) }
-    fun choose(c: SearchChoice) { choice.value = c; if (submitted != null) submit() }
+    fun choose(c: SearchChoice) { choice.value = c; saved["type"] = c.type.ordinal; saved["language"] = c.language?.name; saved["provider"] = c.provider; if (submitted != null) submit() }
     fun more() {
         val r = mutable.value as? SearchUi.Results ?: return
         if (!r.more || r.loadingMore) return
@@ -153,11 +156,19 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
         job = viewModelScope.launch {
             page++
             val o = ask(r.query)
-            mutable.value = r.copy(results = SearchResults((r.results.tracks + o.results.tracks).distinctBy { it.id }, (r.results.series + o.results.series).distinctBy { it.id }, r.results.artists), more = o.hasMore, loadingMore = false)
+            val nothing = o.results.isEmpty && o.failures.isNotEmpty()
+            if (nothing) page--
+            mutable.value = r.copy(failures = o.failures, results = SearchResults((r.results.tracks + o.results.tracks).distinctBy { it.id }, (r.results.series + o.results.series).distinctBy { it.id }, r.results.artists), more = o.hasMore || nothing, loadingMore = false)
         }
     }
     fun play(tracks: List<AudioTrack>, t: AudioTrack) = player.play(tracks, tracks.indexOf(t), "Search results")
-    fun playSeries(s: AudioSeries) { viewModelScope.launch { catalog.ensureTracks(s.id); player.play(catalog.tracks(s.id).first(), 0, s.title) } }
+    fun playSeries(s: AudioSeries, onFailure: () -> Unit) { viewModelScope.launch {
+        starting.value = true
+        catalog.ensureTracks(s.id)
+        val tracks = catalog.tracks(s.id).first()
+        starting.value = false
+        if (tracks.any { it.available }) player.play(tracks, 0, s.title) else onFailure()
+    } }
 }
 
 @Composable
@@ -203,7 +214,7 @@ private fun Choices(vm: SearchViewModel) {
 private fun SearchBody(ui: SearchUi, vm: SearchViewModel, submit: (String) -> Unit, fill: (String) -> Unit) {
     val nav = LocalNavigator.current
     when (ui) {
-        SearchUi.Idle -> MessageState("Find your sound", "Search for series, tracks and speakers in Hindi, English or transliterated spelling.")
+        SearchUi.Idle -> MessageState("Find your sound", "Search for titles and people in Hindi, English or transliterated spelling.")
         SearchUi.Loading -> Column(Modifier.padding(top = Space.md)) { ListSkeleton() }
         is SearchUi.Empty -> MessageState("Couldn't find \"${ui.query}\"", "Try searching again using a different spelling, Hindi script, or browse all categories.", action = "Browse categories", style = PillStyle.WHITE, onAction = { nav.go(Route.BrowseAll) })
         is SearchUi.Failed -> MessageState("Search failed", ui.message, icon = R.drawable.ic_wifi_off, action = "Try Again", onAction = { vm.submit() })
@@ -241,6 +252,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel) {
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     val playing by vm.playing.collectAsStateWithLifecycle()
+    val starting by vm.starting.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
     val r = ui.results
     val top = r.series.firstOrNull()
@@ -252,12 +264,13 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel) {
             Row(Modifier.padding(horizontal = Space.md).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.surface).clickable { nav.go(Route.Series(top.id)) }.padding(Space.s12), Arrangement.spacedBy(Space.md), Alignment.CenterVertically) {
                 Artwork(top.artworkUrl, Modifier.size(64.dp))
                 Column(Modifier.weight(1f)) { SText(top.title, style = Type.titleLg, maxLines = 1); SText(top.describe(names[top.providerId]?.name), style = Type.label, color = c.textSecondary, maxLines = 1) }
-                PlayFab(false, { vm.playSeries(top) }, size = 44.dp)
+                if (starting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(44.dp).semantics { contentDescription = "Loading" }, c.primary) else PlayFab(false, { vm.playSeries(top) { nav.message("This can't be played right now") } }, size = 44.dp)
             }
             Spacer(Modifier.height(Space.s12))
         }
-        val tracks = when (filter) { SearchFilter.ALL -> r.tracks.take(5); SearchFilter.TRACKS -> r.tracks; else -> emptyList() }
+        val tracks = when (filter) { SearchFilter.ALL -> if (r.series.isEmpty()) r.tracks else r.tracks.take(5); SearchFilter.TRACKS -> r.tracks; else -> emptyList() }
         items(tracks, { "t-" + it.id }) { t -> TrackRow(t, { vm.play(r.tracks, t) }, active = t.id == playing, subtitle = listOfNotNull(t.subtitle(), names[t.providerId]?.name).joinToString(" · ")) }
+        if (filter == SearchFilter.ALL && tracks.size < r.tracks.size) item(key = "all-tracks") { TextAction("See all tracks", { filter = SearchFilter.TRACKS }, Modifier.padding(horizontal = Space.sm), c.primary) }
         if (filter == SearchFilter.ALL || filter == SearchFilter.ARTISTS) items(r.artists, { "a-" + it.id }) { a -> LibraryRow(a.name, "Artist / ${a.role}", { nav.go(Route.Artist(a.id)) }, artworkUrl = a.imageUrl, round = true, size = 48.dp) }
         val series = when (filter) { SearchFilter.ALL -> r.series.drop(1); SearchFilter.ALBUMS -> r.series; else -> emptyList() }
         items(series, { "s-" + it.id }) { s -> LibraryRow(if (s.altTitle.isEmpty()) s.title else "${s.title} (${s.altTitle})", s.describe(names[s.providerId]?.name), { nav.go(Route.Series(s.id)) }, artworkUrl = s.artworkUrl, size = 48.dp) }

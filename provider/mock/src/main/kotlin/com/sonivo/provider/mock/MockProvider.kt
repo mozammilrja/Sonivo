@@ -85,7 +85,7 @@ class MockProvider(private val context: Context, private val latencyMs: Long = 2
         Artist("meditations", "Osho Meditation", "Artist", art("lake"), "Music for meditation"),
     )
 
-    override suspend fun home(): List<AudioSeries> { delay(latencyMs * 2); return catalog.map { it.model() } }
+    override suspend fun home(): ProviderHome { delay(latencyMs * 2); return ProviderHome(catalog.map { it.model() }) }
 
     override suspend fun series(id: String) = catalog.firstOrNull { it.id == id }?.model()
     override suspend fun tracks(seriesId: String): List<AudioTrack> { delay(latencyMs); return catalog.firstOrNull { it.id == seriesId }?.let(::tracksOf).orEmpty() }

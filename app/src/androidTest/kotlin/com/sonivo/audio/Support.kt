@@ -23,12 +23,20 @@ val app: TestEntryPoint get() = EntryPointAccessors.fromApplication(ApplicationP
 fun grantNotifications() { InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm grant com.sonivo.audio.debug android.permission.POST_NOTIFICATIONS").close(); Thread.sleep(300) }
 fun until(what: String, ms: Long = 15_000, check: () -> Boolean) { val end = System.currentTimeMillis() + ms; while (!check()) { if (System.currentTimeMillis() > end) throw AssertionError("Timed out: $what"); Thread.sleep(50) } }
 fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
-fun Rule.waitFor(m: SemanticsMatcher, ms: Long = 15_000) = waitUntil(ms) { onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }
+fun Rule.waitFor(m: SemanticsMatcher, ms: Long = 15_000) = try { waitUntil(ms) { onAllNodes(m).fetchSemanticsNodes().isNotEmpty() } } catch (e: ComposeTimeoutException) { shot("timeout"); snapshot(); throw AssertionError("Not shown after ${ms / 1000} s: ${m.description}. The page says: ${texts()}", e) }
+fun Rule.texts(): String = onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }.joinToString(" | ")
 fun Rule.go(r: Route) { activity.requested.value = r; waitForIdle(); Thread.sleep(250); waitForIdle() }
 fun shot(name: String): Bitmap { Thread.sleep(450); val f = File(ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir("shots"), "$name.png"); device.takeScreenshot(f, .4f, 90); return android.graphics.BitmapFactory.decodeFile(f.path) }
 fun reset() = runBlocking {
     onMain { app.player().cancelSleepTimer() }
-    app.provider().failStreams = false
+    app.provider().failStreams = false; app.provider().failCatalog = false; app.provider().streams.clear()
     app.downloads().removeAll(); app.library().clearHistory(); app.library().clearSearches(); app.playlists().let { p -> p.playlists().first().forEach { p.delete(it.id) } }
     val real = app.settings().settings.first().providerChoices.isNotEmpty(); app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt) }; if (real) app.catalog().refresh()
+}
+
+/** What the app was doing when a test waited in vain. */
+private fun snapshot() {
+    val db = app.db().openHelper.readableDatabase
+    db.query("SELECT s.id, s.trackCount, (SELECT COUNT(*) FROM track t WHERE t.seriesId = s.id) FROM series s WHERE s.trackCount > 0 LIMIT 40").use { c -> while (c.moveToNext()) android.util.Log.i("SonivoStuck", "${c.getString(0)} says ${c.getInt(1)}, has ${c.getInt(2)}") }
+    Thread.getAllStackTraces().forEach { (t, st) -> if (st.any { "sonivo" in it.className || "room" in it.className } || "Dispatcher" in t.name) android.util.Log.i("SonivoStuck", "${t.name} ${t.state}: " + st.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }) }
 }

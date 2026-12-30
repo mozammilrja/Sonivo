@@ -1,6 +1,8 @@
-# Device QA
+# Device QA, version 1.0.0
 
-30 December 2026. **Phone:** Nothing Phone (2a), Android 17, installed by USB and Wi-Fi ADB, debug build with the sample catalog. **Emulator:** Android 16. The 12 phone tests ran on an earlier build of that day. **The release candidate has not been on the phone:** it was not connected, and T3 device access was switched off. Phone results below are therefore for the earlier build. The emulator column is the release candidate.
+**This is the record of 1.0.0. Version 1.1.0 has not been on a real phone**; its virtual-device results are in [TEST_REPORT_1.1.0.md](TEST_REPORT_1.1.0.md).
+
+30 December 2026. **Phone:** Nothing Phone (2a), Android 17, installed by USB and Wi-Fi ADB, debug build with the sample catalog. **Emulator:** Android 16. The 12 phone tests ran on an earlier build of that day. **The release candidate has not been on the phone:** it was not connected, and T3 device access was switched off. Phone results below are therefore for the earlier build. The emulator column is the 1.0.0 release candidate.
 
 PASS needs evidence from that device. NOT TESTED means exactly that.
 

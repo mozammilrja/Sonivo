@@ -1,0 +1,2 @@
+<!-- Debug only: a test server on the developer's computer, reached through `adb reverse`. Everything else stays HTTPS. -->
+<network-security-config><domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="false">127.0.0.1</domain></domain-config></network-security-config>

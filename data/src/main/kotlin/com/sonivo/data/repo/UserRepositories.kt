@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val now get() = System.currentTimeMillis()
+private const val PASSING_MS = 5_000L
 
 @Singleton
 class LibraryRepositoryImpl @Inject constructor(private val dao: LibraryDao) : LibraryRepository {
@@ -21,8 +22,11 @@ class LibraryRepositoryImpl @Inject constructor(private val dao: LibraryDao) : L
     override fun isFollowed(artistId: String) = dao.isFollowed(artistId)
     override suspend fun setFollowed(artistId: String, followed: Boolean) = if (followed) dao.follow(FollowedArtistEntity(artistId, now)) else dao.unfollow(artistId)
     override fun history(limit: Int) = dao.history(limit).map { l -> l.map { it.toModel() } }
-    override suspend fun recordProgress(trackId: String, positionMs: Long, durationMs: Long) =
-        dao.putHistory(HistoryEntity(trackId, now, positionMs, PlaybackRules.isCompleted(positionMs, durationMs)))
+    override suspend fun recordProgress(trackId: String, positionMs: Long, durationMs: Long) {
+        // Merely passing a track must not erase how far it was heard before.
+        val before = if (positionMs < PASSING_MS && (durationMs <= 0 || positionMs < durationMs)) dao.historyOf(trackId) else null
+        dao.putHistory(before?.copy(playedAt = now) ?: HistoryEntity(trackId, now, positionMs, PlaybackRules.isCompleted(positionMs, durationMs)))
+    }
     override suspend fun resumePosition(trackId: String) = dao.historyOf(trackId)?.takeIf { !it.completed }?.positionMs ?: 0
     override suspend fun clearHistory() = dao.clearHistory()
     override fun recentSearches() = dao.recentSearches()

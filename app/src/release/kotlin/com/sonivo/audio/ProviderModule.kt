@@ -18,7 +18,7 @@ import okhttp3.OkHttpClient
 @InstallIn(SingletonComponent::class)
 object ProviderModule {
     @Provides @Singleton fun policy() = UrlPolicy("")
-    @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy), policy, feeds)
+    @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy, pauseMs = 50, parallel = 4), policy, feeds)
     @Provides fun subscriptions(p: PodcastProvider): PodcastSubscriptions = p
     @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider) = onlineProviders(client, policy, podcasts).let { l -> ProviderRegistry { l } }
 }

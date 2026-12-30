@@ -1,5 +1,7 @@
 # Implementation status
 
+**Record of version 1.0.0.** Current state: [RELEASE_READINESS.md](RELEASE_READINESS.md).
+
 30 December 2026. Statuses: Not Started, In Progress, Implemented, Tested, Blocked. Details in TESTING.md and SCREEN_CHECKLIST.md.
 
 | Feature | Status | Test | Notes |

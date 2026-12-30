@@ -16,6 +16,9 @@ object Callers {
     /** A negative user id: before Android 9 the system passes media buttons on without naming a caller. Browsers always carry a real one. */
     fun mayConnect(context: Context, c: MediaSession.ControllerInfo): Boolean = c.uid == Process.myUid() || c.isTrusted || c.uid < 0 || allowed(context.packageManager, c.packageName, c.uid)
 
+    /** The car, the watch, the assistant and the system may read the library. An app that only has notification access may not. */
+    fun mayBrowse(context: Context, c: MediaSession.ControllerInfo): Boolean = c.uid == Process.myUid() || allowed(context.packageManager, c.packageName, c.uid)
+
     internal fun allowed(pm: PackageManager, name: String, uid: Int): Boolean {
         val app = try { pm.getApplicationInfo(name, 0) } catch (_: PackageManager.NameNotFoundException) { return false }
         // A caller can claim any package name; it only counts together with the matching user id.

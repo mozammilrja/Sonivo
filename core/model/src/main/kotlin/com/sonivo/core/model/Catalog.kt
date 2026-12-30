@@ -83,7 +83,7 @@ sealed interface StreamResult {
 }
 
 /** Thrown by providers for failures that are not plain network errors. */
-class CatalogException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class CatalogException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 object CategoryIds {
     const val HINDI = "hindi"

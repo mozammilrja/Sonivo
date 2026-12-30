@@ -56,11 +56,11 @@ class OshoWorldProvider(private val client: OkHttpClient, private val config: Co
     override suspend fun artists() = listOf(Artist(ARTIST_ID, "Osho", "Speaker", summary = "Discourses in Hindi and English"))
 
     /** Pages 0, 2, 4… are Hindi and 1, 3, 5… English, so both languages show up early in a long sync. */
-    override suspend fun home(): List<AudioSeries> {
+    override suspend fun home(): ProviderHome {
         val all = LinkedHashMap<String, AudioSeries>()
         var page = 0
         do { val p = getSeriesPage(page++); p.items.forEach { all[it.id] = it } } while (p.hasMore && page < 1_000)
-        return all.values.toList()
+        return ProviderHome(all.values.toList())
     }
 
     data class SeriesPage(val items: List<AudioSeries>, val total: Int, val hasMore: Boolean)

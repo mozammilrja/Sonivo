@@ -1,5 +1,6 @@
 package com.sonivo.audio
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -24,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -94,16 +94,19 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
     CompositionLocalProvider(LocalNavigator provides navigator, LocalProviders provides providers) {
         val c = Sonivo.colors
         val full = has(fullScreen)
+        // The keyboard covers the player bar and tabs, so pages only make room for the part of it that reaches further up.
+        var bar by remember { mutableIntStateOf(0) }
+        val covered = with(androidx.compose.ui.platform.LocalDensity.current) { (if (full) 0 else bar).toDp() }
         Box(Modifier.fillMaxSize().background(c.background)) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).then(if (has(edgeToEdge)) Modifier else Modifier.statusBarsPadding()).then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)))) {
+                Box(Modifier.weight(1f).then(if (has(edgeToEdge)) Modifier else Modifier.statusBarsPadding()).then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))).consumeWindowInsets(PaddingValues(bottom = covered))) {
                     NavHost(controller, Route.Splash, enterTransition = { fadeIn(tween(150)) }, exitTransition = { fadeOut(tween(100)) }, popEnterTransition = { fadeIn(tween(150)) }, popExitTransition = { fadeOut(tween(100)) }) {
                         graph(controller, navigator, { speed = true }, { timer = true })
                     }
                 }
                 if (!full) {
                     val hideTabs = has(settingsPages)
-                    Column(Modifier.background(if (c.isDark) c.deepBg else c.background).navigationBarsPadding()) {
+                    Column(Modifier.onSizeChanged { bar = it.height }.background(if (c.isDark) c.deepBg else c.background).navigationBarsPadding()) {
                         Box(Modifier.fillMaxWidth().background(c.background)) { MiniPlayer() }
                         if (!hideTabs) BottomBar(tab) { t -> if (t == tab) controller.popToTab(t) else { tab = t; controller.openTab(t) } }
                     }
@@ -119,7 +122,7 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
 }
 
 /** Each tab keeps its own back stack. */
-private fun NavHostController.openTab(t: Tab) = navigate(t.route) { popUpTo(graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+private fun NavHostController.openTab(t: Tab) = navigate(t.route) { popUpTo<Route.Home> { saveState = true }; launchSingleTop = true; restoreState = true }
 private fun NavHostController.popToTab(t: Tab) { if (!popBackStack(t.route, false)) openTab(t) }
 
 private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator, onSpeed: () -> Unit, onTimer: () -> Unit) {

@@ -54,12 +54,13 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
 
     override suspend fun ensureTracks(seriesId: String): Result<Unit> = attempt {
         var series = dao.seriesNow(seriesId)
-        val have = dao.trackCount(seriesId)
-        // New podcast episodes appear any time; other series only change with a sync.
-        val changing = series?.kind == SeriesKind.PODCAST
-        if (have > 0 && have >= (series?.trackCount ?: 0) && !changing) return@attempt
+        // Found by searching: only the track was stored so far.
         if (series == null) manager.series(seriesId)?.let { remember(listOf(it)); series = dao.seriesNow(seriesId) }
-        try { dao.replaceTracks(seriesId, manager.tracks(seriesId).map { it.toEntity() }) } catch (e: IOException) { if (have == 0) throw e }
+        val have = dao.trackCount(seriesId)
+        // New podcast episodes appear any time. An unknown size means that maybe only a search result is stored.
+        val complete = have > 0 && series != null && series!!.trackCount in 1..have && series!!.kind != SeriesKind.PODCAST
+        if (complete) return@attempt
+        try { dao.replaceTracks(seriesId, manager.tracks(seriesId).map { it.toEntity() }) } catch (e: IOException) { if (have == 0) throw e } catch (e: CatalogException) { if (have == 0) throw e }
     }
 
     /** Keeps found series for their pages without putting them on the home page. */
@@ -72,11 +73,11 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
         Artist(s.artistId, s.artistName, when (s.kind) { SeriesKind.AUDIOBOOK -> "Author"; SeriesKind.PODCAST -> "Publisher"; SeriesKind.STATION -> "Radio"; SeriesKind.SERIES -> "Speaker"; else -> "Artist" }, s.artworkUrl).toEntity()
     }
 
-    override suspend fun loadMore(categoryId: String, page: Int): Result<Boolean> = attempt {
+    override suspend fun loadMore(categoryId: String, page: Int): Result<CategoryPage> = attempt {
         val p = manager.browse(categoryId, page)
         remember(p.series, 1_000_000 + page * 1_000)
         dao.putLinks(p.series.map { SeriesCategoryEntity(it.id, categoryId) })
-        p.hasMore
+        CategoryPage(p.hasMore, p.incomplete)
     }
 
     /** Runs to its end even when the screen that asked for it is closed: the first sync starts on the splash screen. */
@@ -86,37 +87,43 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
         sync.value = SyncState(running = true)
         val result = attempt {
             val enabled = manager.enabled()
-            if (enabled.isEmpty()) { dao.replaceHome(emptySet(), emptySet(), emptyList(), emptyList(), emptyList(), emptyList()); throw CatalogException("No audio source is connected.") }
+            if (enabled.isEmpty()) { dao.replaceHome(emptySet(), emptySet(), emptySet(), emptyMap(), emptyList(), emptyList(), emptyList(), emptyList()); throw CatalogException("No audio source is connected.") }
             val loaded = AtomicInteger()
             val answers = manager.home { n -> loaded.addAndGet(n).let { sync.value = SyncState(true, it, it) } }
             val parts = answers.mapNotNull { it.getOrNull() }
             if (parts.isEmpty()) throw answers.first().exceptionOrNull()!!
             // Series of all sources take turns, so none fills the home page alone.
             val series = ProviderManager.interleave(parts.map { it.series })
-            if (series.isEmpty()) throw CatalogException("The catalog is empty")
             val named = parts.flatMap { it.artists }.map { it.toEntity() }
             dao.replaceHome(
-                enabled.map { it.info.id }.toSet(), parts.map { it.provider.id }.toSet(), parts.flatMap { it.categories }.distinctBy { it.id }.mapIndexed { i, c -> c.toEntity(i) },
+                enabled.map { it.info.id }.toSet(), parts.map { it.provider.id }.toSet(), parts.flatMap { it.keepSeries }.toSet(), parts.associate { it.provider.id to it.keepCategories }, parts.flatMap { it.categories }.distinctBy { it.id }.mapIndexed { i, c -> c.toEntity(i) },
                 (named + artistsOf(series)).distinctBy { it.id }, series.mapIndexed { i, s -> s.toEntity(i) }, series.flatMap { s -> s.categoryIds.map { SeriesCategoryEntity(s.id, it) } },
             )
+            // Every podcast host was unreachable, for example: that was no successful sync.
+            if (series.isEmpty() && parts.any { it.keepSeries.isNotEmpty() || it.keepCategories.isNotEmpty() }) throw IOException("No source delivered anything")
             settings.update { it.copy(lastSyncAt = System.currentTimeMillis()) }
+            // Nothing to show although a source failed: that failure is the reason, not an empty catalog.
+            if (dao.seriesCount(enabled.map { it.info.id }.toSet()) == 0) answers.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         }
         sync.value = SyncState(false, sync.value.done, sync.value.total, result.exceptionOrNull()?.let(::describe))
         result
     }
 
-    override suspend fun isEmpty() = dao.seriesCount() == 0
-    override suspend fun clearMetadata() { dao.clearCategories(); manager.enabled().forEach { dao.leaveHome(it.info.id) }; dao.tidy(); settings.update { it.copy(lastSyncAt = 0) } }
+    override suspend fun isEmpty() = dao.seriesCount(manager.enabled().map { it.info.id }.toSet()) == 0
+    override suspend fun tidy() = dao.tidy()
+    override suspend fun clearMetadata() = refreshLock.withLock { dao.replaceHome(emptySet(), emptySet(), emptySet(), emptyMap(), emptyList(), emptyList(), emptyList(), emptyList()); dao.tidy(); settings.update { it.copy(lastSyncAt = 0) }; Unit }
 
     override suspend fun search(request: SearchRequest, provider: String?): SearchOutcome {
         val s = settings.settings.first()
         fun fits(id: String, language: ContentLanguage, type: AudioType) = visible(id, language, s) && (provider == null || provider == id) && (request.language == null || language == request.language) && (request.type == AudioType.ALL || type == request.type)
-        val known = if (request.page > 0) NOTHING else local(request.query, 60)
+        val known = if (request.page > 0) NOTHING else local(request.query, 500)
         val remote = manager.search(request, provider)
         dao.putTracks(remote.results.tracks.map { it.toEntity() })
         remember(remote.results.series)
+        dao.addArtists(remote.results.tracks.distinctBy { it.artistId }.map { Artist(it.artistId, it.artistName, when (it.kind) { TrackKind.RADIO -> "Radio"; TrackKind.DISCOURSE -> "Speaker"; else -> "Artist" }, it.artworkUrl).toEntity() })
         val series = (known.series + remote.results.series).distinctBy { it.id }.filter { fits(it.providerId, it.language, typeOf(it.kind)) }
-        val tracks = (known.tracks + remote.results.tracks).distinctBy { it.id }.filter { fits(it.providerId, it.language, typeOf(it.kind)) }
+        // Stored titles are limited, so a long podcast can't push out what the sources found.
+        val tracks = (known.tracks.filter { fits(it.providerId, it.language, typeOf(it.kind)) }.take(60) + remote.results.tracks.filter { fits(it.providerId, it.language, typeOf(it.kind)) }).distinctBy { it.id }
         return remote.copy(results = SearchResults(tracks, series, if (request.type == AudioType.ALL && provider == null) known.artists else emptyList()))
     }
 

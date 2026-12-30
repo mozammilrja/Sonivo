@@ -3,6 +3,9 @@ package com.sonivo.core.network
 import java.io.IOException
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ProxySelector
+import java.net.URI
 import java.net.UnknownHostException
 import okhttp3.Dns
 import okhttp3.HttpUrl
@@ -23,11 +26,16 @@ class UrlPolicy(private val testHost: String = "") {
         if (!url.isHttps) throw UnsafeUrlException("Only secure (HTTPS) addresses are allowed")
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw UnsafeUrlException("Addresses with a password are not allowed")
         if (url.host == "localhost" || url.host.endsWith(".localhost") || url.host.endsWith(".local") || url.host.endsWith(".internal") || '.' !in url.host && ':' !in url.host) throw UnsafeUrlException("Addresses in a local network are not allowed")
-        if (url.host.matches(Regex("[0-9.]+")) || ':' in url.host) InetAddress.getByName(url.host).let { if (!isPublic(it)) throw UnsafeUrlException("Addresses in a local network are not allowed") }
+        if (url.host.matches(Regex("[0-9.]+"))) {
+            // Read here instead of by InetAddress, which would send a malformed number to the name server.
+            val parts = url.host.split('.').map { it.toIntOrNull() ?: -1 }
+            if (parts.size != 4 || parts.any { it !in 0..255 }) throw UnsafeUrlException("Not a valid address")
+            if (!isPublic(InetAddress.getByAddress(ByteArray(4) { parts[it].toByte() }))) throw UnsafeUrlException("Addresses in a local network are not allowed")
+        } else if (':' in url.host && !isPublic(InetAddress.getByName(url.host))) throw UnsafeUrlException("Addresses in a local network are not allowed")
         return url
     }
 
-    fun isAllowed(url: String?) = url != null && try { check(url); true } catch (_: UnsafeUrlException) { false }
+    fun isAllowed(url: String?) = url != null && try { check(url); true } catch (_: IOException) { false }
 
     /** Many feeds still say http:// although the host also speaks HTTPS. Null when the address can't be used. */
     fun secured(url: String?): String? {
@@ -40,10 +48,15 @@ class UrlPolicy(private val testHost: String = "") {
     val dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
             val all = Dns.SYSTEM.lookup(hostname)
-            if (hostname == testHost) return all
+            if (hostname == testHost || isProxy(hostname)) return all
             return all.filter(::isPublic).ifEmpty { throw UnknownHostException("$hostname has no public address") }
         }
     }
+
+    /** Company and school networks route everything through a proxy, which itself has a local address. */
+    private fun isProxy(host: String) = try {
+        ProxySelector.getDefault()?.select(URI("https://example.com/")).orEmpty().any { (it.address() as? InetSocketAddress)?.hostString == host }
+    } catch (_: RuntimeException) { false }
 
     companion object {
         fun isPublic(a: InetAddress): Boolean {

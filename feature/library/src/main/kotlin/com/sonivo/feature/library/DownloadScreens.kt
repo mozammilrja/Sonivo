@@ -38,7 +38,7 @@ class DownloadsViewModel @Inject constructor(private val downloads: DownloadRepo
     fun retryAll() = go { retryFailed() }
 }
 
-private enum class DownloadFilter(val label: String) { ALL("All"), DISCOURSES("Discourses"), MUSIC("Music") }
+private enum class DownloadFilter(val label: String) { ALL("All"), DISCOURSES("Spoken"), MUSIC("Music") }
 
 @Composable
 fun DownloadsScreen(vm: DownloadsViewModel = hiltViewModel()) {

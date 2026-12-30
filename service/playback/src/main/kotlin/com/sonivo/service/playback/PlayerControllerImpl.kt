@@ -11,7 +11,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.sonivo.core.model.*
-import com.sonivo.data.download.TrackUnavailableException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,7 +43,7 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun connection(): Deferred<MediaController> = controller ?: scope.async {
         val c = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java)))
-            .setListener(object : MediaController.Listener { override fun onDisconnected(controller: MediaController) { this@PlayerControllerImpl.controller = null } }).buildAsync().await()
+            .setListener(object : MediaController.Listener { override fun onDisconnected(controller: MediaController) { if (ready() === controller) this@PlayerControllerImpl.controller = null } }).buildAsync().await()
         c.addListener(object : Player.Listener { override fun onEvents(player: Player, events: Player.Events) = publish(c) })
         publish(c)
         c
@@ -54,6 +53,18 @@ class PlayerControllerImpl @Inject constructor(
 
     private var queueKey: Any? = null
     private var queue: List<AudioTrack> = emptyList()
+    private var followingKey: Any? = null
+    private var following: List<Int> = emptyList()
+
+    /** What really comes next, also in shuffle order. */
+    private fun following(c: MediaController): List<Int> {
+        val key = Triple(c.currentTimeline, c.currentMediaItemIndex, c.shuffleModeEnabled)
+        if (key == followingKey) return following
+        followingKey = key
+        var i = c.currentMediaItemIndex
+        following = if (c.mediaItemCount == 0) emptyList() else buildList { while (size < c.mediaItemCount) { i = c.currentTimeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled); if (i == C.INDEX_UNSET) break; add(i) } }
+        return following
+    }
 
     private fun publish(c: MediaController) {
         val timeline = c.currentTimeline
@@ -65,14 +76,14 @@ class PlayerControllerImpl @Inject constructor(
             isBuffering = c.playWhenReady && (recovering || c.playbackState == Player.STATE_BUFFERING),
             error = c.playerError?.takeIf { !recovering }?.let(::describe),
             durationMs = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: track?.durationMs ?: 0,
-            speed = c.playbackParameters.speed, shuffle = c.shuffleModeEnabled, repeat = PlaybackService.repeatOf(c.repeatMode), queue = queue, index = c.currentMediaItemIndex.takeIf { track != null } ?: -1,
+            speed = c.playbackParameters.speed, shuffle = c.shuffleModeEnabled, repeat = PlaybackService.repeatOf(c.repeatMode), queue = queue, index = c.currentMediaItemIndex.takeIf { track != null } ?: -1, following = following(c),
         )
     }
 
-    private fun describe(e: PlaybackException): String = when (e.errorCode) {
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Stream interrupted due to a temporary server or network error."
-        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FAILED -> "This audio format can't be played on your device."
-        else -> if (generateSequence<Throwable>(e) { it.cause }.any { it is TrackUnavailableException || it is com.sonivo.core.network.UnexpectedContentException || it is com.sonivo.core.network.UnsafeUrlException }) "This audio is currently unavailable from its source." else "Stream interrupted due to a temporary server or network error."
+    private fun describe(e: PlaybackException): String = when {
+        bridge.unavailable -> "This audio is currently unavailable from its source."
+        e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED -> "This audio format can't be played on your device."
+        else -> "Stream interrupted due to a temporary server or network error."
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -94,13 +105,14 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
     override fun togglePlay() = run { c ->
-        if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause() else {
+        if (c.isPlaying || (c.playWhenReady && (c.playbackState == Player.STATE_BUFFERING || bridge.recovering.value))) c.pause() else {
             if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition(c.currentMediaItemIndex)
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()
         }
     }
-    override fun next() = run { it.seekToNext() }
+    /** By position: right after a new queue was set, the controller doesn't know yet that "next" is allowed and would ignore it. */
+    override fun next() = run { if (it.hasNextMediaItem()) it.seekToDefaultPosition(it.nextMediaItemIndex) else it.seekToNext() }
     override fun previous() = run { it.seekToPrevious() }
     override fun seekTo(ms: Long) = run { if (it.isCurrentMediaItemSeekable) it.seekTo(ms) }
     override fun seekBy(deltaMs: Long) = run { c -> if (c.isCurrentMediaItemSeekable) c.seekTo((c.currentPosition + deltaMs).coerceIn(0, c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
@@ -118,7 +130,7 @@ class PlayerControllerImpl @Inject constructor(
     override fun skipToQueueIndex(index: Int) = run { it.seekToDefaultPosition(index); if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() }
     override fun moveQueueItem(from: Int, to: Int) = run { it.moveMediaItem(from, to) }
     override fun removeQueueItem(index: Int) = run { it.removeMediaItem(index) }
-    override fun clearUpNext() = run { c -> if (c.currentMediaItemIndex + 1 < c.mediaItemCount) c.removeMediaItems(c.currentMediaItemIndex + 1, c.mediaItemCount) }
+    override fun clearUpNext() = run { c -> if (c.shuffleModeEnabled) following(c).sortedDescending().forEach(c::removeMediaItem) else if (c.currentMediaItemIndex + 1 < c.mediaItemCount) c.removeMediaItems(c.currentMediaItemIndex + 1, c.mediaItemCount) }
     override fun setSleepTimer(minutes: Int) { bridge.sleepTimer.value = SleepTimerState.Until(System.currentTimeMillis() + minutes * 60_000L, minutes) }
     override fun sleepAtEndOfTrack() { bridge.sleepTimer.value = SleepTimerState.EndOfTrack }
     override fun cancelSleepTimer() { bridge.sleepTimer.value = SleepTimerState.Off }

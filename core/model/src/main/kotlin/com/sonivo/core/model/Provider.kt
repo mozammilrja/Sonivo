@@ -25,7 +25,13 @@ enum class AudioType(val label: String) { ALL("All audio"), SPOKEN("Spoken"), MU
 
 data class SearchRequest(val query: String, val type: AudioType = AudioType.ALL, val language: ContentLanguage? = null, val page: Int = 0)
 
-data class ProviderPage(val series: List<AudioSeries> = emptyList(), val tracks: List<AudioTrack> = emptyList(), val hasMore: Boolean = false)
+data class ProviderPage(val series: List<AudioSeries> = emptyList(), val tracks: List<AudioTrack> = emptyList(), val hasMore: Boolean = false, /** Part of the sources did not answer. */ val incomplete: Boolean = false)
+
+/**
+ * The start page of a source. When only a part could be loaded, [keepSeries] and [keepCategories] name what failed, so that its stored
+ * titles stay instead of disappearing.
+ */
+data class ProviderHome(val series: List<AudioSeries>, val keepSeries: Set<String> = emptySet(), val keepCategories: Set<String> = emptySet())
 
 /**
  * One source of audio. Ids are the provider's own; [ProviderManager] makes them unique across sources.
@@ -36,7 +42,7 @@ interface AudioProvider {
     val access: ProviderAccess get() = ProviderAccess.Ready
     suspend fun categories(): List<AudioCategory>
     /** The series Sonivo starts with. [AudioSeries.categoryIds] sorts them into categories. */
-    suspend fun home(): List<AudioSeries>
+    suspend fun home(): ProviderHome
     suspend fun browse(categoryId: String, page: Int): ProviderPage = ProviderPage()
     suspend fun series(id: String): AudioSeries?
     suspend fun tracks(seriesId: String): List<AudioTrack>

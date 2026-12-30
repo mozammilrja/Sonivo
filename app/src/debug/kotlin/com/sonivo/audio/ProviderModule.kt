@@ -26,16 +26,21 @@ private class OffByDefault(p: AudioProvider) : AudioProvider by p { override val
 class SampleProvider @Inject constructor(@ApplicationContext context: Context) : AudioProvider by MockProvider(context) {
     private val mock = MockProvider(context)
     @Volatile var failStreams = false
-    override suspend fun resolveStream(trackId: String): StreamResult = if (failStreams) StreamResult.Available("https://sonivo.invalid/unreachable") else mock.resolveStream(trackId)
+    /** Tests can put their own address behind a track. */
+    val streams = java.util.concurrent.ConcurrentHashMap<String, () -> StreamResult>()
+    @Volatile var failCatalog = false
+    override suspend fun home() = if (failCatalog) throw java.io.IOException("Switched off by a test") else mock.home()
+    override suspend fun search(request: com.sonivo.core.model.SearchRequest) = if (failCatalog) throw java.io.IOException("Switched off by a test") else mock.search(request)
+    override suspend fun resolveStream(trackId: String): StreamResult = streams[trackId]?.invoke() ?: if (failStreams) StreamResult.Available("https://sonivo.invalid/unreachable") else mock.resolveStream(trackId)
 }
 
 @Module
 @InstallIn(SingletonComponent::class)
 object ProviderModule {
     @Provides @Singleton fun policy() = UrlPolicy("127.0.0.1")
-    @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy), policy, feeds)
+    @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy, pauseMs = 50, parallel = 4), policy, feeds)
     @Provides fun subscriptions(p: PodcastProvider): PodcastSubscriptions = p
     /** Debug builds start with the sample catalog; the real sources can be switched on under Audio Sources. */
     @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider, sample: SampleProvider) =
-        (listOf<AudioProvider>(sample) + onlineProviders(client, policy, podcasts).map(::OffByDefault)).let { l -> ProviderRegistry { l } }
+        (listOf<AudioProvider>(sample) + onlineProviders(client, policy, podcasts, all = true).map(::OffByDefault)).let { l -> ProviderRegistry { l } }
 }

@@ -1,6 +1,37 @@
 # Security audit
 
-30 December 2026, version 1.0.0, merged release manifest and release APK.
+## Version 1.1.0, 30 December 2026
+Automated and code review of the release build. No external penetration test.
+
+### Fixed
+| Finding | Fix |
+|---|---|
+| Guava 33.3.1 has a known vulnerability, CVE-2026-102554 (CVSS 8.2) | Raised to 33.7.2. A new OSV scan of the 230 release libraries finds nothing |
+| A damaged or hostile podcast feed could keep the phone busy (nested entities behind a comment, slow patterns, endless answers) | Document types are refused before parsing; size, time and pattern limits; tests with hostile feeds |
+| Redirects to addresses in the home network were refused only after connecting | Every target is checked before the connection |
+| Podcast ids, visible to connected apps, could be reversed to private feed addresses | One-way SHA-256 ids |
+| Feed address, token and client id of unapproved sources were compiled into the release | Left out by the build; checked by `verify-release.sh` |
+| Apps with notification access could browse history, likes and playlists | They can only see and control what is playing |
+| After a failed connection the log could name the server of the audio or cover | Media3 only logs errors, without their causes; tested |
+| `verify-release.sh` passed even with sample content in the APK | Rewritten; run against a debug APK it reports seven failures |
+| The release asked for the data sync service without needing it | Permission and service removed |
+
+### Checked
+| Area | Result |
+|---|---|
+| Merged manifest | Exported: launcher activity, playback service, media button receiver, two widget receivers. All others are not exported or guarded by a system permission. No cleartext traffic, no debug flag |
+| Secrets | None in the 26 commits of the history, the working tree, the APK or the code in the AAB. Searched for keys, tokens, passwords and certificate files |
+| Addresses | Audio and covers may come from any public HTTPS host. Plain HTTP, embedded passwords and local addresses are refused, also after redirects and name lookup (`UrlPolicy`) |
+| Log | No titles, addresses or search words, also with a real podcast in the release build |
+| Other apps | A separate intruder app gets nothing |
+| Licences | 228 Apache 2.0, 2 BSD 3-Clause ([register](RIGHTS_REGISTER.md)) |
+
+### Remaining
+- A private podcast address with a personal key is stored unencrypted in the app's private database, and is part of the encrypted backup.
+- Feeds and covers come from hosts the listener doesn't choose one by one; those see the IP address.
+
+## Version 1.0.0
+30 December 2026, merged release manifest and release APK.
 
 ## Fixed in this audit
 | Finding | Fix |
@@ -28,7 +59,7 @@
 - One log statement in the app's code, without user data. A device test plays and searches, then finds no titles or search words in the app's log.
 - Git history: no keys, certificates, passwords or tokens. The throwaway signing keys were never in the project.
 - Database, settings and downloads are in private storage; download file names are hashes, so a source cannot choose a path.
-- Audio and artwork addresses must be on the configured host.
+- Audio and artwork addresses had to be on the configured host (changed in 1.1.0, see above).
 - Permissions: network, playback, downloads, notifications, audio settings, and boot (WorkManager). No microphone, contacts, location or shared storage.
 
 ## Remaining
@@ -36,4 +67,4 @@
 - Android 8 and 9 pass media buttons on without naming the caller, so such calls are accepted there. Not tested on those versions.
 - A feed token would be readable inside the APK. Use a revocable, low-privilege one, or a server.
 - The database is not encrypted beyond Android's own storage encryption. That is proportionate for this data.
-- No external penetration test or dependency vulnerability scan was done.
+- No external penetration test was done.

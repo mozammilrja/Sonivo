@@ -13,6 +13,6 @@ internal fun JsonElement?.texts(): List<String> = when (this) { is JsonPrimitive
 internal fun JsonElement?.list(): List<JsonObject> = (this as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 internal fun JsonElement?.obj(): JsonObject? = this as? JsonObject
 
-internal fun plain(html: String): String = html.replace(Regex("(?i)<(br|/p|/div)[^>]*>"), "\n").replace(Regex("<[^>]{0,2000}>"), "")
+internal fun plain(html: String): String = html.replace("\r", "").replace(Regex("(?i)</?(?:br|p|div|li)(?:\\s[^<>]{0,300})?/?>"), "\n").replace(Regex("<[^<>]{0,1000}>"), "")
     .replace("&nbsp;", " ").replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-    .replace(Regex("[ \\t]+"), " ").replace(Regex("\\s*\\n\\s*"), "\n").trim()
+    .replace(Regex("[ \\t]+"), " ").replace(Regex(" ?\\n[ \\n]*"), "\n").trim()

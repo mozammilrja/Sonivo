@@ -19,6 +19,9 @@ val signing = Properties().apply {
 /** Provider settings come from ~/.gradle/gradle.properties, -P or the environment, never from the repository (docs/API_INTEGRATION.md). */
 fun setting(name: String, default: String = "") = providers.gradleProperty(name).orElse(providers.environmentVariable(name)).getOrElse(default)
 
+/** Sources that may be part of a release, see app/approved-sources.properties. */
+val approvedSources = Properties().apply { file("approved-sources.properties").inputStream().use(::load) }.filterValues { it == "yes" }.keys.map { it.toString() }.sorted()
+
 android {
     namespace = "com.sonivo.audio"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -31,6 +34,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
         buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
+        buildConfigField("String", "APPROVED_SOURCES", "\"*\"")
         buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${setting("SONIVO_JAMENDO_CLIENT_ID")}\"")
         buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")
         buildConfigField("boolean", "OSHOWORLD_DOWNLOADS", setting("SONIVO_OSHOWORLD_DOWNLOADS_PERMITTED", "false"))
@@ -47,6 +51,10 @@ android {
         debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
         release {
             isMinifyEnabled = true
+            buildConfigField("String", "APPROVED_SOURCES", "\"${approvedSources.joinToString(",")}\"")
+            // Private addresses, tokens and ids of sources that aren't approved must not end up in the APK.
+            if ("jamendo" !in approvedSources) buildConfigField("String", "JAMENDO_CLIENT_ID", "\"\"")
+            if ("oshoworld" !in approvedSources) { buildConfigField("String", "OSHOWORLD_FEED_URL", "\"\""); buildConfigField("String", "OSHOWORLD_TOKEN", "\"\""); buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"https://oshoworld.com/\"") }
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
@@ -54,6 +62,11 @@ android {
         // Production behaviour with the staging feed; signed with the debug key so it can be installed for testing.
         create("staging") {
             initWith(getByName("release"))
+            buildConfigField("String", "APPROVED_SOURCES", "\"*\"")
+            buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${setting("SONIVO_JAMENDO_CLIENT_ID")}\"")
+            buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
+            buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
+            buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
             signingConfig = signingConfigs.getByName("debug")
@@ -95,6 +108,7 @@ dependencies {
     implementation(libs.coil.network)
     implementation(libs.coil.compose)
     implementation(libs.okhttp)
+    constraints { implementation(libs.guava) { because("CVE-2026-102554 in the version Media3 asks for") } }
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
@@ -103,4 +117,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.uiautomator)
+    androidTestImplementation(libs.okhttp.mockwebserver)
 }
