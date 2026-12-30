@@ -26,9 +26,9 @@ A free, open-source Android player for discourses, music and meditation, in Hind
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Home" width="30%">
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Player" width="30%">
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Series" width="30%">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Search" width="30%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Music player" width="30%">
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Library" width="30%">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Player in the light theme" width="30%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Home in the light theme" width="30%">
 
 <sub>Debug build with the sample catalog</sub>
 </div>

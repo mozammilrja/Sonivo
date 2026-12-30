@@ -30,6 +30,7 @@ class ScreenTourTest {
         }
         val empty = runBlocking { app.playlists().create("Evening Silence") }
         runBlocking { app.downloads().enqueue(listOf(hindi[0].id, music[0].id)) }
+        until("downloads", 40_000) { runBlocking { app.downloads().downloads().first() }.count { it.status == DownloadStatus.COMPLETED } == 2 }; rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle() // the message about it is over
         onMain { app.player().play(hindi, 11, hindi[0].seriesTitle) }; until("playing") { app.player().state.value.isPlaying }
         screen("002_home", Route.Home, "Jump back in"); listOf("Hindi" to "003", "English" to "004", "Music" to "005", "Meditation" to "006").forEach { (l, n) -> rule.onNode(hasText(l) and isSelectable()).performScrollTo().performClick(); rule.waitForIdle(); Thread.sleep(200); shot("${n}_home_${l.lowercase()}") }
         rule.onNode(hasText("All") and isSelectable()).performScrollTo().performClick()
