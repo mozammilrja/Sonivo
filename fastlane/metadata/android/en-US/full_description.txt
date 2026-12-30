@@ -1,0 +1,22 @@
+Sonivo is a free and open-source player for spoken discourses, music and meditation, in Hindi and English.
+
+PLAYBACK
+- Background playback with notification, lock screen and headset controls
+- Speed, sleep timer, queue, shuffle and repeat
+- Overlapping crossfade between music tracks, equalizer
+- Continues where you stopped, even after a restart
+
+FINDING AUDIO
+- Categories, series and artists
+- Search in Hindi, English and transliterated spelling
+
+YOUR LIBRARY
+- Likes, history and playlists
+- Downloads for offline listening, where the audio source permits them
+- Two home screen widgets, light and dark theme
+
+PRIVATE
+- No account, no analytics, no advertising
+- Your library stays on your device
+
+Sonivo is independent and not affiliated with any Osho organisation. It needs a connected audio source; this version contains none.
