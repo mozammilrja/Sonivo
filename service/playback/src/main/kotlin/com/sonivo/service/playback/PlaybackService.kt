@@ -1,0 +1,276 @@
+package com.sonivo.service.playback
+
+import android.app.PendingIntent
+import android.media.AudioManager
+import android.os.Bundle
+import androidx.annotation.OptIn
+import androidx.media3.common.*
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.*
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.ListenableFuture
+import com.sonivo.core.model.*
+import com.sonivo.data.download.AudioSource
+import com.sonivo.data.download.TrackUnavailableException
+import dagger.hilt.android.AndroidEntryPoint
+import java.io.IOException
+import javax.inject.Inject
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.guava.future
+
+@OptIn(UnstableApi::class)
+@AndroidEntryPoint
+class PlaybackService : MediaLibraryService() {
+    @Inject lateinit var source: AudioSource
+    @Inject lateinit var catalog: CatalogRepository
+    @Inject lateinit var library: LibraryRepository
+    @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var connectivity: Connectivity
+    @Inject lateinit var bridge: PlaybackBridge
+    @Inject lateinit var tree: BrowseTree
+
+    private val scope = MainScope()
+    private val effects = AudioEffects()
+    private lateinit var player: ExoPlayer
+    private lateinit var session: MediaLibrarySession
+    private var settings = UserSettings()
+    private var liked = false
+    private var retry: Job? = null
+    private var attempts = 0
+    private var skipped = 0
+    private var restored: Job? = null
+    /** The current track followed another one by itself, so it may fade in. */
+    private var advanced = false
+    private lateinit var crossfader: Crossfader
+    private var savedQueue: List<String>? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(source.playback))
+            .setAudioAttributes(attributes(speech = false), true)
+            .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSeekBackIncrementMs(PlaybackRules.REWIND_MS).setSeekForwardIncrementMs(PlaybackRules.FORWARD_MS)
+            .setMaxSeekToPreviousPositionMs(PlaybackRules.RESTART_THRESHOLD_MS).build()
+        player.addListener(Events())
+        crossfader = Crossfader(bridge.crossfading) { ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(source.playback)).setAudioAttributes(attributes(speech = false), false).build().also { it.audioSessionId = player.audioSessionId } }
+        val open = packageManager.getLaunchIntentForPackage(packageName)?.putExtra(EXTRA_OPEN_PLAYER, true)
+            ?.let { PendingIntent.getActivity(this, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+        session = MediaLibrarySession.Builder(this, player, Callback()).apply { open?.let(::setSessionActivity) }.build()
+        setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_sonivo) })
+        effects.attach(player.audioSessionId)
+        bridge.serviceRunning.value = true
+
+        restored = scope.launch {
+            val saved = resumption() ?: return@launch
+            if (player.mediaItemCount == 0) player.setMediaItems(saved.mediaItems, saved.startIndex, saved.startPositionMs)
+        }
+        scope.launch { settingsRepository.settings.collect { settings = it; applySettings() } }
+        scope.launch { bridge.sleepTimer.collectLatest { applySettings(); if (it is SleepTimerState.Until) runTimer(it) } }
+        scope.launch { bridge.preferredDevice.collect { id -> player.setPreferredAudioDevice(getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }) } }
+        scope.launch { while (true) { delay(SAVE_EVERY_MS); if (player.isPlaying) save() } }
+        scope.launch { while (true) { delay(100); if (player.isPlaying || crossfader.active) fade() } }
+    }
+
+    private fun attributes(speech: Boolean) = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(if (speech) C.AUDIO_CONTENT_TYPE_SPEECH else C.AUDIO_CONTENT_TYPE_MUSIC).build()
+    private val current get() = MediaItems.track(player.currentMediaItem)
+
+    private fun applySettings() {
+        val discourse = current?.kind == TrackKind.DISCOURSE
+        val speed = PlaybackRules.speedFor(current, settings.discourseSpeed)
+        if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+        player.skipSilenceEnabled = settings.skipSilence && discourse
+        // Pausing at the end of an item is how "end of track", "no autoplay" and "no gapless" get their moment to act.
+        player.pauseAtEndOfMediaItems = bridge.sleepTimer.value == SleepTimerState.EndOfTrack || !settings.autoplayNext || !settings.gapless
+        effects.apply(settings)
+        if (settings.crossfadeSec == 0 && !crossfader.active && bridge.sleepTimer.value !is SleepTimerState.Until) player.volume = 1f
+    }
+
+    private fun fade() {
+        val timer = (bridge.sleepTimer.value as? SleepTimerState.Until)?.let { ((it.endsAt - System.currentTimeMillis()) / TIMER_FADE_MS.toFloat()).coerceIn(0.02f, 1f) } ?: 1f
+        val fadeMs = settings.crossfadeSec * 1000L
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { MediaItems.track(player.getMediaItemAt(it)) }
+        val blend = fadeMs > 0 && current?.kind == TrackKind.MUSIC && next?.kind == TrackKind.MUSIC && player.repeatMode != Player.REPEAT_MODE_ONE && !player.pauseAtEndOfMediaItems && player.duration > fadeMs * 2 + 1_000
+        if (crossfader.tick(player, fadeMs, blend, timer) { finished(current) }) return
+        val v = minOf(timer, PlaybackRules.fadeVolume(player.currentPosition, player.duration, if (current?.kind == TrackKind.MUSIC) fadeMs else 0, fadeIn = advanced, fadeOut = blend))
+        if (player.volume != v) player.volume = v
+    }
+
+    private suspend fun runTimer(t: SleepTimerState.Until) {
+        delay((t.endsAt - System.currentTimeMillis()).coerceAtLeast(0))
+        player.pause()
+        bridge.sleepTimer.value = SleepTimerState.Off
+        player.volume = 1f
+    }
+
+    private fun save() {
+        val track = current ?: return
+        val position = player.currentPosition
+        val duration = player.duration.takeIf { it > 0 } ?: track.durationMs
+        val ids = (0 until player.mediaItemCount).map { MediaItems.track(player.getMediaItemAt(it))?.id ?: player.getMediaItemAt(it).mediaId }
+        // The queue itself is only written when it changed; the position is one small row.
+        val queueChanged = ids != savedQueue
+        savedQueue = ids
+        val snapshot = PlaybackSnapshot(ids, player.currentMediaItemIndex, position, MediaItems.context(player.currentMediaItem), player.shuffleModeEnabled, repeatOf(player.repeatMode))
+        val started = player.playbackState != Player.STATE_IDLE
+        appScope.launch {
+            if (started) library.recordProgress(track.id, position, duration)
+            library.savePlayback(snapshot, queueChanged)
+        }
+        publish()
+    }
+
+    private fun publish() {
+        val t = current
+        val d = player.duration.takeIf { it > 0 } ?: t?.durationMs ?: 0
+        bridge._nowPlaying.value = t?.let { NowPlaying(it, player.isPlaying, if (d > 0) (player.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f) }
+    }
+
+    private suspend fun resumption(): MediaSession.MediaItemsWithStartPosition? {
+        val s = library.loadPlayback() ?: return null
+        val tracks = catalog.tracksByIds(s.trackIds)
+        if (tracks.isEmpty()) return null
+        // Tracks may have left the catalog meanwhile; find the current one again.
+        val index = tracks.indexOfFirst { it.id == s.trackIds[s.index] }
+        player.shuffleModeEnabled = s.shuffle
+        player.repeatMode = repeatMode(s.repeat)
+        return MediaSession.MediaItemsWithStartPosition(tracks.map { MediaItems.of(this, it, s.contextTitle) }, index.coerceAtLeast(0), if (index >= 0) s.positionMs else 0)
+    }
+
+    private inner class Events : Player.Listener {
+        private var likeJob: Job? = null
+        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            retry?.cancel(); bridge.recovering.value = false; attempts = 0
+            val t = current
+            player.setAudioAttributes(attributes(t?.kind == TrackKind.DISCOURSE), true)
+            advanced = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || crossfader.handingOver
+            if (!crossfader.handingOver) { crossfader.stop(); player.volume = 1f }
+            applySettings()
+            likeJob?.cancel()
+            likeJob = scope.launch { if (t != null) library.isLiked(t.id).collect { liked = it; updateButtons() } }
+            save()
+        }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { attempts = 0; skipped = 0; bridge.recovering.value = false }; save() }
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            // The finished track is marked complete before the next one takes over.
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) finished(MediaItems.track(old.mediaItem)) else { if (reason == Player.DISCONTINUITY_REASON_SEEK && !crossfader.handingOver) crossfader.stop(); publish() }
+        }
+        override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) { finished(current); publish() } }
+        override fun onAudioSessionIdChanged(id: Int) = effects.attach(id)
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) crossfader.stop()
+            if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
+            when {
+                bridge.sleepTimer.value == SleepTimerState.EndOfTrack -> bridge.sleepTimer.value = SleepTimerState.Off
+                !settings.autoplayNext -> Unit
+                else -> scope.launch { delay(1_200); player.play() } // gapless is off: a short pause between tracks
+            }
+        }
+        override fun onPlayerError(error: PlaybackException) = recover(error)
+    }
+
+    private fun finished(t: AudioTrack?) { if (t != null) appScope.launch { library.recordProgress(t.id, t.durationMs, t.durationMs) } }
+
+    private fun recover(error: PlaybackException) {
+        val causes = generateSequence<Throwable>(error) { it.cause }.toList()
+        if (causes.any { it is TrackUnavailableException }) {
+            if (player.hasNextMediaItem() && skipped++ < 5) { player.seekToNextMediaItem(); player.prepare(); player.play() }
+            return
+        }
+        if (causes.none { it is IOException } || attempts >= MAX_ATTEMPTS) { bridge.recovering.value = false; return }
+        val n = attempts++
+        bridge.recovering.value = true
+        retry?.cancel()
+        retry = scope.launch {
+            // Wait for the connection to come back, but give up showing "buffering" after a while.
+            val back = withTimeoutOrNull(OFFLINE_WAIT_MS) { connectivity.online.first { it } }
+            if (back == null) { bridge.recovering.value = false; return@launch }
+            delay(1_000L shl n)
+            player.prepare()
+        }
+    }
+
+    private fun updateButtons() {
+        val heart = CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+            .setDisplayName(if (liked) "Remove from Liked Audio" else "Save to Liked Audio").setSessionCommand(LIKE).setSlots(CommandButton.SLOT_OVERFLOW).build()
+        val skips = if (current?.kind != TrackKind.DISCOURSE) emptyList() else listOf(
+            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15).setDisplayName("Rewind 15 seconds").setPlayerCommand(Player.COMMAND_SEEK_BACK).setSlots(CommandButton.SLOT_OVERFLOW).build(),
+            CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30).setDisplayName("Forward 30 seconds").setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setSlots(CommandButton.SLOT_OVERFLOW).build(),
+        )
+        session.setMediaButtonPreferences(listOf(heart) + skips)
+    }
+
+    private inner class Callback : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(
+                // Other apps may press play, but the catalog tree holds history, likes and playlists: only trusted browsers may read it.
+                if (Callers.mayBrowse(this@PlaybackService, controller)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(LIKE).build() else SessionCommands.EMPTY,
+            ).build()
+
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> = scope.future {
+            val t = current
+            if (command == LIKE && t != null) { library.setLiked(t.id, !liked); SessionResult(SessionResult.RESULT_SUCCESS) } else SessionResult(SessionError.ERROR_NOT_SUPPORTED)
+        }
+
+        override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean) = scope.future {
+            resumption() ?: throw UnsupportedOperationException("Nothing to resume")
+        }
+
+        override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: List<MediaItem>): ListenableFuture<List<MediaItem>> = scope.future { items.flatMap { tree.resolve(it).first } }
+
+        override fun onSetMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: List<MediaItem>, startIndex: Int, startPositionMs: Long) = scope.future {
+            restored?.cancel()
+            // A single item from Android Auto or the Assistant becomes the whole series it belongs to.
+            if (items.size == 1 && ('~' in items[0].mediaId || MediaItems.track(items[0]) == null)) tree.resolve(items[0]).let { (list, index) ->
+                val resume = MediaItems.track(list.getOrNull(index))?.takeIf { it.kind == TrackKind.DISCOURSE }?.let { library.resumePosition(it.id) } ?: 0
+                MediaSession.MediaItemsWithStartPosition(list, index, resume)
+            } else MediaSession.MediaItemsWithStartPosition(items.flatMap { tree.resolve(it).first }, startIndex, startPositionMs)
+        }
+
+        override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?) = scope.future { LibraryResult.ofItem(tree.root(), LibraryParams.Builder().setExtras(tree.gridHints()).build()) }
+        override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String) = scope.future { tree.item(mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE) }
+        override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val all = tree.children(parentId) ?: return@future LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            LibraryResult.ofItemList(all.drop(page.coerceAtLeast(0) * pageSize.coerceAtMost(10_000)).take(pageSize), params)
+        }
+        override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?) = scope.future {
+            session.notifySearchResultChanged(browser, query, tree.search(query).size, params); LibraryResult.ofVoid()
+        }
+        override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?) = scope.future {
+            LibraryResult.ofItemList(tree.search(query).drop(page * pageSize).take(pageSize), params)
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+
+    /** Swiping the app away stops a paused player but never one that is playing. */
+    override fun onTaskRemoved(rootIntent: android.content.Intent?) { save(); if (!isPlaybackOngoing) pauseAllPlayersAndStopSelf() }
+
+    override fun onDestroy() {
+        save()
+        bridge.serviceRunning.value = false
+        bridge._nowPlaying.value = bridge._nowPlaying.value?.copy(isPlaying = false)
+        scope.cancel()
+        crossfader.stop()
+        effects.release()
+        session.release()
+        player.release()
+        super.onDestroy()
+    }
+
+    companion object {
+        val LIKE = SessionCommand("com.sonivo.audio.LIKE", Bundle.EMPTY)
+        const val EXTRA_OPEN_PLAYER = "open_player"
+        private const val SAVE_EVERY_MS = 10_000L
+        private const val TIMER_FADE_MS = 10_000L
+        private const val OFFLINE_WAIT_MS = 45_000L
+        private const val MAX_ATTEMPTS = 4
+        /** Outlives the service, so the last position is still written while it shuts down. */
+        private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun repeatMode(r: RepeatSetting) = when (r) { RepeatSetting.OFF -> Player.REPEAT_MODE_OFF; RepeatSetting.ALL -> Player.REPEAT_MODE_ALL; RepeatSetting.ONE -> Player.REPEAT_MODE_ONE }
+        fun repeatOf(mode: Int) = when (mode) { Player.REPEAT_MODE_ALL -> RepeatSetting.ALL; Player.REPEAT_MODE_ONE -> RepeatSetting.ONE; else -> RepeatSetting.OFF }
+    }
+}

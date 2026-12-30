@@ -1,0 +1,103 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+// Release signing never lives in git: environment variables SONIVO_KEYSTORE_FILE, SONIVO_KEYSTORE_PASSWORD, SONIVO_KEY_ALIAS and
+// SONIVO_KEY_PASSWORD, or an untracked keystore.properties with storeFile, storePassword, keyAlias and keyPassword.
+val signing = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    mapOf("storeFile" to "SONIVO_KEYSTORE_FILE", "storePassword" to "SONIVO_KEYSTORE_PASSWORD", "keyAlias" to "SONIVO_KEY_ALIAS", "keyPassword" to "SONIVO_KEY_PASSWORD")
+        .forEach { (key, env) -> System.getenv(env)?.let { setProperty(key, it) } }
+}
+
+/** Provider settings come from ~/.gradle/gradle.properties, -P or the environment, never from the repository (docs/API_INTEGRATION.md). */
+fun setting(name: String, default: String = "") = providers.gradleProperty(name).orElse(providers.environmentVariable(name)).getOrElse(default)
+
+android {
+    namespace = "com.sonivo.audio"
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig {
+        applicationId = "com.sonivo.audio"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
+        buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
+        buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")
+        buildConfigField("boolean", "OSHOWORLD_DOWNLOADS", setting("SONIVO_OSHOWORLD_DOWNLOADS_PERMITTED", "false"))
+    }
+    signingConfigs {
+        if (signing.getProperty("storeFile") != null) create("release") {
+            storeFile = rootProject.file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+        // Production behaviour with the staging feed; signed with the debug key so it can be installed for testing.
+        create("staging") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    buildFeatures { compose = true; buildConfig = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
+    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    lint { checkDependencies = true; textReport = true; textOutput = file("build/reports/lint.txt"); abortOnError = true }
+}
+
+/** A production build must only ever talk HTTPS. */
+val checkReleaseEndpoints by tasks.registering {
+    val urls = listOf("SONIVO_OSHOWORLD_FEED_URL" to setting("SONIVO_OSHOWORLD_FEED_URL"), "SONIVO_OSHOWORLD_MEDIA_URL" to setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/"))
+    doLast { urls.forEach { (name, url) -> check(url.isEmpty() || url.startsWith("https://")) { "$name must start with https:// in a release build" } } }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseEndpoints) }
+
+dependencies {
+    implementation(project(":core:model"))
+    implementation(project(":core:ui"))
+    implementation(project(":data"))
+    implementation(project(":provider:oshoworld"))
+    debugImplementation(project(":provider:mock"))
+    implementation(project(":service:playback"))
+    implementation(project(":service:widget"))
+    listOf("browse", "player", "library", "settings").forEach { implementation(project(":feature:$it")) }
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.splashscreen)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.work)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.coil.network)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.uiautomator)
+}

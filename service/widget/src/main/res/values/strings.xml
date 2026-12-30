@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_compact">Sonivo player</string>
+    <string name="widget_large">Sonivo player and recents</string>
+    <string name="widget_description">Control what is playing without opening Sonivo.</string>
+</resources>

@@ -1,0 +1,187 @@
+package com.sonivo.audio
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.sonivo.core.model.AudioTrack
+import com.sonivo.core.ui.*
+import com.sonivo.core.ui.R
+import com.sonivo.feature.browse.*
+import com.sonivo.feature.library.*
+import com.sonivo.feature.player.*
+import com.sonivo.feature.settings.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+
+private data class Message(val text: String, val action: String?, val onAction: () -> Unit)
+private enum class Tab(val label: String, val route: Route, val icon: Int) { HOME("Home", Route.Home, R.drawable.ic_home), SEARCH("Search", Route.Search, R.drawable.ic_search), LIBRARY("Your Library", Route.Library, R.drawable.ic_library_music) }
+
+/** Screens without bottom navigation, as in the design. */
+private val fullScreen = listOf(Route.Splash::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class)
+/** Settings pages keep the tabs away too, but still show what is playing. */
+private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Storage::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.ActiveDownloads::class)
+/** Headers of these reach under the status bar. */
+private val edgeToEdge = listOf(Route.Category::class, Route.Series::class, Route.Artist::class, Route.Liked::class, Route.Playlist::class) + fullScreen
+private val sheetEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
+
+@Composable
+fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flow<String>) {
+    val controller = rememberNavController()
+    val entry by controller.currentBackStackEntryAsState()
+    var message by remember { mutableStateOf<Message?>(null) }
+    var options by remember { mutableStateOf<AudioTrack?>(null) }
+    var output by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf(false) }
+    var timer by remember { mutableStateOf(false) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Tab.HOME) }
+    fun has(routes: List<kotlin.reflect.KClass<out Route>>) = entry?.destination?.let { d -> routes.any { d.hasRoute(it) } } ?: true
+
+    val navigator = remember(controller) {
+        object : Navigator {
+            private var last: Route? = null
+            override fun go(route: Route) {
+                Tab.entries.firstOrNull { it.route == route }?.let { tab = it; controller.openTab(it); controller.popBackStack(it.route, false); return }
+                // The same page twice in a row (a double tap) is dropped, but one series may open another series.
+                if (route == last && controller.currentDestination?.hasRoute(route::class) == true) return
+                last = route
+                controller.navigate(route)
+            }
+            override fun back() { last = null; if (!controller.popBackStack()) controller.navigate(Route.Home) }
+            override fun trackOptions(track: AudioTrack) { options = track }
+            override fun audioOutput() { output = true }
+            override fun message(text: String, action: String?, onAction: () -> Unit) { message = Message(text, action, onAction) }
+        }
+    }
+    val destination = entry?.destination
+    LaunchedEffect(destination) { Tab.entries.firstOrNull { t -> destination?.hasRoute(t.route::class) == true }?.let { tab = it } }
+    val wanted by requested.collectAsState()
+    // Wait for the splash screen to be gone, so "back" leads to Home.
+    LaunchedEffect(wanted, destination) { val r = wanted; if (r != null && destination != null && !destination.hasRoute(Route.Splash::class)) { requested.value = null; if (r != Route.NowPlaying || !destination.hasRoute(Route.NowPlaying::class)) navigator.go(r) } }
+
+    LaunchedEffect(finishedDownloads) { finishedDownloads.collect { navigator.message("$it is ready for offline listening", "Open") { navigator.go(Route.Downloads) } } }
+
+    CompositionLocalProvider(LocalNavigator provides navigator) {
+        val c = Sonivo.colors
+        val full = has(fullScreen)
+        Box(Modifier.fillMaxSize().background(c.background)) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).then(if (has(edgeToEdge)) Modifier else Modifier.statusBarsPadding()).then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)))) {
+                    NavHost(controller, Route.Splash, enterTransition = { fadeIn(tween(150)) }, exitTransition = { fadeOut(tween(100)) }, popEnterTransition = { fadeIn(tween(150)) }, popExitTransition = { fadeOut(tween(100)) }) {
+                        graph(controller, navigator, { speed = true }, { timer = true })
+                    }
+                }
+                if (!full) {
+                    val hideTabs = has(settingsPages)
+                    Column(Modifier.background(if (c.isDark) c.deepBg else c.background).navigationBarsPadding()) {
+                        Box(Modifier.fillMaxWidth().background(c.background)) { MiniPlayer() }
+                        if (!hideTabs) BottomBar(tab) { t -> if (t == tab) controller.popToTab(t) else { tab = t; controller.openTab(t) } }
+                    }
+                }
+            }
+            Toast(message, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (full) 24.dp else 144.dp)) { message = null }
+        }
+        options?.let { TrackOptionsSheet(it, { options = null }) }
+        if (output) OutputSheet({ output = false })
+        if (speed) SpeedSheet({ speed = false })
+        if (timer) TimerSheet({ timer = false })
+    }
+}
+
+/** Each tab keeps its own back stack. */
+private fun NavHostController.openTab(t: Tab) = navigate(t.route) { popUpTo(graph.findStartDestination().id) { saveState = true }; launchSingleTop = true; restoreState = true }
+private fun NavHostController.popToTab(t: Tab) { if (!popBackStack(t.route, false)) openTab(t) }
+
+private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator, onSpeed: () -> Unit, onTimer: () -> Unit) {
+    composable<Route.Splash> { SplashScreen({ controller.navigate(Route.Home) { popUpTo(Route.Splash) { inclusive = true } }; controller.graph.setStartDestination<Route.Home>() }) }
+    composable<Route.Home> { HomeScreen() }
+    composable<Route.Search> { SearchLandingScreen() }
+    composable<Route.SearchQuery> { SearchScreen(it.toRoute<Route.SearchQuery>().initial) }
+    composable<Route.BrowseAll> { BrowseAllScreen() }
+    composable<Route.Category> { CategoryScreen(it.toRoute<Route.Category>().id) }
+    composable<Route.Series> { SeriesScreen(it.toRoute<Route.Series>().id) }
+    composable<Route.Artist> { ArtistScreen(it.toRoute<Route.Artist>().id) }
+    composable<Route.Related> { RelatedScreen(it.toRoute<Route.Related>().trackId) }
+    val rise: EnterTransition = slideInVertically(tween(260, easing = sheetEasing)) { it }
+    val sink: ExitTransition = slideOutVertically(tween(260, easing = sheetEasing)) { it }
+    composable<Route.NowPlaying>(enterTransition = { rise }, popExitTransition = { sink }) { NowPlayingScreen(onSpeed = onSpeed, onTimer = onTimer) }
+    composable<Route.Queue>(enterTransition = { rise }, popExitTransition = { sink }) { QueueScreen() }
+    composable<Route.Transcript>(enterTransition = { rise }, popExitTransition = { sink }) { TranscriptScreen(onSpeed = onSpeed) }
+    composable<Route.Library> { LibraryScreen() }
+    composable<Route.Liked> { LikedScreen() }
+    composable<Route.History> { HistoryScreen() }
+    composable<Route.Playlist> { it.toRoute<Route.Playlist>().let { r -> PlaylistScreen(r.id, r.justCreated) } }
+    composable<Route.CreatePlaylist> { CreatePlaylistScreen(it.toRoute<Route.CreatePlaylist>().trackId, { id -> controller.navigate(Route.Playlist(id, true)) { popUpTo<Route.CreatePlaylist> { inclusive = true } } }) }
+    composable<Route.AddToPlaylist> { AddToPlaylistScreen(it.toRoute<Route.AddToPlaylist>().trackId) }
+    composable<Route.EditPlaylist> { EditPlaylistScreen(it.toRoute<Route.EditPlaylist>().id) }
+    composable<Route.Downloads> { DownloadsScreen() }
+    composable<Route.ActiveDownloads> { ActiveDownloadsScreen() }
+    composable<Route.Settings> { SettingsScreen(DeveloperTools.available) }
+    composable<Route.Appearance> { AppearanceScreen() }
+    composable<Route.PlaybackSettings> { PlaybackSettingsScreen(onSpeed) }
+    composable<Route.Equalizer> { EqualizerScreen() }
+    composable<Route.Storage> { StorageScreen() }
+    composable<Route.About> { AboutScreen(BuildConfig.VERSION_NAME) }
+    composable<Route.Licenses> { LicensesScreen() }
+    composable<Route.Terms> { TermsScreen() }
+    composable<Route.Developer> { DeveloperTools.Screen() }
+}
+
+@Composable
+private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    val c = Sonivo.colors
+    Row(Modifier.fillMaxWidth().height(64.dp)) {
+        Tab.entries.forEach { t ->
+            val on = t == selected
+            Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { onSelect(t) }, Arrangement.Center, Alignment.CenterHorizontally) {
+                SIcon(if (on) when (t) { Tab.HOME -> R.drawable.ic_home_fill; Tab.SEARCH -> R.drawable.ic_search_fill; Tab.LIBRARY -> R.drawable.ic_library_music_fill } else t.icon, null, tint = if (on) c.textPrimary else c.textSecondary)
+                SText(t.label, Modifier.padding(top = Space.xs), Type.label, if (on) c.textPrimary else c.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Toast(message: Message?, modifier: Modifier, onDone: () -> Unit) {
+    var shown by remember { mutableStateOf(message) }
+    if (message != null) shown = message
+    LaunchedEffect(message) { if (message != null) { delay(if (message.action != null) 5_000 else 3_000); onDone() } }
+    AnimatedVisibility(message != null, modifier.padding(horizontal = Space.md).widthIn(max = 560.dp), fadeIn(tween(100)), fadeOut(tween(100))) {
+        val m = shown ?: return@AnimatedVisibility
+        val c = Sonivo.colors
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.selected).padding(start = Space.md, end = Space.sm).heightIn(min = 52.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
+            SIcon(R.drawable.ic_check_circle, null, size = 20.dp, tint = c.primary)
+            SText(m.text, Modifier.weight(1f), Type.label, weight = FontWeight.SemiBold, maxLines = 2)
+            if (m.action != null) TextAction(m.action, { m.onAction(); onDone() }, color = c.primary)
+        }
+    }
+}
