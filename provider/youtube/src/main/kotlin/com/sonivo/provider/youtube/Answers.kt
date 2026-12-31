@@ -33,7 +33,7 @@ internal val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
 /** Search results wrap their id in an object, all other lists don't. */
 internal val Item.plainId get() = (id as? JsonPrimitive)?.contentOrNull.orEmpty()
-internal val Item.foundVideo get() = (id as? kotlinx.serialization.json.JsonObject)?.get("videoId")?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+internal fun Item.found(type: String) = (id as? kotlinx.serialization.json.JsonObject)?.get(type + "Id")?.let { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
 
 private val sizes = listOf("medium", "high", "standard", "default")
 internal fun Snippet.picture() = sizes.firstNotNullOfOrNull { thumbnails[it]?.url?.takeIf { u -> u.startsWith("https://") } }

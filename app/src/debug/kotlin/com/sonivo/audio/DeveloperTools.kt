@@ -61,7 +61,7 @@ object DeveloperTools {
         val online by vm.connectivity.online.collectAsStateWithLifecycle()
         Column(Modifier.fillMaxSize()) {
             TopBar("Developer tools", LocalNavigator.current::back)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.md)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.page)) {
                 SText("Playback service: ${if (running) "running" else "stopped"} · ${now?.let { it.track.id + if (it.isPlaying) " playing" else " paused" } ?: "nothing loaded"}", style = Type.label, color = c.textSecondary)
                 SText("Network: ${if (online) "online" else "offline"} · Version ${BuildConfig.VERSION_NAME}", style = Type.label, color = c.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) { SText("Break all streams", Modifier.weight(1f)); SSwitch(fail, vm::failStreams, label = "Break all streams") }

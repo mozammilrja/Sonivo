@@ -104,7 +104,7 @@ fun VideoContent(id: String, u: VideoUi, saved: Boolean, onRetry: () -> Unit, on
         val tooSmall = maxWidth < 200.dp || maxHeight < 200.dp
         val height = if (sideways) maxHeight else maxOf(minOf(maxWidth * 9 / 16, maxHeight * .6f), 200.dp)
         Column(Modifier.fillMaxSize()) {
-            if (!sideways) TopBar("Video", nav::back)
+            if (!sideways) IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(horizontal = Space.sm, vertical = Space.xs))
             Box(Modifier.fillMaxWidth().height(height).background(Color.Black).testTag("video_player")) {
                 when {
                     u.loading -> androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center), c.primary)
@@ -120,25 +120,25 @@ fun VideoContent(id: String, u: VideoUi, saved: Boolean, onRetry: () -> Unit, on
                 }
             }
             if (v != null && !sideways) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
-                SText(v.title, Modifier.padding(horizontal = Space.md).padding(top = Space.md).semantics { heading() }, Type.titleLg)
-                SText(listOf(v.date(), v.length(), if (v.madeForKids) "Made for kids" else "").filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = Space.md, vertical = Space.xs), Type.label, c.textSecondary)
-                Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Channel(v.channelId)) }.padding(horizontal = Space.md, vertical = Space.s12), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).background(c.elevated, CircleShape), Alignment.Center) { SIcon(R.drawable.ic_person, null, tint = c.textSecondary) }
+                SText(v.title, Modifier.padding(horizontal = Space.page).padding(top = Space.md).semantics { heading() }, Type.section)
+                SText(listOf(v.date(), v.length(), if (v.madeForKids) "Made for kids" else "").filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, c.textSecondary)
+                Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Channel(v.channelId)) }.padding(horizontal = Space.page, vertical = Space.s12), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
+                    Artwork(null, Modifier.size(44.dp), CircleShape, name = v.channelTitle)
                     Column(Modifier.weight(1f)) { SText(v.channelTitle, weight = FontWeight.SemiBold, maxLines = 1); SText("YouTube channel", style = Type.label, color = c.textSecondary) }
                     Chevron()
                 }
                 val share = rememberShare()
-                FlowRow(Modifier.padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm), Arrangement.spacedBy(Space.sm)) {
-                    Pill(if (saved) "Saved" else "Save video", { onSave(!saved); nav.message(if (saved) "Removed from Saved Videos" else "Added to Saved Videos") }, style = PillStyle.ELEVATED, padding = Space.md)
-                    Pill("Share", { share(YouTubeLinks.watch(id)) }, style = PillStyle.ELEVATED, padding = Space.md)
-                    Pill("Open in YouTube", { open(YouTubeLinks.watch(id)) }, style = PillStyle.ELEVATED, padding = Space.md)
+                FlowRow(Modifier.padding(horizontal = Space.page), Arrangement.spacedBy(Space.sm), Arrangement.spacedBy(Space.sm)) {
+                    Pill(if (saved) "Saved" else "Save video", { onSave(!saved); nav.message(if (saved) "Removed from Saved Videos" else "Added to Saved Videos") }, style = PillStyle.OUTLINE, padding = Space.md)
+                    Pill("Share", { share(YouTubeLinks.watch(id)) }, style = PillStyle.OUTLINE, padding = Space.md)
+                    Pill("Open in YouTube", { open(YouTubeLinks.watch(id)) }, style = PillStyle.OUTLINE, padding = Space.md)
                 }
                 val ideas = remember(v) { suggestions(v) }
                 if (ideas.isNotEmpty()) {
-                    SectionTitle("Search for more", Modifier.padding(top = Space.lg), Type.titleMd)
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) { ideas.forEach { t -> Chip(t, false, { nav.go(Route.SearchQuery(t)) }, 36.dp) } }
+                    SectionTitle("Search for more", Modifier.padding(top = Space.xl, bottom = Space.xs))
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.page), Arrangement.spacedBy(Space.sm)) { ideas.forEach { t -> Tag(t) { nav.go(Route.SearchQuery(t)) } } }
                 }
-                SText("Source: YouTube · Video ID $id. The video belongs to its owner and plays in YouTube's player. It stops when you leave this page or the app.", Modifier.padding(Space.md), Type.label, c.textMuted)
+                SText("Source: YouTube · Video ID $id. The video belongs to its owner and plays in YouTube's player. It stops when you leave this page or the app.", Modifier.padding(Space.page), Type.label, c.textMuted)
             }
         }
     }
@@ -151,8 +151,8 @@ fun suggestions(v: Video): List<String> = (v.title.replace(Regex("[(\\[][^)\\]]*
 @Composable
 private fun Blocked(title: String, message: String, id: String, onRetry: (() -> Unit)?) {
     val open = rememberOpenWeb()
-    Column(Modifier.fillMaxSize().padding(horizontal = Space.md).verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
-        SText(title, style = Type.titleMd, color = Color.White, weight = FontWeight.Bold, align = androidx.compose.ui.text.style.TextAlign.Center)
+    Column(Modifier.fillMaxSize().padding(horizontal = Space.page).verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
+        SText(title, style = Type.titleMd, color = Color.White, weight = FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.Center)
         SText(message, Modifier.padding(top = Space.xs), Type.label, Color(0xFFB3B3B3), align = androidx.compose.ui.text.style.TextAlign.Center)
         Row { if (onRetry != null) TextAction("Try again", onRetry, color = DarkColors.primary); if (YouTubePage.isId(id)) TextAction("Open in YouTube", { open(YouTubeLinks.watch(id)) }, color = DarkColors.primary) }
     }
@@ -192,7 +192,7 @@ private fun PagedList(l: ListUi, region: String, empty: String, onMore: () -> Un
             l.problem != null -> item { Spacer(Modifier.height(Space.sm)); ShelfProblem(l.problem, { if (l.videos.isEmpty()) onRetry() else onMore() }) }
             l.videos.isEmpty() && l.next == null -> item { SText(empty, Modifier.padding(Space.lg), color = Sonivo.colors.textSecondary) }
         }
-        if (l.next != null && !l.loading && l.problem == null) item(key = "more") { Box(Modifier.fillMaxWidth().padding(Space.md), Alignment.Center) { Pill(if (l.more) "Loading…" else "Show more", onMore, style = PillStyle.ELEVATED, enabled = !l.more) } }
+        if (l.next != null && !l.loading && l.problem == null) item(key = "more") { Box(Modifier.fillMaxWidth().padding(horizontal = Space.page, vertical = Space.md)) { Pill(if (l.more) "Loading…" else "Show more", onMore, style = PillStyle.OUTLINE, enabled = !l.more) } }
         footer()
     }
 }
@@ -217,8 +217,8 @@ fun VideosScreen(what: Route.Videos, vm: VideosViewModel = hiltViewModel<VideosV
     val nav = LocalNavigator.current
     Column(Modifier.fillMaxSize()) {
         TopBar(what.title, nav::back)
-        PagedList(l, vm.region, "No videos here at the moment.", vm::more, vm::reload, { item { SText("Videos from YouTube", Modifier.padding(horizontal = Space.md, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } }) {
-            vm.further?.let { q -> if (!l.loading) item { Box(Modifier.fillMaxWidth().padding(Space.md), Alignment.Center) { Pill("Search YouTube for more", { nav.go(Route.Videos(what.title, q)) }, style = PillStyle.OUTLINE) } } }
+        PagedList(l, vm.region, "No videos here at the moment.", vm::more, vm::reload, { item { SText("Videos from YouTube", Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } }) {
+            vm.further?.let { q -> if (!l.loading) item { Box(Modifier.fillMaxWidth().padding(horizontal = Space.page, vertical = Space.md)) { Pill("Search YouTube for more", { nav.go(Route.Videos(what.title, q)) }, style = PillStyle.OUTLINE) } } }
         }
     }
 }
@@ -246,24 +246,22 @@ fun ChannelScreen(id: String, vm: ChannelViewModel = hiltViewModel<ChannelViewMo
     val open = rememberOpenWeb()
     val c = Sonivo.colors
     Column(Modifier.fillMaxSize()) {
-        TopBar(channel?.title ?: "Channel", nav::back)
+        IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(horizontal = Space.sm, vertical = Space.xs))
         PagedList(l, vm.region, "This channel has no public videos.", vm::more, vm::reload, {
             channel?.let { ch ->
                 item {
-                    Row(Modifier.padding(Space.md), Arrangement.spacedBy(Space.md), Alignment.CenterVertically) {
-                        Artwork(ch.thumbnailUrl, Modifier.size(88.dp), CircleShape)
-                        Column(Modifier.weight(1f)) { SText(ch.title, style = Type.titleLg, maxLines = 2); SText("YouTube channel", style = Type.label, color = c.textSecondary); TextAction("Open in YouTube", { open(YouTubeLinks.channel(id)) }, Modifier.offset(x = -Space.sm), c.primary) }
+                    Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.md), Arrangement.spacedBy(Space.md), Alignment.CenterVertically) {
+                        Artwork(ch.thumbnailUrl, Modifier.size(96.dp), CircleShape, name = ch.title)
+                        Column(Modifier.weight(1f)) { SText(ch.title, Modifier.semantics { heading() }, Type.headline, maxLines = 3); SText("YouTube channel", style = Type.label, color = c.textSecondary); TextAction("Open in YouTube", { open(YouTubeLinks.channel(id)) }, Modifier.offset(x = -Space.sm), c.primary) }
                     }
-                    if (ch.description.isNotBlank()) SText(ch.description, Modifier.padding(horizontal = Space.md).padding(bottom = Space.sm), Type.label, c.textSecondary, maxLines = 3)
+                    if (ch.description.isNotBlank()) SText(ch.description, Modifier.padding(horizontal = Space.page).padding(bottom = Space.sm), Type.label, c.textSecondary, maxLines = 3)
                 }
             }
             if (playlists.isNotEmpty()) item {
-                SectionTitle("Playlists", Modifier.padding(vertical = Space.sm), Type.titleLg)
-                LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.s12)) { items(playlists, { it.id }) { p ->
-                    Column(Modifier.width(180.dp).clickable { nav.go(Route.VideoPlaylist(p.id, p.title)) }) { Artwork(p.thumbnailUrl, Modifier.fillMaxWidth().aspectRatio(16 / 9f)); SText(p.title, Modifier.padding(top = Space.sm), weight = FontWeight.Medium, maxLines = 2); SText(if (p.size == 1) "1 video" else "${p.size} videos", style = Type.label, color = c.textSecondary) }
-                } }
+                SectionTitle("Playlists", Modifier.padding(vertical = Space.sm))
+                LazyRow(contentPadding = PaddingValues(horizontal = Space.page), horizontalArrangement = Arrangement.spacedBy(Space.s12)) { items(playlists, { it.id }) { p -> VideoListCard(p, { nav.go(Route.VideoPlaylist(p.id, p.title)) }) } }
             }
-            if (l.videos.isNotEmpty()) item { SectionTitle("Newest videos", Modifier.padding(top = Space.md, bottom = Space.xs), Type.titleLg) }
+            if (l.videos.isNotEmpty()) item { SectionTitle("Newest videos", Modifier.padding(top = Space.lg, bottom = Space.xs)) }
         })
     }
 }
@@ -281,8 +279,8 @@ fun VideoPlaylistScreen(id: String, title: String, vm: VideoPlaylistViewModel = 
     val nav = LocalNavigator.current
     val open = rememberOpenWeb()
     Column(Modifier.fillMaxSize()) {
-        TopBar(title, nav::back, trailing = { IconBtn(R.drawable.ic_open_in_new, "Open in YouTube", { open(YouTubeLinks.playlist(id)) }, size = 20.dp) })
-        PagedList(l, vm.region, "This playlist has no public videos.", vm::more, vm::reload, { item { SText("Playlist from YouTube", Modifier.padding(horizontal = Space.md, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } })
+        TopBar(title, nav::back, { IconBtn(R.drawable.ic_open_in_new, "Open in YouTube", { open(YouTubeLinks.playlist(id)) }, size = 20.dp) })
+        PagedList(l, vm.region, "This playlist has no public videos.", vm::more, vm::reload, { item { SText("Playlist from YouTube", Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } })
     }
 }
 
@@ -307,13 +305,13 @@ fun SavedVideosScreen(vm: SavedVideosViewModel = hiltViewModel()) {
         TopBar("Saved Videos", nav::back)
         val l = saved
         if (l == null) ListSkeleton()
-        else if (l.isEmpty()) MessageState("No saved videos", "Save a video on its page to find it here. Videos stay on YouTube and can't be played offline.", icon = R.drawable.ic_play_circle)
+        else if (l.isEmpty()) MessageState("No saved videos", "Save a video on its page to find it here. Videos stay on YouTube and can't be played offline.")
         else LazyColumn(contentPadding = PaddingValues(bottom = Space.lg)) {
             problem?.let { p -> item { ShelfProblem(p, vm::refresh) } }
             items(l, { it.first }) { (id, v) ->
                 val remove = @Composable { IconBtn(R.drawable.ic_close, "Remove ${v?.title ?: "video"}", { vm.remove(id); nav.message("Removed from Saved Videos", "Undo") { vm.restore(id) } }, size = 20.dp, tint = c.textSecondary) }
                 if (v != null) VideoRow(v, { nav.go(Route.Video(id)) }, vm.region, remove)
-                else Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Video(id)) }.padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText("Video $id"); SText("No details at the moment. It may have been removed from YouTube.", style = Type.label, color = c.textSecondary) }; remove() }
+                else Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Video(id)) }.padding(horizontal = Space.page, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText("Video $id"); SText("No details at the moment. It may have been removed from YouTube.", style = Type.label, color = c.textSecondary) }; remove() }
             }
         }
     }

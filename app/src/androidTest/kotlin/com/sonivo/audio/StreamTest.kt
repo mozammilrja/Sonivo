@@ -1,5 +1,6 @@
 package com.sonivo.audio
 
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,7 +32,7 @@ class StreamTest {
     private fun position(): Long = runBlocking { player.position.first() }
 
     @Before fun setUp() {
-        device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular in Hindi"))
+        device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasTestTag("cover"))
         server.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse { val p = request.url.encodedPath.removePrefix("/"); return answer(p, asked.merge(p, 1, Int::plus)!!) } }
         server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
     }

@@ -49,9 +49,9 @@ private data class Message(val text: String, val action: String?, val onAction: 
 private enum class Tab(val label: String, val route: Route, val icon: Int) { HOME("Home", Route.Home, R.drawable.ic_home), SEARCH("Search", Route.Search, R.drawable.ic_search), LIBRARY("Your Library", Route.Library, R.drawable.ic_library_music) }
 
 /** Screens without bottom navigation, as in the design. */
-private val fullScreen = listOf(Route.Splash::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class, Route.Video::class)
+private val fullScreen = listOf(Route.Splash::class, Route.Welcome::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class, Route.Video::class)
 /** Settings pages keep the tabs away too, but still show what is playing. */
-private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Sources::class, Route.Storage::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.ActiveDownloads::class)
+private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Sources::class, Route.Storage::class, Route.Privacy::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.ActiveDownloads::class)
 /** Headers of these reach under the status bar. */
 private val edgeToEdge = listOf(Route.Category::class, Route.Series::class, Route.Artist::class, Route.Liked::class, Route.Playlist::class) + fullScreen
 private val sheetEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
@@ -88,7 +88,7 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
     LaunchedEffect(destination) { Tab.entries.firstOrNull { t -> destination?.hasRoute(t.route::class) == true }?.let { tab = it } }
     val wanted by requested.collectAsState()
     // Wait for the splash screen to be gone, so "back" leads to Home.
-    LaunchedEffect(wanted, destination) { val r = wanted; if (r != null && destination != null && !destination.hasRoute(Route.Splash::class)) { requested.value = null; if (r != Route.NowPlaying || !destination.hasRoute(Route.NowPlaying::class)) navigator.go(r) } }
+    LaunchedEffect(wanted, destination) { val r = wanted; if (r != null && destination != null && !destination.hasRoute(Route.Splash::class) && !destination.hasRoute(Route.Welcome::class)) { requested.value = null; if (r != Route.NowPlaying || !destination.hasRoute(Route.NowPlaying::class)) navigator.go(r) } }
 
     LaunchedEffect(finishedDownloads) { finishedDownloads.collect { navigator.message("$it is ready for offline listening", "Open") { navigator.go(Route.Downloads) } } }
 
@@ -107,14 +107,14 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
                 }
                 if (!full) {
                     val hideTabs = has(settingsPages)
-                    Column(Modifier.onSizeChanged { bar = it.height }.background(if (c.isDark) c.deepBg else c.background).navigationBarsPadding()) {
-                        Box(Modifier.fillMaxWidth().background(c.background)) { MiniPlayer() }
+                    Column(Modifier.onSizeChanged { bar = it.height }.background(c.deepBg).navigationBarsPadding()) {
+                        MiniPlayer()
                         if (!hideTabs) BottomBar(tab) { t -> if (t == tab) controller.popToTab(t) else { tab = t; controller.openTab(t) } }
                     }
                 }
             }
             // Nothing may be drawn over YouTube's player, which can reach the bottom of a low window.
-            if (!(has(listOf(Route.Video::class)) && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560)) Toast(message, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (full) 24.dp else 144.dp)) { message = null }
+            if (!(has(listOf(Route.Video::class)) && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560)) Toast(message, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (full) 24.dp else 140.dp)) { message = null }
         }
         options?.let { TrackOptionsSheet(it, { options = null }) }
         if (output) OutputSheet({ output = false })
@@ -123,12 +123,15 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
     }
 }
 
+private fun NavHostController.toHome() { navigate(Route.Home) { popUpTo(graph.id) { inclusive = true } }; graph.setStartDestination<Route.Home>() }
+
 /** Each tab keeps its own back stack. */
 private fun NavHostController.openTab(t: Tab) = navigate(t.route) { popUpTo<Route.Home> { saveState = true }; launchSingleTop = true; restoreState = true }
 private fun NavHostController.popToTab(t: Tab) { if (!popBackStack(t.route, false)) openTab(t) }
 
 private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator, onSpeed: () -> Unit, onTimer: () -> Unit) {
-    composable<Route.Splash> { SplashScreen({ controller.navigate(Route.Home) { popUpTo(Route.Splash) { inclusive = true } }; controller.graph.setStartDestination<Route.Home>() }) }
+    composable<Route.Splash> { SplashScreen({ welcome -> if (welcome) controller.navigate(Route.Welcome) { popUpTo(Route.Splash) { inclusive = true } } else controller.toHome() }) }
+    composable<Route.Welcome> { WelcomeScreen({ controller.toHome() }) }
     composable<Route.Home> { HomeScreen() }
     composable<Route.Search> { SearchLandingScreen() }
     composable<Route.SearchQuery> { SearchScreen(it.toRoute<Route.SearchQuery>().initial) }
@@ -162,6 +165,8 @@ private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator,
     composable<Route.Equalizer> { EqualizerScreen() }
     composable<Route.Sources> { val context = androidx.compose.ui.platform.LocalContext.current; SourcesScreen({ clearPlayerData(context) }) }
     composable<Route.Storage> { StorageScreen() }
+    composable<Route.Privacy> { val context = androidx.compose.ui.platform.LocalContext.current; PrivacyScreen({ clearPlayerData(context) }) }
+    composable<Route.Artists> { ArtistsScreen() }
     composable<Route.About> { AboutScreen(BuildConfig.VERSION_NAME) }
     composable<Route.Licenses> { LicensesScreen() }
     composable<Route.Terms> { TermsScreen() }
@@ -174,8 +179,10 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
     Row(Modifier.fillMaxWidth().height(64.dp)) {
         Tab.entries.forEach { t ->
             val on = t == selected
-            Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { onSelect(t) }, Arrangement.Center, Alignment.CenterHorizontally) {
-                SIcon(if (on) when (t) { Tab.HOME -> R.drawable.ic_home_fill; Tab.SEARCH -> R.drawable.ic_search_fill; Tab.LIBRARY -> R.drawable.ic_library_music_fill } else t.icon, null, tint = if (on) c.textPrimary else c.textSecondary)
+            Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                // The bar of the logo marks where you are.
+                Box(Modifier.size(28.dp, 3.dp).background(if (on) c.primary else androidx.compose.ui.graphics.Color.Transparent)); Spacer(Modifier.height(9.dp))
+                SIcon(if (on) when (t) { Tab.HOME -> R.drawable.ic_home_fill; Tab.SEARCH -> R.drawable.ic_search_fill; Tab.LIBRARY -> R.drawable.ic_library_music_fill } else t.icon, null, size = 23.dp, tint = if (on) c.textPrimary else c.textSecondary)
                 SText(t.label, Modifier.padding(top = Space.xs), Type.label, if (on) c.textPrimary else c.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
             }
         }
@@ -187,11 +194,10 @@ private fun Toast(message: Message?, modifier: Modifier, onDone: () -> Unit) {
     var shown by remember { mutableStateOf(message) }
     if (message != null) shown = message
     LaunchedEffect(message) { if (message != null) { delay(if (message.action != null) 5_000 else 3_000); onDone() } }
-    AnimatedVisibility(message != null, modifier.padding(horizontal = Space.md).widthIn(max = 560.dp), fadeIn(tween(100)), fadeOut(tween(100))) {
+    AnimatedVisibility(message != null, modifier.padding(horizontal = Space.page).widthIn(max = 560.dp), fadeIn(tween(100)), fadeOut(tween(100))) {
         val m = shown ?: return@AnimatedVisibility
         val c = Sonivo.colors
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.selected).padding(start = Space.md, end = Space.sm).heightIn(min = 52.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
-            SIcon(R.drawable.ic_check_circle, null, size = 20.dp, tint = c.primary)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.selected).padding(start = Space.md, end = Space.sm).heightIn(min = 52.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
             SText(m.text, Modifier.weight(1f), Type.label, weight = FontWeight.SemiBold, maxLines = 2)
             if (m.action != null) TextAction(m.action, { m.onAction(); onDone() }, color = c.primary)
         }

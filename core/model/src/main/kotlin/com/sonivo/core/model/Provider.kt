@@ -15,10 +15,13 @@ data class ProviderInfo(
     val notice: String = "",
 )
 
+/** What is missing before a source may be used. */
+enum class Need(val label: String) { API_KEY("Needs an API key"), REGISTRATION("Needs registration"), PERMISSION("Needs permission"), LICENCE("Needs a licence") }
+
 sealed interface ProviderAccess {
     data object Ready : ProviderAccess
     /** Permission, registration or configuration is missing. The source stays off and says why. */
-    data class Blocked(val reason: String) : ProviderAccess
+    data class Blocked(val reason: String, val need: Need = Need.PERMISSION) : ProviderAccess
 }
 
 enum class AudioType(val label: String) { ALL("All audio"), SPOKEN("Spoken"), MUSIC("Music"), RADIO("Radio") }

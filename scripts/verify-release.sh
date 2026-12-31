@@ -22,7 +22,7 @@ check "no test server address" '! unzip -p "$APK" "*.dex" | grep -aE "127\.0\.0\
 check "names its version to the sources" 'unzip -p "$APK" "*.dex" | grep -aF "Sonivo/$V " >/dev/null'
 MAP=app/build/outputs/mapping/release
 check "widgets survive shrinking" 'grep -q "^com.sonivo.service.widget.LargeWidget -> com.sonivo.service.widget.LargeWidget:" $MAP/mapping.txt && ! grep -A3 "^com.sonivo.service.widget.ControlAction" $MAP/usage.txt | grep "<init>" >/dev/null'
-check "font licences included" 'grep -q "raw/licence_inter" <<<"$res"'
+check "font licences included" 'grep -q "raw/licence_newsreader" <<<"$res"'
 check "cleartext traffic stays off" '! grep -q network_security <<<"$res"'
 # What was really compiled in, not what the list says now.
 CONFIG=$(find app/build/generated -path '*release*' -name BuildConfig.java | head -1); value() { sed -nE "s/.* $1 = \"(.*)\";/\1/p" "$CONFIG"; }

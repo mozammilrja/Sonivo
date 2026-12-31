@@ -30,8 +30,8 @@ class PlayerUiTest {
     private var toggled = 0; private var opened = 0
     private fun mini(s: PlayerState, o: OutputDevice? = null) = rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { MiniPlayerBar(s, track, 5_000, o, { opened++ }, { toggled++ }, nav::audioOutput) } } }
 
-    @Test fun `mini player controls`() { mini(PlayerState(track, isPlaying = true, durationMs = 100_000)); rule.onNodeWithContentDescription("Pause").performClick(); rule.onNodeWithText("04. विषाद").performClick(); rule.onNodeWithContentDescription("Audio output").performClick(); assertEquals(1, toggled); assertEquals(1, opened); assertTrue(nav.output) }
-    @Test fun `mini player shows the connected device`() { mini(PlayerState(track), OutputDevice(1, "Pixel Buds Pro", OutputKind.BLUETOOTH, true)); rule.onNodeWithText("Pixel Buds Pro").assertExists(); rule.onNodeWithContentDescription("Play").assertExists() }
+    @Test fun `mini player controls`() { mini(PlayerState(track, isPlaying = true, durationMs = 100_000)); rule.onNodeWithContentDescription("Pause").performClick(); rule.onNodeWithText("विषाद").performClick(); assertEquals(1, toggled); assertEquals(1, opened) }
+    @Test fun `mini player shows the connected device`() { mini(PlayerState(track), OutputDevice(1, "Pixel Buds Pro", OutputKind.BLUETOOTH, true)); rule.onNodeWithText("Osho · Pixel Buds Pro").assertExists(); rule.onNodeWithContentDescription("Audio output").performClick(); assertTrue(nav.output); rule.onNodeWithContentDescription("Play").assertExists() }
     @Test fun `mini player error and buffering`() { mini(PlayerState(track, isBuffering = true, error = "x")); rule.onNodeWithText("Couldn't play this track").assertExists(); rule.onNodeWithContentDescription("Buffering").assertExists() }
     @Test fun `scrubber seeks by touch and by accessibility action`() {
         var to = -1L

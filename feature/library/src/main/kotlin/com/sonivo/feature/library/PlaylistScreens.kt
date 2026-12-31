@@ -1,6 +1,7 @@
 package com.sonivo.feature.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -70,34 +70,24 @@ fun PlaylistScreen(id: Long, justCreated: Boolean, vm: PlaylistViewModel = playl
             }
         }
     }
-    if (u.tracks.isEmpty()) Column(Modifier.fillMaxSize().vertical(Tone.CREATED.header(c)).statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.padding(Space.sm)) { IconBtn(R.drawable.ic_arrow_back, "Back", nav::back); Spacer(Modifier.weight(1f)); more() }
-        Box(Modifier.padding(top = Space.md).size(176.dp).background(c.elevated, RoundedCornerShape(8.dp)), Alignment.Center) { SIcon(R.drawable.ic_queue_music, null, size = 64.dp, tint = c.textSecondary) }
-        SText(p.name, Modifier.padding(top = Space.md, start = Space.md, end = Space.md).semantics { heading() }, Type.headlineMd, align = TextAlign.Center)
-        SText("Playlist · 0 tracks", Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
-        Row(Modifier.padding(top = Space.md), Arrangement.spacedBy(Space.s12)) { Pill("Add Audio", { nav.go(Route.SearchQuery()) }); Pill("Edit", { nav.go(Route.EditPlaylist(id)) }, style = PillStyle.ELEVATED, padding = 20.dp) }
-    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg)) {
         item {
             val here = u.player.contextTitle == p.name
-            Column(Modifier.fillMaxWidth().vertical(Tone.LAKE.header(c)).statusBarsPadding().padding(bottom = Space.sm)) {
-                IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(start = Space.sm, top = Space.sm))
-                Box(Modifier.fillMaxWidth().padding(vertical = Space.md), Alignment.Center) { Artwork(p.artworkUrl, Modifier.size(224.dp).shadow(20.dp)) }
-                SText(p.name, Modifier.padding(horizontal = Space.md).semantics { heading() }, Type.headlineLg)
-                SText("Playlist · Created by You · ${count(p.trackCount, "track")}" + if (p.durationMs > 0) " · ${Durations.long(p.durationMs)}" else "", Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Type.label, c.textSecondary)
-                Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    val all = u.tracks.all { it.id in u.downloaded }
-                    if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${count(u.tracks.size, "track")}", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = !all)
-                    IconBtn(R.drawable.ic_edit, "Edit playlist", { nav.go(Route.EditPlaylist(id)) }, tint = c.textSecondary)
-                    more()
-                    Spacer(Modifier.weight(1f))
-                    IconBtn(R.drawable.ic_shuffle, "Shuffle", { vm.play(0, true) }, tint = if (here && u.player.shuffle) c.primary else c.textSecondary)
-                    Spacer(Modifier.width(Space.sm))
-                    PlayFab(here && u.player.isPlaying, vm::toggle)
-                }
+            val empty = u.tracks.isEmpty()
+            DetailHead(Tone.LIKED, p.name, nav::back, { Stack(Modifier.size(if (empty) 120.dp else 200.dp)) { Artwork(p.artworkUrl, Modifier.matchParentSize(), name = p.name) } }, {
+                SText("Playlist · Created by You · ${count(p.trackCount, "track")}" + if (p.durationMs > 0) " · ${Durations.long(p.durationMs)}" else "", Modifier.padding(top = Space.sm), Type.label, c.textSecondary)
+            }) {
+                val all = !empty && u.tracks.all { it.id in u.downloaded }
+                IconBtn(R.drawable.ic_edit, "Edit playlist", { nav.go(Route.EditPlaylist(id)) }, tint = c.textSecondary)
+                if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${count(u.tracks.size, "track")}", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = !all)
+                more()
+                Spacer(Modifier.weight(1f))
+                if (!empty) { IconBtn(R.drawable.ic_shuffle, "Shuffle", { vm.play(0, true) }, Modifier.padding(end = Space.sm), tint = if (here && u.player.shuffle) c.primary else c.textSecondary); PlayFab(here && u.player.isPlaying, vm::toggle) }
             }
         }
-        item {
-            Row(Modifier.fillMaxWidth().clickable { nav.go(Route.SearchQuery()) }.padding(horizontal = Space.md, vertical = Space.sm), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) { Box(Modifier.size(48.dp).background(c.elevated, RoundedCornerShape(4.dp)), Alignment.Center) { SIcon(R.drawable.ic_add, null) }; SText("Add to this playlist", weight = FontWeight.Medium) }
+        if (u.loaded && u.tracks.isEmpty()) item { SText("Nothing in it yet. Search for something, then choose \"Add to playlist\" behind the three dots.", Modifier.padding(horizontal = Space.page, vertical = Space.lg), color = c.textSecondary); Pill("Add Audio", { nav.go(Route.SearchQuery()) }, Modifier.padding(horizontal = Space.page)) }
+        else item {
+            Row(Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { nav.go(Route.SearchQuery()) }.padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(48.dp).border(1.dp, c.selected, AlbumShape), Alignment.Center) { SIcon(R.drawable.ic_add, null, tint = c.textSecondary) }; SText("Add to this playlist", weight = FontWeight.Medium, color = c.textSecondary) }
         }
         items(u.tracks, { it.id }) { t -> TrackRow(t, { vm.play(u.tracks.indexOf(t)) }, active = u.player.current?.id == t.id, downloaded = t.id in u.downloaded) }
     }
@@ -118,11 +108,11 @@ fun CreatePlaylistScreen(trackId: String, onCreated: (Long) -> Unit, vm: Playlis
     val c = Sonivo.colors
     var name by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().vertical(listOf(c.elevated, c.background)).systemBarsPadding().imePadding().padding(horizontal = Space.lg), Arrangement.Center, Alignment.CenterHorizontally) {
-        SText("Give your playlist a name", Modifier.semantics { heading() }, Type.headlineMd, align = TextAlign.Center)
-        Field(name, { name = it.take(80) }, "Playlist name", Modifier.padding(top = Space.xl).fillMaxWidth(), Type.headlineLg.copy(textAlign = TextAlign.Center))
-        Box(Modifier.padding(top = Space.s12).fillMaxWidth().height(1.dp).background(c.textSecondary))
-        Row(Modifier.padding(top = 40.dp), Arrangement.spacedBy(Space.md)) { Pill("Cancel", nav::back, style = PillStyle.OUTLINE, padding = Space.lg); Pill("Create", { busy = true; vm.create(name, trackId, onCreated) }, enabled = name.isNotBlank() && !busy, padding = Space.lg) }
+    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding().padding(horizontal = Space.page), Arrangement.Center) {
+        SText("Name your playlist", Modifier.semantics { heading() }, Type.headline)
+        Field(name, { name = it.take(80) }, "Playlist name", Modifier.padding(top = Space.xl).fillMaxWidth(), Type.section)
+        Hairline(Modifier.padding(top = Space.s12))
+        Row(Modifier.padding(top = Space.xl), Arrangement.spacedBy(Space.s12)) { Pill("Create", { busy = true; vm.create(name, trackId, onCreated) }, enabled = name.isNotBlank() && !busy); Pill("Cancel", nav::back, style = PillStyle.OUTLINE) }
     }
 }
 
@@ -138,17 +128,17 @@ fun AddToPlaylistScreen(trackId: String, vm: PlaylistEditorViewModel = hiltViewM
     var query by rememberSaveable { mutableStateOf("") }
     val selected = before.orEmpty() + added.toSet() - removed.toSet()
     Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
-        Row(Modifier.padding(Space.sm), verticalAlignment = Alignment.CenterVertically) { IconBtn(R.drawable.ic_arrow_back, "Back", nav::back); SText("Add to playlist", Modifier.weight(1f).semantics { heading() }, Type.titleMd, weight = FontWeight.Bold, align = TextAlign.Center); Spacer(Modifier.size(Space.touch)) }
-        Pill("New playlist", { nav.go(Route.CreatePlaylist(trackId)) }, Modifier.align(Alignment.CenterHorizontally), PillStyle.WHITE, padding = Space.lg)
-        if (all.isNotEmpty()) Row(Modifier.padding(Space.md).fillMaxWidth().height(Space.touch).clip(RoundedCornerShape(6.dp)).background(c.elevated).padding(horizontal = Space.s12), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) { SIcon(R.drawable.ic_search, null, size = 20.dp, tint = c.textSecondary); Field(query, { query = it }, "Find playlist", Modifier.weight(1f)) }
+        TopBar("Add to playlist", nav::back)
+        Pill("New playlist", { nav.go(Route.CreatePlaylist(trackId)) }, Modifier.padding(horizontal = Space.page), PillStyle.OUTLINE)
+        if (all.isNotEmpty()) Row(Modifier.padding(horizontal = Space.page, vertical = Space.md).fillMaxWidth().height(Space.touch).clip(RoundedCornerShape(4.dp)).background(c.elevated).padding(horizontal = Space.s12), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) { SIcon(R.drawable.ic_search, null, size = 20.dp, tint = c.textSecondary); Field(query, { query = it }, "Find playlist", Modifier.weight(1f)) }
         LazyColumn(Modifier.weight(1f)) {
-            if (all.isEmpty()) item { SText("You have no playlists yet.", Modifier.fillMaxWidth().padding(Space.lg), color = c.textSecondary, align = TextAlign.Center) }
+            if (all.isEmpty()) item { SText("You have no playlists yet.", Modifier.padding(Space.page), color = c.textSecondary) }
             items(all.filter { SearchText.fold(query) in SearchText.key(it.name) }, { it.id }) { p ->
                 val on = p.id in selected
-                LibraryRow(p.name, "${count(p.trackCount, "track")}", { if (on) { added = (added.toSet() - p.id).toLongArray(); removed += p.id } else { removed = (removed.toSet() - p.id).toLongArray(); added += p.id } }, Modifier.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }, p.artworkUrl, size = 56.dp) { SIcon(if (on) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked, if (on) "Added" else "Not added", tint = if (on) c.primary else c.textSecondary) }
+                LibraryRow(p.name, "${count(p.trackCount, "track")}", { if (on) { added = (added.toSet() - p.id).toLongArray(); removed += p.id } else { removed = (removed.toSet() - p.id).toLongArray(); added += p.id } }, Modifier.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }, cover = { Stack(Modifier.size(56.dp)) { Artwork(p.artworkUrl, Modifier.matchParentSize(), name = p.name) } }) { SIcon(if (on) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked, if (on) "Added" else "Not added", tint = if (on) c.primary else c.textSecondary) }
             }
         }
-        if (all.isNotEmpty()) Pill("Done", { vm.apply(trackId, before ?: emptySet(), selected) { nav.back(); nav.message("Playlists updated") } }, Modifier.align(Alignment.CenterHorizontally).padding(Space.md), enabled = before != null, padding = Space.xl)
+        if (all.isNotEmpty()) Pill("Done", { vm.apply(trackId, before ?: emptySet(), selected) { nav.back(); nav.message("Playlists updated") } }, Modifier.padding(horizontal = Space.page, vertical = Space.md).fillMaxWidth(), enabled = before != null)
     }
 }
 
@@ -167,21 +157,11 @@ fun EditPlaylistScreen(id: Long, vm: PlaylistViewModel = playlistVm(id)) {
     fun move(from: Int, to: Int) { ids = ArrayList(ids).apply { add(to, removeAt(from)) } }
     val drag = rememberReorder(list, ::move)
     Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
-        Row(Modifier.padding(horizontal = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(72.dp), Alignment.CenterStart) { TextAction("Cancel", nav::back) }
-            SText("Edit playlist", Modifier.weight(1f).semantics { heading() }, Type.titleMd, weight = FontWeight.Bold, align = TextAlign.Center)
-            Box(Modifier.width(72.dp), Alignment.CenterEnd) { TextAction("Save", { vm.save(name, order.map { it.id }) { nav.back() } }, color = c.primary) }
-        }
+        TopBar("Edit playlist", nav::back) { TextAction("Save", { vm.save(name, order.map { it.id }) { nav.back() } }, Modifier.padding(end = Space.sm), c.primary) }
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = Space.lg)) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Artwork(order.firstOrNull()?.artworkUrl, Modifier.size(144.dp))
-                    Field(name, { name = it.take(80) }, "Playlist name", Modifier.padding(top = Space.lg).fillMaxWidth(), Type.titleLg.copy(textAlign = TextAlign.Center))
-                    Box(Modifier.padding(top = Space.sm).fillMaxWidth().height(1.dp).background(c.divider))
-                }
-            }
+            item { Column(Modifier.fillMaxWidth().padding(horizontal = Space.page, vertical = Space.md)) { Field(name, { name = it.take(80) }, "Playlist name", Modifier.fillMaxWidth(), Type.section); Hairline(Modifier.padding(top = Space.sm)) } }
             itemsIndexed(order, { _, t -> "q-" + t.id }) { i, t ->
-                Row(drag.itemModifier("q-" + t.id).fillMaxWidth().background(c.background).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                Row(drag.itemModifier("q-" + t.id).fillMaxWidth().background(c.background).padding(horizontal = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     IconBtn(R.drawable.ic_remove_circle_outline, "Remove ${t.title}", { ids = ArrayList(ids - t.id) }, size = 20.dp, tint = c.textSecondary)
                     Column(Modifier.weight(1f)) { SText(t.title, weight = FontWeight.Medium, maxLines = 1); SText(t.artistName, style = Type.label, color = c.textSecondary, maxLines = 1) }
                     DragHandle(drag, "q-" + t.id, i, order.size) { to -> move(i, to) }

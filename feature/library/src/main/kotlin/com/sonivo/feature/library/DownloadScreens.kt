@@ -53,9 +53,9 @@ fun DownloadsScreen(vm: DownloadsViewModel = hiltViewModel()) {
     Column(Modifier.fillMaxSize()) {
         TopBar("Downloaded Audio", nav::back) { IconBtn(R.drawable.ic_downloading, if (active > 0) "$active active downloads" else "Active downloads", { nav.go(Route.ActiveDownloads) }, tint = if (active > 0) c.primary else c.textSecondary) }
         if (items == null) { ListSkeleton(); return@Column }
-        if (done.isEmpty()) { MessageState("No downloads yet", if (active > 0) "$active downloads are on their way." else "Sonivo streams audio. Downloads are only offered where a source permits keeping recordings.", icon = R.drawable.ic_arrow_circle_down, action = if (active > 0) "Show progress" else null, onAction = { nav.go(Route.ActiveDownloads) }); return@Column }
-        Row(Modifier.padding(start = Space.md, end = Space.sm), verticalAlignment = Alignment.CenterVertically) { SText("${count(done.size, "track")} · ${Sizes.format(done.sumOf { it.bytesTotal })} offline", Modifier.weight(1f), Type.label, c.textSecondary); TextAction("Manage", { nav.go(Route.Storage) }, color = c.primary) }
-        Row(Modifier.padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) { DownloadFilter.entries.forEach { f -> Chip(f.label, f == filter, { filter = f }) } }
+        if (done.isEmpty()) { MessageState("No downloads yet", if (active > 0) "$active downloads are on their way." else "Sonivo streams audio. Downloads are only offered where a source permits keeping recordings.", action = if (active > 0) "Show progress" else null, onAction = { nav.go(Route.ActiveDownloads) }); return@Column }
+        Row(Modifier.padding(start = Space.page, end = Space.s12), verticalAlignment = Alignment.CenterVertically) { SText("${count(done.size, "track")} · ${Sizes.format(done.sumOf { it.bytesTotal })} offline", Modifier.weight(1f), Type.label, c.textSecondary); TextAction("Manage", { nav.go(Route.Storage) }, color = c.primary) }
+        Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(Space.sm)) { DownloadFilter.entries.forEach { f -> Chip(f.label, f == filter, { filter = f }) } }
         val shown = done.filter { filter == DownloadFilter.ALL || (it.track.kind == TrackKind.DISCOURSE) == (filter == DownloadFilter.DISCOURSES) }
         val tracks = shown.map { it.track }
         LazyColumn(contentPadding = PaddingValues(vertical = Space.sm)) { items(shown, { it.track.id }) { d -> TrackRow(d.track, { vm.play(tracks, d.track) }, active = d.track.id == current, downloaded = true, title = d.track.numbered(), subtitle = "${d.track.artistName} · ${Sizes.format(d.bytesTotal)}") } }
@@ -81,17 +81,17 @@ fun ActiveDownloadsContent(all: List<DownloadItem>, online: Boolean, free: Long,
         TopBar("Active downloads", nav::back) {
             when { failed.isNotEmpty() && open.isEmpty() -> TextAction("Retry All", onRetryAll, color = c.primary); open.any { it.status != DownloadStatus.PAUSED } -> TextAction("Pause all", onPauseAll); open.isNotEmpty() -> TextAction("Resume all", onResumeAll, color = c.primary) }
         }
-        if (all.isEmpty()) { MessageState("No active downloads", "Downloads you start appear here with their progress.", icon = R.drawable.ic_downloading); return@Column }
+        if (all.isEmpty()) { MessageState("No active downloads", "Downloads you start appear here with their progress."); return@Column }
         LazyColumn(contentPadding = PaddingValues(bottom = Space.lg)) {
             if (failed.isNotEmpty()) {
-                item(key = "failed") { Notice("${failed.size} ${if (failed.size == 1) "download" else "downloads"} failed", failed.map { it.error }.distinct().joinToString(" ") { reason(it) }, R.drawable.ic_error, Modifier.padding(vertical = Space.sm), accent = true) }
+                item(key = "failed") { Notice("${failed.size} ${if (failed.size == 1) "download" else "downloads"} failed", failed.map { it.error }.distinct().joinToString(" ") { reason(it) }, modifier = Modifier.padding(vertical = Space.sm)) }
                 items(failed, { it.track.id }) { d ->
                     val full = d.error == DownloadError.STORAGE_FULL
                     val note = "Failed" + (if (d.bytesDone > 0 && d.bytesTotal > 0) " at ${(d.progress * 100).toInt()}%" else "") + " · " + if (full) "Storage full (${Sizes.format(free)} free)" else short(d.error)
-                    TrackRow(d.track, { onResume(d.track.id) }, title = d.track.numbered(), subtitle = note) { Pill(if (full) "Free Space" else "Retry", { if (full) nav.go(Route.Storage) else onResume(d.track.id) }, style = PillStyle.ELEVATED, height = 36.dp, padding = Space.md); IconBtn(R.drawable.ic_close, "Remove", { onRemove(d.track.id) }, size = 20.dp, tint = c.textSecondary) }
+                    TrackRow(d.track, { onResume(d.track.id) }, title = d.track.numbered(), subtitle = note) { Pill(if (full) "Free Space" else "Retry", { if (full) nav.go(Route.Storage) else onResume(d.track.id) }, style = PillStyle.OUTLINE, height = 36.dp, padding = Space.md); IconBtn(R.drawable.ic_close, "Remove", { onRemove(d.track.id) }, size = 20.dp, tint = c.textSecondary) }
                 }
             }
-            if (open.isNotEmpty()) item(key = "open") { SectionTitle("In progress", Modifier.padding(vertical = Space.xs), Type.titleMd.copy(fontWeight = FontWeight.Bold)) }
+            if (open.isNotEmpty()) item(key = "open") { SectionTitle("In progress", Modifier.padding(vertical = Space.xs), Type.section) }
             items(open, { it.track.id }) { d ->
                 val size = if (d.bytesTotal > 0) Sizes.format(d.bytesTotal) else null
                 val note = when (d.status) {
@@ -104,10 +104,10 @@ fun ActiveDownloadsContent(all: List<DownloadItem>, online: Boolean, free: Long,
                         if (d.status == DownloadStatus.PAUSED) IconBtn(R.drawable.ic_play_arrow, "Resume download", { onResume(d.track.id) }, size = 22.dp, tint = c.textSecondary) else IconBtn(R.drawable.ic_pause, "Pause download", { onPause(d.track.id) }, size = 22.dp, tint = c.textSecondary)
                         IconBtn(R.drawable.ic_close, "Cancel download", { onRemove(d.track.id) }, size = 20.dp, tint = c.textSecondary)
                     }
-                    ProgressLine(d.progress, Modifier.padding(horizontal = Space.md).padding(bottom = Space.sm))
+                    ProgressLine(d.progress, Modifier.padding(horizontal = Space.page).padding(bottom = Space.sm))
                 }
             }
-            if (done.isNotEmpty()) item(key = "done") { SectionTitle("Completed", Modifier.padding(top = Space.md, bottom = Space.xs), Type.titleMd.copy(fontWeight = FontWeight.Bold)) }
+            if (done.isNotEmpty()) item(key = "done") { SectionTitle("Completed", Modifier.padding(top = Space.md, bottom = Space.xs), Type.section) }
             items(done, { it.track.id }) { d -> TrackRow(d.track, { nav.go(Route.Downloads) }, title = d.track.numbered(), subtitle = "${d.track.artistName} · ${Sizes.format(d.bytesTotal)}") { Box(Modifier.size(Space.touch), Alignment.Center) { SIcon(R.drawable.ic_check_circle, "Completed", size = 20.dp, tint = c.primary) } } }
         }
     }

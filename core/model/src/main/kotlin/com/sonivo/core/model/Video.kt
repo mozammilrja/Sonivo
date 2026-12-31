@@ -62,7 +62,7 @@ class VideoException(val problem: VideoProblem, cause: Throwable? = null) : Cata
 /** The languages of Home. Adding one here and in YouTubeHomeDataSource is all it takes. */
 enum class LanguageFilter(val label: String, val code: String, val audio: ContentLanguage? = null) {
     HINDI("Hindi", "hi", ContentLanguage.HINDI), PUNJABI("Punjabi", "pa"), ENGLISH("English", "en", ContentLanguage.ENGLISH), TAMIL("Tamil", "ta"), TELUGU("Telugu", "te"),
-    MALAYALAM("Malayalam", "ml"), KANNADA("Kannada", "kn"), BENGALI("Bengali", "bn"), MARATHI("Marathi", "mr"), INTERNATIONAL("International", ""),
+    MALAYALAM("Malayalam", "ml"), KANNADA("Kannada", "kn"), BENGALI("Bengali", "bn"), MARATHI("Marathi", "mr"), BHOJPURI("Bhojpuri", "bho"), INTERNATIONAL("International", ""),
 }
 
 /** The video shelves of Home, in their order. */
@@ -70,8 +70,9 @@ enum class HomeSectionType(val title: String, val language: LanguageFilter? = nu
     POPULAR("Popular music videos in India"),
     HINDI("Hindi music", LanguageFilter.HINDI), PUNJABI("Punjabi music", LanguageFilter.PUNJABI), ENGLISH("English music", LanguageFilter.ENGLISH), TAMIL("Tamil music", LanguageFilter.TAMIL),
     TELUGU("Telugu music", LanguageFilter.TELUGU), MALAYALAM("Malayalam music", LanguageFilter.MALAYALAM), KANNADA("Kannada music", LanguageFilter.KANNADA), BENGALI("Bengali music", LanguageFilter.BENGALI),
-    MARATHI("Marathi music", LanguageFilter.MARATHI), INTERNATIONAL("International music", LanguageFilter.INTERNATIONAL),
-    ARTISTS("Artists"),
+    MARATHI("Marathi music", LanguageFilter.MARATHI), BHOJPURI("Bhojpuri music", LanguageFilter.BHOJPURI), INTERNATIONAL("International music", LanguageFilter.INTERNATIONAL),
+    ARTISTS("Artists to discover"),
+    PLAYLISTS("Playlists of the labels"),
     DISCOVERY("Discover music videos"),
     LATEST("Latest releases");
 
@@ -80,10 +81,10 @@ enum class HomeSectionType(val title: String, val language: LanguageFilter? = nu
 
 /** One shelf with its own loading, error and paging state, so that a broken one never affects the others. */
 data class HomeSection(
-    val type: HomeSectionType, val videos: List<Video> = emptyList(), val channels: List<VideoChannel> = emptyList(), val loading: Boolean = false,
+    val type: HomeSectionType, val videos: List<Video> = emptyList(), val channels: List<VideoChannel> = emptyList(), val playlists: List<VideoPlaylist> = emptyList(), val loading: Boolean = false,
     val problem: VideoProblem? = null, val next: String? = null, val loadingMore: Boolean = false, val stale: Boolean = false,
 ) {
-    val isEmpty get() = videos.isEmpty() && channels.isEmpty()
+    val isEmpty get() = videos.isEmpty() && channels.isEmpty() && playlists.isEmpty()
 }
 
 /** A ready-made search the listener can open, such as a genre. */
@@ -103,6 +104,11 @@ interface VideoSource {
     suspend fun uploads(channel: VideoChannel, page: String? = null): VideoPage
     suspend fun playlists(channelId: String): List<VideoPlaylist>
     suspend fun playlist(id: String, page: String? = null): VideoPage
+    /** A few playlists of the official labels. */
+    suspend fun labelPlaylists(): List<VideoPlaylist>
+    /** Each of these costs one of the few searches per day, so the listener has to ask for them. */
+    suspend fun searchChannels(query: String): List<VideoChannel>
+    suspend fun searchPlaylists(query: String): List<VideoPlaylist>
 }
 
 /** MISSING: not part of this build. ASK: the listener hasn't agreed yet, so nothing is requested. */
@@ -115,6 +121,7 @@ interface HomeRepository {
     suspend fun section(type: HomeSectionType, refresh: Boolean = false): Result<VideoPage>
     suspend fun more(type: HomeSectionType, page: String): Result<VideoPage>
     suspend fun artists(refresh: Boolean = false): Result<List<VideoChannel>>
+    suspend fun labelPlaylists(refresh: Boolean = false): Result<List<VideoPlaylist>>
 }
 
 /** Videos, channels and lists. Everything is kept for a short time only, as YouTube's rules demand. */
@@ -126,6 +133,8 @@ interface VideoRepository : HomeRepository {
     /** Also deletes what was stored from YouTube. The ids of saved videos stay. */
     suspend fun switchOff()
     suspend fun search(query: String, page: String? = null, language: String? = null): Result<VideoPage>
+    suspend fun searchChannels(query: String): Result<List<VideoChannel>>
+    suspend fun searchPlaylists(query: String): Result<List<VideoPlaylist>>
     suspend fun video(id: String): Result<Video>
     suspend fun channel(id: String): Result<VideoChannel>
     suspend fun uploads(channelId: String, page: String? = null): Result<VideoPage>

@@ -35,7 +35,7 @@ class OnlineTest {
     private fun hear(what: String, ms: Long = 40_000) { until("$what plays", ms) { state.error?.let { throw AssertionError("$what: $it") }; state.isPlaying && position() > 2_000 }; say("playing: $what · ${state.current!!.title} at ${position()} ms of ${state.durationMs}") }
 
     @Test fun archiveFromSearchToBackground() {
-        use("archive"); rule.go(Route.Home); rule.waitFor(hasText("Popular in Hindi"), 30_000); assertTrue(runBlocking { app.catalog().series().first() }.none { it.providerId == "mock" }); Thread.sleep(2_500); shot("online_home")
+        use("archive"); rule.go(Route.Home); rule.waitFor(hasTestTag("cover"), 30_000); assertTrue(runBlocking { app.catalog().series().first() }.none { it.providerId == "mock" }); Thread.sleep(2_500); shot("online_home")
         rule.go(Route.SearchQuery()); rule.onNodeWithTag("search_field").performTextInput("sherlock holmes"); rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("Top result"), 30_000); Thread.sleep(1_500); shot("online_search")
         rule.waitFor(hasText("Internet Archive", substring = true)); rule.onAllNodesWithText("The Adventures of Sherlock Holmes").onFirst().performClick()
         rule.waitFor(hasText("01. ", substring = true), 30_000); Thread.sleep(1_500); shot("online_series"); rule.onAllNodesWithText("01. ", substring = true).onFirst().performClick(); hear("Archive audiobook")
@@ -67,7 +67,7 @@ class OnlineTest {
             if ((heard[t.streamType] ?: 0) >= 2 || !t.available) continue
             onMain { player.play(listOf(t), 0, s.title) }
             val ok = runCatching { until(s.title, 15_000) { state.error == null && state.current?.id == t.id && state.isPlaying }; val from = position(); Thread.sleep(3_000); check(position() - from > 1_500) }.isSuccess
-            say("station '${s.title}' ${t.streamType}: ${if (ok) "plays" else state.error ?: "no sound"}"); if (ok) { if (heard.isEmpty()) { rule.go(Route.NowPlaying); rule.waitFor(hasText("LIVE")); Thread.sleep(1_500); shot("online_radio") }; heard.merge(t.streamType, 1, Int::plus) }
+            say("station '${s.title}' ${t.streamType}: ${if (ok) "plays" else state.error ?: "no sound"}"); if (ok) { if (heard.isEmpty()) { rule.go(Route.NowPlaying); rule.waitFor(hasText("Live")); Thread.sleep(1_500); shot("online_radio") }; heard.merge(t.streamType, 1, Int::plus) }
         }
         say("stations heard: $heard"); assertTrue("$heard", (heard[StreamType.PROGRESSIVE] ?: 0) >= 2 && (heard[StreamType.HLS] ?: 0) >= 2)
     }
@@ -83,7 +83,7 @@ class OnlineTest {
 
     @Test fun oneBrokenSourceDoesNotStopTheOthers() {
         app.provider().failCatalog = true; use("mock", "archive"); val states = runBlocking { app.catalog().sources.first() }.associate { it.info.id to it.health }; assertEquals(ProviderHealth.FAILED, states["mock"]); assertEquals(ProviderHealth.CONNECTED, states["archive"])
-        rule.go(Route.Home); rule.waitFor(hasText("can't be reached", substring = true)); rule.go(Route.SearchQuery()); rule.onNodeWithTag("search_field").performTextInput("philosophy"); rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("Not searched", substring = true), 30_000); rule.waitFor(hasText("Internet Archive", substring = true))
+        rule.go(Route.Home); rule.waitFor(hasText("can't be reached", substring = true)); rule.go(Route.SearchQuery()); rule.onNodeWithTag("search_field").performTextInput("philosophy"); rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("didn't answer", substring = true), 30_000); rule.waitFor(hasText("Internet Archive", substring = true))
     }
 
     /** Neither titles nor addresses of real sources may appear in the log. */

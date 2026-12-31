@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 /** Every destination of the app. Features only know these, never each other. */
 sealed interface Route {
     @Serializable data object Splash : Route
+    /** First start: languages and what stays on the phone. */
+    @Serializable data object Welcome : Route
     @Serializable data object Home : Route
     @Serializable data object Search : Route
     @Serializable data class SearchQuery(val initial: String = "") : Route
@@ -34,6 +36,8 @@ sealed interface Route {
     /** A shelf of Home ([section] is its name) or a curated search. */
     @Serializable data class Videos(val title: String, val query: String = "", val section: String = "") : Route
     @Serializable data object SavedVideos : Route
+    /** All artists of the catalogue and of YouTube. */
+    @Serializable data object Artists : Route
     @Serializable data object Downloads : Route
     @Serializable data object ActiveDownloads : Route
     @Serializable data object Settings : Route
@@ -42,6 +46,7 @@ sealed interface Route {
     @Serializable data object Equalizer : Route
     @Serializable data object Sources : Route
     @Serializable data object Storage : Route
+    @Serializable data object Privacy : Route
     @Serializable data object About : Route
     @Serializable data object Licenses : Route
     @Serializable data object Terms : Route

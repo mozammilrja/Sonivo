@@ -44,6 +44,7 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     override fun artist(id: String) = dao.artist(id).map { it?.toModel() }
     override fun seriesByArtist(artistId: String) = dao.seriesByArtist(artistId).visible()
     override fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int) = dao.tracksOfKinds(kinds, limit * 3).combine(settings.settings) { l, s -> l.filter { visible(it.providerId, it.language, s) }.take(limit).map { it.toModel() } }
+    override fun newEpisodes(limit: Int) = dao.newestTracks(limit * 3).combine(settings.settings) { l, s -> l.filter { visible(it.providerId, it.language, s) }.take(limit).map { it.toModel() } }
     override suspend fun track(id: String) = tracksByIds(listOf(id)).firstOrNull()
     override suspend fun tracksByIds(ids: List<String>): List<AudioTrack> {
         // SQLite limits the number of bound values per statement.

@@ -24,6 +24,7 @@ private class Shelves : HomeRepository {
     private suspend fun page(t: HomeSectionType, p: VideoPage): Result<VideoPage> { gate?.await(); return failing[t]?.let { Result.failure(VideoException(it)) } ?: Result.success(p) }
     override suspend fun section(type: HomeSectionType, refresh: Boolean): Result<VideoPage> { asked += "$type"; return page(type, VideoPage(listOf(v("$type-1"), v("$type-2")), "n")) }
     override suspend fun more(type: HomeSectionType, page: String): Result<VideoPage> { asked += "$type+$page"; return page(type, VideoPage(listOf(v("$type-2"), v("$type-3")))) }
+    override suspend fun labelPlaylists(refresh: Boolean) = Result.success(listOf(VideoPlaylist("PL", "Best", "Label", null, 3)))
     override suspend fun artists(refresh: Boolean): Result<List<VideoChannel>> { asked += "artists"; return Result.success(listOf(VideoChannel("UC", "Singer"))) }
 }
 
@@ -36,9 +37,9 @@ class HomeVideosTest {
     private val series = listOf(AudioSeries("h", "Series H", artistId = "o", artistName = "A", language = ContentLanguage.HINDI))
     private val needed = mutableListOf<HomeSectionType>(); private val done = mutableListOf<String>()
     private fun section(t: HomeSectionType, vararg videos: Video) = t to HomeSection(t, videos.toList())
-    private fun show(videos: HomeVideos, s: HomeUiState = HomeUiState(false, series), first: HomeFilter = HomeFilter.ALL) = rule.setContent {
-        var f by remember { mutableStateOf(first) }
-        SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { HomeContent(s, f, null, { f = it }, {}, {}, { _, _, _ -> }, videos, HomeVideoActions({ needed += it }, { done += "retry $it" }, { done += "more $it" }, { done += "agree" }, { done += "decline" })) } }
+    private fun show(videos: HomeVideos, s: HomeUiState = HomeUiState(false, series), first: HomePage = HomePage.VIDEOS) = rule.setContent {
+        var p by remember { mutableStateOf(first) }; var l by remember { mutableStateOf<LanguageFilter?>(null) }
+        SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { HomeContent(s, p, l, PlayerState(), HomeActions(open = { p = it }, choose = { l = it }), videos, HomeVideoActions({ needed += it }, { done += "retry $it" }, { done += "more $it" }, { done += "agree" }, { done += "decline" })) } }
     }
     private fun chip(l: String) = rule.onNode(hasText(l) and isSelectable())
     private fun scrollTo(text: String) = rule.onNodeWithTag("home").performScrollToNode(hasText(text))
@@ -62,26 +63,26 @@ class HomeVideosTest {
         show(HomeVideos(VideoAccess.ASK)); rule.mainClock.advanceTimeBy(2_000); rule.onNodeWithText("Add music videos from YouTube?").assertExists(); assertTrue(needed.isEmpty()); listOf("YouTube Terms", "Google privacy").forEach { rule.onNodeWithText(it).assertExists() }
         rule.onNodeWithText("Sonivo privacy").performClick(); assertEquals(Route.Terms, nav.went.single()); rule.onNodeWithText("Agree and continue").performClick(); rule.onNodeWithText("No thanks").performClick(); assertEquals(listOf("agree", "decline"), done)
     }
-    @Test fun `only shelves in view are loaded`() { show(HomeVideos(VideoAccess.ON)); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle(); assertTrue(HomeSectionType.POPULAR in needed); assertTrue("$needed", needed.size <= 4 && HomeSectionType.MARATHI !in needed) }
-    @Test fun `shelves show videos, errors and their source`() {
-        show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.POPULAR, v("p")), HomeSectionType.HINDI to HomeSection(HomeSectionType.HINDI, problem = VideoProblem.NETWORK), section(HomeSectionType.PUNJABI, v("q", 9)))))
-        rule.onNodeWithText("Popular music videos in India").assertExists(); rule.onAllNodesWithText("Videos from YouTube").onFirst().assertExists(); rule.onNodeWithText("Video p").performClick(); assertEquals(Route.Video("p"), nav.went.single())
-        scrollTo("Hindi music"); rule.onNodeWithText("Try again").performClick(); assertEquals(listOf("retry HINDI"), done); scrollTo("Punjabi music"); rule.onNodeWithText("Video q").assertExists(); scrollTo("Latest releases")
+    @Test fun `only shelves in view are loaded`() { show(HomeVideos(VideoAccess.ON)); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle(); assertTrue(HomeSectionType.POPULAR in needed); assertTrue("$needed", needed.size <= 5 && HomeSectionType.MARATHI !in needed) }
+    @Test fun `the chart is numbered and shelves show errors and their source`() {
+        show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.POPULAR, v("p"), v("p2")), HomeSectionType.HINDI to HomeSection(HomeSectionType.HINDI, problem = VideoProblem.NETWORK), section(HomeSectionType.PUNJABI, v("q", 9)))))
+        scrollTo("Popular music videos in India"); rule.onAllNodesWithText("Videos from YouTube").onFirst().assertExists(); scrollTo("Video p2"); rule.onNodeWithText("2").assertExists(); rule.onNodeWithText("Video p2").performClick(); assertEquals(Route.Video("p2"), nav.went.single())
+        scrollTo("Hindi music"); rule.onNodeWithText("Try again").performClick(); assertEquals(listOf("retry HINDI"), done); scrollTo("Punjabi music")
     }
-    @Test fun `all language chips exist and All is chosen`() { show(HomeVideos(VideoAccess.ON)); chip("All").assertIsSelected(); LanguageFilter.entries.forEach { chip(it.label).assertExists() } }
-    @Test fun `a language shows its own videos only`() {
-        show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.HINDI, v("h")), section(HomeSectionType.TAMIL, v("t"))))); chip("Tamil").performScrollTo().performClick(); rule.onNodeWithText("Video t").assertExists(); rule.onNodeWithText("Video h").assertDoesNotExist(); chip("Tamil").assertIsSelected()
-        chip("Hindi").performScrollTo().performClick(); rule.onNodeWithText("Video h").assertExists(); rule.onNodeWithText("Popular in Hindi").assertDoesNotExist(); assertTrue("nothing new to load", needed.none { it == HomeSectionType.HINDI || it == HomeSectionType.TAMIL })
+    @Test fun `titles in the chart start at the same edge for one and two digits`() {
+        rule.setContent { SonivoTheme { androidx.compose.foundation.layout.Column { ChartRow(1, v("a")) {}; ChartRow(10, v("b")) {} } } }
+        assertEquals(rule.onNodeWithText("Video a", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x, rule.onNodeWithText("Video b", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x, .5f)
     }
-    @Test fun `without YouTube a language says so`() { show(HomeVideos(VideoAccess.OFF), first = HomeFilter.PUNJABI); rule.onNodeWithText("No Punjabi audio yet").assertExists(); rule.onNodeWithText("Audio sources").performClick(); assertEquals(Route.Sources, nav.went.single()) }
-    @Test fun `videos stand on their own without any audio source`() { show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.POPULAR, v("p")))), HomeUiState(false, emptyList(), sourcesKnown = true)); rule.onNodeWithText("Video p").assertExists() }
-    @Test fun `without a key there is no trace of videos`() { show(HomeVideos()); rule.onAllNodesWithText("YouTube", substring = true).assertCountEquals(0); rule.onNodeWithText("Series H", useUnmergedTree = true).assertExists() }
-    @Test fun `builds without YouTube don't offer empty languages`() { show(HomeVideos()); chip("Hindi").assertExists(); chip("Music").assertExists(); chip("Tamil").assertDoesNotExist() }
-    @Test fun `another language starts at the top`() {
-        show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.TAMIL, *Array(20) { v("t$it") })))); rule.onNodeWithTag("home").performScrollToNode(hasText("Languages")); rule.onAllNodesWithText("Hindi").onLast().performClick(); rule.waitForIdle(); rule.onNodeWithTag("home").performScrollToIndex(0); chip("Tamil").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Video t0").assertIsDisplayed()
-        rule.onNodeWithTag("home").performScrollToNode(hasText("Video t19")); chip("Telugu").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Telugu music").assertIsDisplayed()
+    @Test fun `every language can be chosen and All is chosen first`() { show(HomeVideos(VideoAccess.ON)); chip("All").assertIsSelected(); LanguageFilter.entries.forEach { chip(it.label).assertExists() } }
+    @Test fun `a language shows its own videos from the top`() {
+        show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.HINDI, v("h")), section(HomeSectionType.TAMIL, *Array(20) { v("t$it") })))); chip("Tamil").performScrollTo().performClick(); rule.onNodeWithText("Video t0").assertExists(); rule.onNodeWithText("Video h").assertDoesNotExist(); rule.onNodeWithTag("home").performScrollToNode(hasText("Video t19"))
+        rule.onNodeWithTag("home").performScrollToIndex(0); chip("Hindi").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Video h").assertIsDisplayed(); assertTrue("nothing new to load", needed.none { it == HomeSectionType.HINDI || it == HomeSectionType.TAMIL })
     }
-    @Test fun `trouble of the audio sources is told beside the videos`() { show(HomeVideos(VideoAccess.ON), HomeUiState(false, emptyList(), syncError = "No answer", sourcesKnown = true, sources = listOf(ProviderState(ProviderInfo("x", "X", "", "", null), true, ProviderHealth.FAILED)))); scrollTo("Couldn't load the audio sources"); rule.onNodeWithText("Add a podcast or switch on an audio source to listen in the background.").assertDoesNotExist() }
+    @Test fun `chosen languages come first`() { val l = languages(HomeUiState(), HomePage.VIDEOS, HomeVideos(VideoAccess.ON, favourites = setOf(LanguageFilter.TAMIL))); assertEquals(LanguageFilter.TAMIL, l.first()); assertEquals(LanguageFilter.entries.size, l.size) }
+    @Test fun `switched off says so`() { show(HomeVideos(VideoAccess.OFF)); rule.onNodeWithText("Music videos are off").assertExists(); rule.onNodeWithText("Audio sources").performClick(); assertEquals(Route.Sources, nav.went.single()) }
+    @Test fun `videos stand on their own without any audio source`() { show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.POPULAR, v("p")))), HomeUiState(false, emptyList(), sourcesKnown = true), HomePage.FOR_YOU); rule.onAllNodesWithText("Video p").onFirst().assertExists() }
+    @Test fun `without a key there is no trace of videos`() { show(HomeVideos(), first = HomePage.FOR_YOU); rule.onAllNodesWithText("YouTube", substring = true).assertCountEquals(0); rule.onNodeWithText("Videos").assertDoesNotExist(); rule.onAllNodesWithText("Series H").onFirst().assertExists() }
+    @Test fun `trouble of the audio sources is told beside the videos`() { show(HomeVideos(VideoAccess.ON), HomeUiState(false, emptyList(), syncError = "No answer", sourcesKnown = true, sources = listOf(ProviderState(ProviderInfo("x", "X", "", "", null), true, ProviderHealth.FAILED))), HomePage.FOR_YOU); scrollTo("Couldn't load the audio sources"); rule.onNodeWithText("Add a podcast or switch on an audio source to listen in the background.").assertDoesNotExist() }
     @Test fun `old shelves are renewed when Home comes back`() = runTest(UnconfinedTestDispatcher()) { var now = 0L; val r = Shelves(); val s = HomeSections(r, backgroundScope) { now }; s.need(HomeSectionType.HINDI); s.renew(); assertEquals(1, r.asked.size); now = 13 * 3_600_000L; s.renew(); assertEquals(2, r.asked.size) }
     @Test fun `hidden languages stay hidden`() { val h = HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.HINDI, v("h", 5)), section(HomeSectionType.TAMIL, v("t", 3))), hidden = setOf(LanguageFilter.HINDI)); assertEquals(listOf("t"), h.latest!!.videos.map { it.id }); assertFalse(h.shown(HomeSectionType.HINDI)) }
     @Test fun `latest is the newest of what is loaded`() = assertEquals(listOf("b", "c", "a"), HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.HINDI, v("a", 1), v("b", 9)), section(HomeSectionType.TAMIL, v("c", 5)), section(HomeSectionType.POPULAR, v("x", 99)))).latest!!.videos.map { it.id })

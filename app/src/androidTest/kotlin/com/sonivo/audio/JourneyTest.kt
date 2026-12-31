@@ -25,7 +25,7 @@ class JourneyTest {
     private val player get() = app.player()
     private val state get() = player.state.value
 
-    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasText("Popular in Hindi")) }
+    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasTestTag("cover")) }
     @After fun stop() { app.provider().failStreams = false; onMain { player.togglePlay().takeIf { state.isPlaying } } }
 
     private fun position(): Long { var p = 0L; runBlocking { p = player.position.first() }; return p }
@@ -36,7 +36,7 @@ class JourneyTest {
     @Test fun criticalJourney() {
         rule.onNodeWithText("Search").performClick(); rule.waitFor(hasText("Browse all")); rule.onNodeWithText("Hindi Discourses").performClick()
         rule.waitFor(hasText("Popular series")); rule.onAllNodesWithText("अष्टावक्र महागीता").onFirst().performClick()
-        rule.waitFor(hasText("02. साक्षी भाव ही धर्म है")); rule.onAllNodesWithText("02. साक्षी भाव ही धर्म है").onFirst().performClick()
+        rule.waitFor(hasText("साक्षी भाव ही धर्म है")); rule.onAllNodesWithText("साक्षी भाव ही धर्म है").onFirst().performClick()
         until("playback") { state.isPlaying && state.current?.id == "ashtavakra-2" }
         rule.onNode(hasText("Home") and isSelectable()).performClick(); rule.waitFor(hasTestTag("home")); rule.onNodeWithTag("home").performScrollToNode(hasText("Recently played"))
         rule.onNodeWithTag("mini_player").assertIsDisplayed(); rule.onNodeWithContentDescription("Pause").performClick(); until("paused by mini player") { !state.isPlaying }
@@ -86,10 +86,9 @@ class JourneyTest {
     }
 
     @Test fun catalogLanguagesCanBeSwitched() {
-        rule.go(Route.Appearance); rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitUntil(5_000) { rule.onAllNodesWithText("Popular in Hindi").fetchSemanticsNodes().isEmpty() }
-        rule.onNodeWithText("Hindi").assertDoesNotExist(); assertTrue(runBlocking { app.catalog().search("गीता", 5) }.getOrThrow().series.isEmpty())
-        rule.go(Route.Appearance); rule.onNodeWithText("English").performClick(); assertTrue("one language always stays on", runBlocking { app.settings().settings.first() }.showEnglish)
-        rule.onNodeWithText("Hindi (हिन्दी)").performClick(); rule.go(Route.Home); rule.waitFor(hasText("Popular in Hindi"))
+        rule.go(Route.Appearance); rule.onNodeWithText("Hindi (हिन्दी)").performScrollTo().performClick(); rule.go(Route.Home); rule.section("Podcasts"); rule.waitUntil(5_000) { rule.onAllNodesWithText("Popular in Hindi").fetchSemanticsNodes().isEmpty() }; assertTrue(runBlocking { app.catalog().search("गीता", 5) }.getOrThrow().series.isEmpty())
+        rule.go(Route.Appearance); rule.onNodeWithText("English titles of your audio sources").performScrollTo().performClick(); assertTrue("one language always stays on", runBlocking { app.settings().settings.first() }.showEnglish)
+        rule.onNodeWithText("Hindi (हिन्दी)").performScrollTo().performClick(); rule.go(Route.Home); rule.waitFor(hasText("Popular in Hindi"))
     }
 
     @Test fun sleepTimers() {
@@ -101,7 +100,7 @@ class JourneyTest {
 
     @Test fun brokenStreamShowsErrorAndRecovers() {
         app.provider().failStreams = true; val t = series("zen-manifesto"); onMain { player.play(t, 0, "Zen") }; rule.go(Route.NowPlaying)
-        until("buffering while retrying") { state.isBuffering }; rule.waitFor(hasText("BUFFERING", substring = true)); shot("s05_buffering"); until("error", 40_000) { state.error != null }; rule.waitFor(hasText("Couldn't play this track")); shot("s06_error")
+        until("buffering while retrying") { state.isBuffering }; rule.waitFor(hasText("Buffering", substring = true)); shot("s05_buffering"); until("error", 40_000) { state.error != null }; rule.waitFor(hasText("Couldn't play this track")); shot("s06_error")
         app.provider().failStreams = false; rule.onNodeWithText("Retry Playback").performClick(); until("recovered") { state.isPlaying }
     }
 

@@ -20,7 +20,7 @@ import okhttp3.Response
 
 object SecureHttp {
     /** Names the version, so a source can tell a faulty release from a fixed one. Checked against versionName by scripts/verify-release.sh. */
-    const val USER_AGENT = "Sonivo/1.2.0 (Android)"
+    const val USER_AGENT = "Sonivo/1.3.0 (Android)"
 
     /** Checks every request and every hop of a redirect. */
     fun client(policy: UrlPolicy): OkHttpClient {

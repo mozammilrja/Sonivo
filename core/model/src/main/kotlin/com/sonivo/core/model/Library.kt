@@ -50,6 +50,10 @@ data class UserSettings(
     val providerChoices: Map<String, Boolean> = emptyMap(),
     /** When the listener accepted the terms for YouTube videos; 0 = not yet. */
     val youTubeAgreedAt: Long = 0,
+    /** Names of [LanguageFilter] the listener chose; they come first on Home. Empty means no preference. */
+    val languages: Set<String> = emptySet(),
+    /** The welcome page was answered. */
+    val welcomed: Boolean = false,
 )
 
 /** What was playing when the app was last used, for resuming after a restart. */

@@ -39,7 +39,10 @@ class YouTubeApi(client: OkHttpClient, private val key: YouTubeKey, private val 
     /** Ids in the order of relevance. Only embeddable music videos that may be shown outside YouTube. */
     suspend fun search(query: String, region: String, language: String?, page: String?, size: Int = 20): Pair<List<String>, String?> =
         call("search", Budget.SEARCH, "part" to "snippet", "type" to "video", "q" to query, "videoCategoryId" to MUSIC, "videoEmbeddable" to "true", "videoSyndicated" to "true", "safeSearch" to "moderate", "maxResults" to "$size",
-            "regionCode" to region, "relevanceLanguage" to language, "pageToken" to page).let { a -> a.items.map { it.foundVideo }.filter { it.isNotEmpty() } to a.nextPageToken }
+            "regionCode" to region, "relevanceLanguage" to language, "pageToken" to page).let { a -> a.items.map { it.found("video") }.filter { it.isNotEmpty() } to a.nextPageToken }
+
+    /** Channels or playlists by name. Costs a search like any other. */
+    suspend fun searchIds(query: String, type: String): List<String> = call("search", Budget.SEARCH, "part" to "snippet", "type" to type, "q" to query, "safeSearch" to "moderate", "maxResults" to "15").items.map { it.found(type) }.filter { it.isNotEmpty() }
 
     /** The music part of the official chart. Google fills it from its trending music charts, but it isn't the YouTube Music chart. */
     suspend fun popular(region: String, page: String?, size: Int = 20): VideoPage =
@@ -56,7 +59,8 @@ class YouTubeApi(client: OkHttpClient, private val key: YouTubeKey, private val 
         return ids.distinct().mapNotNull(found::get)
     }
 
-    suspend fun playlists(channelId: String): List<VideoPlaylist> = call("playlists", Budget.OTHER, "part" to "snippet,contentDetails", "channelId" to channelId, "maxResults" to "25").items.mapNotNull { it.toPlaylist() }
+    suspend fun playlists(channelId: String, size: Int = 25): List<VideoPlaylist> = call("playlists", Budget.OTHER, "part" to "snippet,contentDetails", "channelId" to channelId, "maxResults" to "$size").items.mapNotNull { it.toPlaylist() }
+    suspend fun playlistsById(ids: List<String>): List<VideoPlaylist> = call("playlists", Budget.OTHER, "part" to "snippet,contentDetails", "id" to ids.joinToString(","), "maxResults" to "$MAX_IDS").items.mapNotNull { it.toPlaylist() }.associateBy { it.id }.let { f -> ids.mapNotNull(f::get) }
 
     suspend fun playlistItems(playlistId: String, page: String?, size: Int = 20): Pair<List<String>, String?> =
         call("playlistItems", Budget.OTHER, "part" to "contentDetails", "playlistId" to playlistId, "maxResults" to "$size", "pageToken" to page).let { a -> a.items.mapNotNull { it.contentDetails?.videoId?.takeIf(String::isNotEmpty) } to a.nextPageToken }

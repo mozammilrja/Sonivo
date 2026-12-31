@@ -23,6 +23,8 @@ interface AudioCatalogueRepository {
     fun artist(id: String): Flow<Artist?>
     fun seriesByArtist(artistId: String): Flow<List<AudioSeries>>
     fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int): Flow<List<AudioTrack>>
+    /** Podcast episodes, newest first. */
+    fun newEpisodes(limit: Int): Flow<List<AudioTrack>>
     /** Loads the tracks of a series from its source when they aren't stored yet or may have changed. */
     suspend fun ensureTracks(seriesId: String): Result<Unit>
     /** Fetches another page of a category. Returns whether there may be more. */

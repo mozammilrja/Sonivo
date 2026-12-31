@@ -33,7 +33,7 @@ fun SourceCredit(providerId: String, rights: Rights, sourceUrl: String?, modifie
     val c = Sonivo.colors
     val open = rememberOpenWeb()
     val name = LocalProviders.current[providerId]?.name ?: return
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.elevated).padding(horizontal = Space.md, vertical = Space.s12)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.elevated).padding(horizontal = Space.page, vertical = Space.s12)) {
         SText("Source: $name", style = Type.label, weight = FontWeight.SemiBold)
         if (rights.licence.isNotBlank()) SText("Licence: ${rights.licence}", Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
         if (rights.attribution.isNotBlank()) SText(rights.attribution, Modifier.padding(top = Space.xs), Type.label, c.textSecondary)

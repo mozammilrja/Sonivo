@@ -12,7 +12,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  */
 class JamendoProvider(private val http: ProviderHttp, private val policy: UrlPolicy, private val clientId: String, private val baseUrl: String = "https://api.jamendo.com/v3.0/") : AudioProvider {
     override val info = ProviderInfo("jamendo", "Jamendo", "Independent artists with Creative Commons music", "Music provided by Jamendo (jamendo.com) and its artists.", "https://www.jamendo.com")
-    override val access get() = if (clientId.isEmpty()) ProviderAccess.Blocked("Needs an app registration at Jamendo") else ProviderAccess.Ready
+    override val access get() = if (clientId.isEmpty()) ProviderAccess.Blocked("Needs an app registration at Jamendo", Need.REGISTRATION) else ProviderAccess.Ready
 
     private val shelves = listOf(Triple(CategoryIds.MUSIC, "", 0xFFE8115B to "Music"), Triple(CategoryIds.MEDITATION, "meditation+relaxation+ambient", 0xFF148A08 to "Meditation"), Triple("jazz", "jazz", 0xFF0D73EC to "Jazz"), Triple("electronic", "electronic", 0xFFB02897 to "Electronic"), Triple("classical", "classical", 0xFF27856A to "Classical & Piano"))
     override suspend fun categories() = shelves.map { AudioCategory(it.first, it.third.second, "Creative Commons music", it.third.first) }

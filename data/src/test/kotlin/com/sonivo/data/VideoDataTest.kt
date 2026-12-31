@@ -34,6 +34,9 @@ private class Videos : VideoSource {
     override suspend fun channel(id: String) = say("channel", if (id == "UC1") VideoChannel(id, "Label", null, "", "UU1") else null)
     override suspend fun uploads(channel: VideoChannel, page: String?) = say("uploads ${channel.uploads}", VideoPage(listOf(v("u"))))
     override suspend fun playlists(channelId: String) = say("playlists", listOf(VideoPlaylist("PL", "Best", "Label", null, 3)))
+    override suspend fun labelPlaylists() = say("label playlists", listOf(VideoPlaylist("PL", "Best", "Label", null, 3)))
+    override suspend fun searchChannels(query: String) = say("channels $query", listOf(VideoChannel("UC1", "Label")))
+    override suspend fun searchPlaylists(query: String) = say("playlists $query", listOf(VideoPlaylist("PL", "Best", "Label", null, 3)))
     override suspend fun playlist(id: String, page: String?) = say("playlist", VideoPage(listOf(v("p"))))
 }
 
@@ -73,6 +76,7 @@ class VideoDataTest {
     @Test fun `opening videos leaves no record`() = runBlocking { repo.section(HomeSectionType.HINDI); repo.video("anull").getOrThrow(); assertEquals("known from the shelf", 1, source.asked.size); repo.video("x").getOrThrow(); assertEquals("only the shelf", 1, count("video_page")) }
     @Test fun `undo puts a saved video back in its place`() = runBlocking { repo.setSaved("a", true); now++; repo.setSaved("b", true); now++; repo.setSaved("a", false); now++; repo.setSaved("a", true); assertEquals(listOf("b", "a"), repo.saved().first().map { it.first }) }
     @Test fun `an answer that arrives after switching off is not stored`() = runBlocking { repo.setSaved("a", true); source.pause = 100; val late = listOf(async { repo.refreshSaved() }, async { repo.section(HomeSectionType.HINDI) }, async { repo.video("v") }); delay(40); repo.switchOff(); assertTrue(late.awaitAll().all { it.isFailure }); assertEquals(0, count("video")) }
+    @Test fun `channels and playlists are searched once and forgotten with the consent`() = runBlocking { repeat(2) { repo.searchChannels("Zee "); repo.searchPlaylists("zee"); repo.labelPlaylists() }; assertEquals(3, source.asked.size); repo.switchOff(); assertEquals(VideoProblem.OFF, repo.searchChannels("zee").problem()); repo.agree(); repo.searchChannels("zee"); assertEquals(4, source.asked.size) }
     @Test fun `asking again and again doesn't burn the budget`() = runBlocking { repo.section(HomeSectionType.HINDI); repo.section(HomeSectionType.HINDI, refresh = true); assertEquals(1, source.asked.size); now += 6 * 60_000; repo.section(HomeSectionType.HINDI, refresh = true); assertEquals(2, source.asked.size) }
 
     @Test fun `two screens asking at once cause one request`() = runBlocking { source.pause = 50; List(5) { async(Dispatchers.Default) { repo.section(HomeSectionType.TAMIL) } }.awaitAll().forEach { assertTrue(it.isSuccess) }; assertEquals(1, source.asked.size) }

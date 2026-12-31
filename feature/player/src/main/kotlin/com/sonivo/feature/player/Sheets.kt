@@ -34,17 +34,17 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
-    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp), containerColor = Sonivo.colors.elevated.let { if (Sonivo.colors.isDark) it else Sonivo.colors.background },
+    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), containerColor = if (Sonivo.colors.isDark) Sonivo.colors.elevated else Sonivo.colors.surface,
     contentColor = Sonivo.colors.textPrimary, dragHandle = { Box(Modifier.padding(vertical = Space.s12).size(40.dp, 4.dp).background(Sonivo.colors.textMuted, CircleShape)) },
-) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.md).padding(bottom = Space.lg), content = content) }
+) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.page).padding(bottom = Space.lg), content = content) }
 
 @Composable
-private fun SheetTitle(title: String, onDone: () -> Unit) = Row(Modifier.padding(bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) { SText(title, Modifier.weight(1f).semantics { heading() }, Type.titleLg); TextAction("Done", onDone, color = Sonivo.colors.primary) }
+private fun SheetTitle(title: String, onDone: () -> Unit) = Row(Modifier.padding(bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) { SText(title, Modifier.weight(1f).semantics { heading() }, Type.section); TextAction("Done", onDone, color = Sonivo.colors.primary) }
 
 @Composable
 private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = Sonivo.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = Space.touch).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Space.touch).selectable(selected, role = Role.RadioButton, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         SText(label, Modifier.weight(1f), weight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) c.primary else c.textPrimary)
         if (selected) SIcon(R.drawable.ic_check, null, size = 20.dp, tint = c.primary)
     }
@@ -68,7 +68,7 @@ fun TimerSheet(onClose: () -> Unit, vm: PlayerViewModel = hiltViewModel()) = She
     SheetTitle("Sleep timer", onClose)
     (timer as? SleepTimerState.Until)?.let { t ->
         val left by produceState(t.endsAt - System.currentTimeMillis(), t) { while (true) { value = t.endsAt - System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
-        SText("Stops in ${Durations.clock(left)}", Modifier.padding(start = Space.sm), Type.label, Sonivo.colors.textSecondary)
+        SText("Stops in ${Durations.clock(left)}", Modifier, Type.label, Sonivo.colors.textSecondary)
     }
     PlaybackRules.TIMER_MINUTES.forEach { m -> Choice(if (m == 60) "1 hour" else "$m minutes", (timer as? SleepTimerState.Until)?.minutes == m) { vm.player.setSleepTimer(m) } }
     val now by vm.state.collectAsStateWithLifecycle()
@@ -81,8 +81,7 @@ fun OutputSheet(onClose: () -> Unit, vm: PlayerViewModel = hiltViewModel()) = Sh
     val outputs by vm.outputs.collectAsStateWithLifecycle()
     val c = Sonivo.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
-        SIcon(R.drawable.ic_speaker_group, null, tint = c.primary)
-        Column(Modifier.weight(1f).padding(start = Space.sm)) { SText("Listening on", style = Type.titleLg); SText(outputs.firstOrNull { it.active }?.name ?: "This phone", style = Type.label, color = c.primary) }
+        Column(Modifier.weight(1f)) { SText("Listening on", style = Type.section); SText(outputs.firstOrNull { it.active }?.name ?: "This phone", style = Type.label, color = c.primary) }
         IconBtn(R.drawable.ic_close, "Close", onClose)
     }
     SText("Select a device", Modifier.padding(top = Space.md, bottom = Space.xs), Type.label, c.textSecondary)
@@ -90,7 +89,7 @@ fun OutputSheet(onClose: () -> Unit, vm: PlayerViewModel = hiltViewModel()) = Sh
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(o.active, role = Role.RadioButton) { vm.player.selectOutput(o.id) }, Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
             SIcon(if (o.kind == OutputKind.PHONE) R.drawable.ic_smartphone else R.drawable.ic_headphones, null, tint = if (o.active) c.primary else c.textSecondary)
             Column(Modifier.weight(1f)) { SText(o.name, weight = FontWeight.Medium, color = if (o.active) c.primary else c.textPrimary); SText(when (o.kind) { OutputKind.PHONE -> "Speaker"; OutputKind.BLUETOOTH -> "Bluetooth · Connected"; OutputKind.WIRED -> "Wired"; OutputKind.USB -> "USB"; OutputKind.OTHER -> "External" }, style = Type.label, color = c.textSecondary) }
-            if (o.active) SIcon(R.drawable.ic_graphic_eq, "Active", size = 20.dp, tint = c.primary)
+            if (o.active) SIcon(R.drawable.ic_check, "Active", size = 20.dp, tint = c.primary)
         }
     }
     SText("Pair Bluetooth headphones or speakers in Android's settings and they appear here.", Modifier.padding(top = Space.sm), Type.label, c.textMuted)
@@ -115,14 +114,14 @@ fun TrackOptionsSheet(track: AudioTrack, onClose: () -> Unit, vm: TrackOptionsVi
     val download by remember(track.id) { vm.download(track.id) }.collectAsStateWithLifecycle(null)
     val current by vm.current.collectAsStateWithLifecycle(null)
     Row(Modifier.padding(bottom = Space.sm), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
-        Artwork(track.artworkUrl, Modifier.size(48.dp))
-        Column(Modifier.weight(1f)) { SText(track.numbered(), weight = FontWeight.Bold, maxLines = 2); SText("${track.artistName} · ${track.seriesTitle}", style = Type.label, color = c.textSecondary, maxLines = 1)
+        Artwork(track.artworkUrl, Modifier.size(48.dp), if (track.kind == TrackKind.DISCOURSE) PodcastShape else AlbumShape, name = track.title, tone = track.tone())
+        Column(Modifier.weight(1f)) { SText(track.numbered(), weight = FontWeight.SemiBold, maxLines = 2); SText("${track.artistName} · ${track.seriesTitle}", style = Type.label, color = c.textSecondary, maxLines = 1)
             SText(listOf(track.sourceName(), track.rights.licence).filter { it.isNotBlank() }.joinToString(" · "), style = Type.label, color = c.textSecondary, maxLines = 1) }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.selected))
     @Composable fun option(icon: Int, label: String, tint: androidx.compose.ui.graphics.Color = c.textSecondary, close: Boolean = true, act: () -> Unit) =
         Row(Modifier.fillMaxWidth().heightIn(min = Space.touch).clickable(role = Role.Button) { act(); if (close) onClose() }, Arrangement.spacedBy(Space.md), Alignment.CenterVertically) { SIcon(icon, null, tint = tint); SText(label) }
-    option(if (liked) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (liked) "Remove from Liked Audio" else "Save to Liked Audio", c.primary, close = false) { vm.like(track.id, !liked) }
+    option(if (liked) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (liked) "Remove from Liked Audio" else "Save to Liked Audio", if (liked) c.primary else c.textSecondary, close = false) { vm.like(track.id, !liked) }
     option(R.drawable.ic_playlist_add, "Add to playlist") { nav.go(Route.AddToPlaylist(track.id)) }
     if (track.available) option(R.drawable.ic_queue_music, "Add to queue") { vm.queue(track); nav.message("Added to queue") }
     if (track.available && (track.downloadable || download != null)) option(R.drawable.ic_arrow_circle_down, when (download?.status) { null -> "Download"; DownloadStatus.COMPLETED -> "Remove download"; else -> "Cancel download" }, if (download?.status == DownloadStatus.COMPLETED) c.primary else c.textSecondary) {

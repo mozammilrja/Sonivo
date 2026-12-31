@@ -41,6 +41,9 @@ private class PreparedVideos : VideoSource {
     override suspend fun channel(id: String) = artists().first()
     override suspend fun uploads(channel: VideoChannel, page: String?) = VideoPage(listOf(v(SAMPLE, "Upload")))
     override suspend fun playlists(channelId: String) = listOf(VideoPlaylist("PLx", "Best of", "Test channel", null, 1))
+    override suspend fun labelPlaylists() = playlists("")
+    override suspend fun searchChannels(query: String): List<VideoChannel> { asked += "channels $query"; return artists() }
+    override suspend fun searchPlaylists(query: String): List<VideoPlaylist> { asked += "playlists $query"; return playlists("") }
     override suspend fun playlist(id: String, page: String?) = VideoPage(listOf(v(SAMPLE, "In the playlist")))
     companion object { const val SAMPLE = "M7lc1UVf-VE" }
 }
@@ -63,17 +66,17 @@ class VideoTest {
 
     @Test fun homeAsksFirstThenShowsShelves() {
         rule.go(Route.Home); home("Add music videos from YouTube?"); Thread.sleep(800); assertTrue("asked before agreeing: ${source.asked}", source.asked.isEmpty()); shot("v01_consent")
-        rule.onNodeWithTag("home").performScrollToNode(hasText("Agree and continue")); rule.onNodeWithText("Agree and continue").performClick(); rule.waitFor(hasText("Popular music videos in India")); rule.waitFor(hasText("Player sample POPULAR")); shot("v02_home")
-        home("Hindi music"); rule.waitFor(hasText(VideoProblem.QUOTA.message)); home("Punjabi music"); rule.waitFor(hasText("Player sample PUNJABI")); shot("v03_shelves")
-        // Later shelves only load when they come into view.
-        assertFalse("MARATHI" in source.asked); home("Genres"); home("Latest releases"); home("Popular in Hindi")
-        rule.onNodeWithTag("home").performScrollToIndex(0); rule.onNode(hasText("Tamil") and isSelectable()).performScrollTo().performClick(); rule.waitFor(hasText("Player sample TAMIL")); rule.onNodeWithText("Player sample POPULAR").assertDoesNotExist(); shot("v04_tamil")
-        val before = source.asked.size; rule.onNode(hasText("Punjabi") and isSelectable()).performScrollTo().performClick(); rule.waitFor(hasText("Player sample PUNJABI")); assertEquals("filtering costs nothing", before, source.asked.size)
+        rule.onNodeWithTag("home").performScrollToNode(hasText("Agree and continue")); rule.onNodeWithText("Agree and continue").performClick(); home("Popular music videos in India"); rule.waitFor(hasText("Player sample POPULAR")); shot("v02_home")
+        // Home shows a few languages; the others wait in the Videos section.
+        assertFalse("MARATHI" in source.asked); rule.onNodeWithTag("home").performScrollToIndex(0); rule.section("Videos"); rule.waitFor(hasText("Player sample POPULAR")); shot("v03_videos"); home("Hindi music"); rule.waitFor(hasText(VideoProblem.QUOTA.message)); home("Punjabi music"); rule.waitFor(hasText("Player sample PUNJABI"))
+        rule.onNodeWithTag("home").performScrollToIndex(0); rule.section("Tamil"); rule.waitFor(hasText("Player sample TAMIL")); rule.onNodeWithText("Player sample POPULAR").assertDoesNotExist(); shot("v04_tamil")
+        val before = source.asked.size; rule.section("Punjabi"); rule.waitFor(hasText("Player sample PUNJABI")); assertEquals("filtering costs nothing", before, source.asked.size)
     }
 
     @Test fun searchKeepsYouTubeApart() {
         agree(); rule.go(Route.SearchQuery()); rule.onNodeWithTag("search_field").performTextInput("ashtavakra"); rule.waitFor(hasText("ashtavakra mahageeta")); assertTrue("typing must not search YouTube", source.asked.none { it.startsWith("search") })
         rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("YouTube videos")); rule.waitFor(hasText("Found ashtavakra 1")); rule.onNodeWithTag("search_results").performScrollToNode(hasText("Top result")); shot("v05_search")
+        rule.onNode(hasText("Artists") and isSelectable()).performScrollTo().performClick(); assertTrue("channels cost a search, so nobody asked yet", source.asked.none { it.startsWith("channels") }); rule.onNodeWithTag("search_results").performScrollToNode(hasText("Search YouTube for channels")); rule.onNodeWithText("Search YouTube for channels").performClick(); rule.waitFor(hasText("Test channel"))
         rule.onNode(hasText("Videos") and isSelectable()).performScrollTo().performClick(); rule.onNodeWithText("Show more").performClick(); rule.waitFor(hasText("Found ashtavakra 2")); assertEquals(listOf("search ashtavakra 1", "search ashtavakra 2"), source.asked.filter { it.startsWith("search") })
         rule.onNodeWithTag("search_field").performTextReplacement("xyz123"); rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("Found xyz123 1")); rule.waitFor(hasText("Nothing found in your audio sources."))
     }

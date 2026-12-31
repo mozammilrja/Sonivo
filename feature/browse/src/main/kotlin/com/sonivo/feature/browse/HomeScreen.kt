@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,30 +13,34 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.sonivo.core.model.*
 import com.sonivo.core.ui.*
 import com.sonivo.core.ui.R
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -43,95 +48,143 @@ import kotlinx.coroutines.launch
 internal fun <T> Flow<T>.stateIn(vm: ViewModel, initial: T) = stateIn(vm.viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
 @HiltViewModel
-class SplashViewModel @Inject constructor(private val catalog: CatalogRepository) : ViewModel() {
+class SplashViewModel @Inject constructor(private val catalog: CatalogRepository, private val settings: SettingsRepository) : ViewModel() {
     val ready = MutableStateFlow(false)
+    /** Only on the very first start; whoever updates has already found their way. */
+    var welcome = false; private set
     var firstStart = false; private set
     init {
         viewModelScope.launch {
             firstStart = catalog.isEmpty()
+            welcome = settings.settings.first().let { !it.welcomed && it.lastSyncAt == 0L }
             if (firstStart) launch { catalog.refresh() } // Home shows the skeleton or the error while this runs
             ready.value = true
         }
     }
+    fun answer(languages: Set<LanguageFilter>) { viewModelScope.launch { settings.update { it.copy(welcomed = true, languages = languages.map(LanguageFilter::name).toSet()) } } }
 }
 
 @Composable
-fun SplashScreen(onDone: () -> Unit, vm: SplashViewModel = hiltViewModel()) {
+fun SplashScreen(onDone: (welcome: Boolean) -> Unit, vm: SplashViewModel = hiltViewModel()) {
     val ready by vm.ready.collectAsStateWithLifecycle()
     val progress = remember { Animatable(0f) }
-    val c = Sonivo.colors
     var left by remember { mutableStateOf(false) }
-    fun leave() { if (!left) { left = true; onDone() } }
+    fun leave() { if (!left) { left = true; onDone(vm.welcome) } }
     LaunchedEffect(ready) { if (ready) { progress.animateTo(1f, tween(if (vm.firstStart) 900 else 350)); leave() } }
-    Box(Modifier.fillMaxSize().background(c.deepBg).systemBarsPadding()) {
-        TextAction("Skip", ::leave, Modifier.align(Alignment.TopEnd).padding(Space.sm))
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Logo(96.dp)
-            SText("sonivo", Modifier.padding(top = Space.md), Type.display)
-            SText("Sound Without Limits", Modifier.padding(top = Space.xs), Type.body, c.textSecondary)
-        }
-        ProgressLine(progress.value, Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp).width(160.dp))
+    Box(Modifier.fillMaxSize().background(Sonivo.colors.background).systemBarsPadding().clickable(onClickLabel = "Skip", onClick = ::leave)) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Logo(132.dp); SText("sonivo", Modifier.padding(top = Space.md), Type.cover) }
+        SeekBars(progress.value, Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).width(160.dp))
     }
 }
 
-/** A chip of Home: a language, or one of the two genres of the audio catalog. */
-enum class HomeFilter(val label: String, val language: LanguageFilter? = null) {
-    ALL("All"), HINDI("Hindi", LanguageFilter.HINDI), PUNJABI("Punjabi", LanguageFilter.PUNJABI), ENGLISH("English", LanguageFilter.ENGLISH), TAMIL("Tamil", LanguageFilter.TAMIL), TELUGU("Telugu", LanguageFilter.TELUGU),
-    MALAYALAM("Malayalam", LanguageFilter.MALAYALAM), KANNADA("Kannada", LanguageFilter.KANNADA), BENGALI("Bengali", LanguageFilter.BENGALI), MARATHI("Marathi", LanguageFilter.MARATHI),
-    INTERNATIONAL("International", LanguageFilter.INTERNATIONAL), MUSIC("Music"), MEDITATION("Meditation");
-
-    companion object { fun of(l: LanguageFilter) = entries.first { it.language == l } }
+/** First start. Two things only: what to show first, and what happens to the listener's data. */
+@Composable
+fun WelcomeScreen(onDone: () -> Unit, vm: SplashViewModel = hiltViewModel()) {
+    val c = Sonivo.colors
+    val nav = LocalNavigator.current
+    var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) {
+        LazyColumn(Modifier.weight(1f).testTag("welcome"), contentPadding = PaddingValues(horizontal = Space.page, vertical = Space.lg)) {
+            item { Logo(56.dp); SText("Choose what you listen to", Modifier.padding(top = Space.lg).semantics { heading() }, Type.cover); SText("These languages come first on Home. You can change them at any time.", Modifier.padding(top = Space.sm, bottom = Space.lg), color = c.textSecondary) }
+            items(LanguageFilter.entries.chunked(2)) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.page)) {
+                    row.forEach { l -> LanguageChoice(l.label, l.name in chosen, { chosen = if (l.name in chosen) chosen - l.name else chosen + l.name }, Modifier.weight(1f)) }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            item { SText("Sonivo has no account and no tracking. What you play stays on this phone.", Modifier.padding(top = Space.lg), color = c.textSecondary); TextAction("Privacy", { nav.go(Route.Terms) }, Modifier.offset(x = (-8).dp), c.primary) }
+        }
+        Pill("Continue", { vm.answer(chosen.mapNotNull { n -> LanguageFilter.entries.firstOrNull { it.name == n } }.toSet()); onDone() }, Modifier.padding(horizontal = Space.page, vertical = Space.md).fillMaxWidth(), height = 52.dp)
+    }
 }
+
+/** A language as a word on a line, with a mark when it is chosen. */
+@Composable
+fun LanguageChoice(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Column(modifier.toggleable(on, role = Role.Checkbox) { onClick() }) {
+    val c = Sonivo.colors
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) { SText(label, Modifier.weight(1f), Type.section, if (on) c.textPrimary else c.textSecondary, maxLines = 1); if (on) SIcon(R.drawable.ic_check, null, size = 20.dp, tint = c.primary) }
+    Hairline()
+}
+
+/** The sections of Home. */
+enum class HomePage(val label: String) { FOR_YOU("For you"), MUSIC("Music"), VIDEOS("Videos"), PODCASTS("Podcasts"), AUDIOBOOKS("Audiobooks"), RADIO("Radio"), MEDITATION("Meditation") }
 
 data class HomeUiState(
     val loading: Boolean = true, val series: List<AudioSeries> = emptyList(), val byCategory: Map<String, List<AudioSeries>> = emptyMap(), val history: List<HistoryItem> = emptyList(),
-    val musicTracks: List<AudioTrack> = emptyList(), val meditationTracks: List<AudioTrack> = emptyList(), val downloads: List<AudioTrack> = emptyList(),
-    val online: Boolean = true, val syncError: String? = null, val sources: List<ProviderState> = emptyList(), val sourcesKnown: Boolean = false, val settings: UserSettings = UserSettings(),
+    val musicTracks: List<AudioTrack> = emptyList(), val meditationTracks: List<AudioTrack> = emptyList(), val downloads: List<AudioTrack> = emptyList(), val episodes: List<AudioTrack> = emptyList(),
+    val online: Boolean = true, val syncError: String? = null, val sources: List<ProviderState> = emptyList(), val sourcesKnown: Boolean = false, val settings: UserSettings = UserSettings(), val today: Long = 0,
 ) {
     val sampleCatalog get() = sources.any { it.info.isSample && it.enabled }
     val sourceConnected get() = !sourcesKnown || sources.any { it.enabled }
     val failed get() = sources.filter { it.health == ProviderHealth.FAILED }
+    val meditation get() = byCategory[CategoryIds.MEDITATION].orEmpty()
+    private val meditationIds by lazy { meditation.map { it.id }.toSet() }
+    /** Music that isn't meant for meditation: the two never share a shelf. */
+    val music get() = series.filter { (it.kind == SeriesKind.ALBUM || it.kind == SeriesKind.KEERTAN) && it.id !in meditationIds }
+    val podcasts get() = series.filter { it.kind == SeriesKind.PODCAST || it.kind == SeriesKind.SERIES }
+    val books get() = series.filter { it.kind == SeriesKind.AUDIOBOOK }
+    val stations get() = series.filter { it.kind == SeriesKind.STATION }
+    fun of(page: HomePage) = when (page) { HomePage.FOR_YOU -> series; HomePage.MUSIC -> music; HomePage.PODCASTS -> podcasts; HomePage.AUDIOBOOKS -> books; HomePage.RADIO -> stations; HomePage.MEDITATION -> meditation; HomePage.VIDEOS -> emptyList() }
+
+    /** The cover story changes daily and is always something the catalogue really has. */
+    fun story(from: List<AudioSeries> = series): AudioSeries? {
+        val good = from.filter { it.kind != SeriesKind.STATION && !it.artworkUrl.isNullOrEmpty() }.ifEmpty { from.filter { it.kind != SeriesKind.STATION } }
+        return if (good.isEmpty()) null else good[(today % good.size).toInt()]
+    }
+    val recommended get() = Recommend.from(series, history)
+}
+
+/** Suggestions from this phone's own history. Nothing leaves the device for them. */
+object Recommend {
+    fun from(series: List<AudioSeries>, history: List<HistoryItem>, limit: Int = 12): List<AudioSeries> {
+        if (history.isEmpty()) return emptyList()
+        val heard = history.map { it.track.seriesId }.toSet()
+        val people = history.groupingBy { it.track.artistId }.eachCount(); val languages = history.groupingBy { it.track.language }.eachCount()
+        val kinds = series.filter { it.id in heard }.groupingBy { it.kind }.eachCount()
+        return series.filter { it.id !in heard }.map { s -> s to (people[s.artistId] ?: 0) * 3 + (kinds[s.kind] ?: 0) * 2 + (if (s.language == ContentLanguage.NONE) 0 else languages[s.language] ?: 0) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(limit)
+    }
 }
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, library: LibraryRepository, downloads: DownloadRepository, connectivity: Connectivity, settings: SettingsRepository, private val player: PlayerController, private val videos: VideoRepository) : ViewModel() {
-    val filter = MutableStateFlow(HomeFilter.ALL)
-    val playing = player.state.map { it.current }.distinctUntilChanged().stateIn(this, null)
+class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, library: LibraryRepository, downloads: DownloadRepository, connectivity: Connectivity, private val settings: SettingsRepository, private val player: PlayerController, private val videos: VideoRepository) : ViewModel() {
+    val page = MutableStateFlow(HomePage.FOR_YOU)
+    val language = MutableStateFlow<LanguageFilter?>(null)
+    val playing = player.state.stateIn(this, PlayerState())
 
-    private val content = combine(
-        catalog.series(), catalog.seriesInCategory(CategoryIds.HINDI), catalog.seriesInCategory(CategoryIds.ENGLISH), catalog.seriesInCategory(CategoryIds.MUSIC), combine(catalog.seriesInCategory(CategoryIds.MEDITATION), catalog.seriesInCategory(CategoryIds.RADIO), catalog.seriesInCategory(CategoryIds.PODCASTS), ::Triple),
-    ) { all, h, e, m, (d, r, p) -> all to mapOf(CategoryIds.HINDI to h, CategoryIds.ENGLISH to e, CategoryIds.MUSIC to m, CategoryIds.MEDITATION to d, CategoryIds.RADIO to r, CategoryIds.PODCASTS to p) }
-
+    private val content = combine(catalog.series(), catalog.seriesInCategory(CategoryIds.HINDI), catalog.seriesInCategory(CategoryIds.ENGLISH), catalog.seriesInCategory(CategoryIds.MUSIC), catalog.seriesInCategory(CategoryIds.MEDITATION)) { all, h, e, m, d ->
+        all to mapOf(CategoryIds.HINDI to h, CategoryIds.ENGLISH to e, CategoryIds.MUSIC to m, CategoryIds.MEDITATION to d)
+    }
     val state = combine(
-        content, library.history(12), combine(catalog.tracksOfKinds(setOf(TrackKind.MUSIC), 8), catalog.tracksOfKinds(setOf(TrackKind.MEDITATION), 8), ::Pair),
+        content, combine(library.history(30), catalog.newEpisodes(12), ::Pair), combine(catalog.tracksOfKinds(setOf(TrackKind.MUSIC), 8), catalog.tracksOfKinds(setOf(TrackKind.MEDITATION), 8), ::Pair),
         combine(downloads.downloads(), connectivity.online, ::Pair), combine(catalog.sync, settings.settings, catalog.sources, ::Triple),
-    ) { (all, cats), history, (music, meditation), (dl, online), (sync, s, sources) ->
-        HomeUiState(all.isEmpty() && (sync.running || (sync.error == null && s.lastSyncAt == 0L)), all, cats, history, music, meditation, dl.filter { it.status == DownloadStatus.COMPLETED }.map { it.track }, online, sync.error, sources, true, s)
+    ) { (all, cats), (history, episodes), (music, meditation), (dl, online), (sync, s, sources) ->
+        HomeUiState(all.isEmpty() && (sync.running || (sync.error == null && s.lastSyncAt == 0L)), all, cats, history, music, meditation, dl.filter { it.status == DownloadStatus.COMPLETED }.map { it.track }, episodes, online, sync.error, sources, true, s, LocalDate.now().toEpochDay())
     }.stateIn(this, HomeUiState())
 
     private val shelves = HomeSections(videos, viewModelScope)
     val video = combine(videos.access, shelves.state, settings.settings) { access, sections, s ->
-        HomeVideos(access, sections, videos.topics, setOfNotNull(LanguageFilter.HINDI.takeIf { !s.showHindi }, LanguageFilter.ENGLISH.takeIf { !s.showEnglish }))
+        HomeVideos(access, sections, videos.topics, setOfNotNull(LanguageFilter.HINDI.takeIf { !s.showHindi }, LanguageFilter.ENGLISH.takeIf { !s.showEnglish }), s.languages.mapNotNull { n -> LanguageFilter.entries.firstOrNull { it.name == n } }.toSet())
     }.stateIn(this, HomeVideos())
     val videoActions = HomeVideoActions(shelves::need, shelves::retry, shelves::more, { viewModelScope.launch { videos.agree() } }, { viewModelScope.launch { videos.switchOff() } })
     val refreshing = MutableStateFlow(false)
     init {
         viewModelScope.launch { videos.access.distinctUntilChanged().collect { if (it != VideoAccess.ON) shelves.clear() } }
         viewModelScope.launch { connectivity.online.collect { if (it) shelves.backOnline() } }
+        // Track lists are loaded per series on demand; the music and meditation pages need a few up front.
+        viewModelScope.launch { content.map { (_, c) -> (c[CategoryIds.MUSIC].orEmpty().take(2) + c[CategoryIds.MEDITATION].orEmpty().take(4)).map { it.id } }.distinctUntilChanged().collect { ids -> ids.forEach { catalog.ensureTracks(it) } } }
     }
-    fun choose(f: HomeFilter) { filter.value = f; shelves.keepOnly { f == HomeFilter.ALL || it.language == f.language } }
+    fun open(p: HomePage) { page.value = p; if (p != HomePage.VIDEOS && p != HomePage.FOR_YOU) shelves.keepOnly { false } }
+    fun choose(l: LanguageFilter?) { language.value = l; if (l != null) shelves.keepOnly { it.language == l || it.language == null } }
     fun renew() = shelves.renew()
     /** The listener pulled the page down. */
     fun pull() { viewModelScope.launch { refreshing.value = true; shelves.refresh(); catalog.refresh(); refreshing.value = false } }
-
-    init {
-        // Track lists are loaded per series on demand; the Music and Meditation tabs need a few up front.
-        viewModelScope.launch {
-            content.map { (_, c) -> (c[CategoryIds.MUSIC].orEmpty().take(2) + c[CategoryIds.MEDITATION].orEmpty().take(4)).map { it.id } }.distinctUntilChanged().collect { ids -> ids.forEach { catalog.ensureTracks(it) } }
-        }
-    }
     fun refresh() { viewModelScope.launch { catalog.refresh() } }
     fun play(tracks: List<AudioTrack>, index: Int, context: String) = player.play(tracks, index, context)
+    fun toggle() = player.togglePlay()
+    fun playSeries(s: AudioSeries, failed: () -> Unit) {
+        if (player.state.value.current?.seriesId == s.id) return player.togglePlay()
+        viewModelScope.launch { catalog.ensureTracks(s.id); val t = catalog.tracks(s.id).first().filter { it.available }; if (t.isEmpty()) failed() else player.play(t, 0, s.title) }
+    }
     /** History entries continue in their own series. */
     fun resume(item: HistoryItem) { viewModelScope.launch {
         // What is stored plays at once; only an unknown series has to be fetched first.
@@ -140,197 +193,259 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
     } }
 }
 
+class HomeActions(
+    val open: (HomePage) -> Unit = {}, val choose: (LanguageFilter?) -> Unit = {}, val refresh: () -> Unit = {}, val pull: () -> Unit = {}, val resume: (HistoryItem) -> Unit = {},
+    val play: (List<AudioTrack>, Int, String) -> Unit = { _, _, _ -> }, val playSeries: (AudioSeries) -> Unit = {},
+)
+
 @Composable
 fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
-    val filter by vm.filter.collectAsStateWithLifecycle()
+    val page by vm.page.collectAsStateWithLifecycle()
+    val language by vm.language.collectAsStateWithLifecycle()
     val playing by vm.playing.collectAsStateWithLifecycle()
     val video by vm.video.collectAsStateWithLifecycle()
-    androidx.lifecycle.compose.LifecycleStartEffect(vm) { vm.renew(); onStopOrDispose { } }
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
-    HomeContent(s, filter, playing, vm::choose, vm::refresh, vm::resume, vm::play, video, vm.videoActions, refreshing, vm::pull)
+    val nav = LocalNavigator.current
+    LifecycleStartEffect(vm) { vm.renew(); onStopOrDispose { } }
+    HomeContent(s, page, language, playing, HomeActions(vm::open, vm::choose, vm::refresh, vm::pull, vm::resume, vm::play, { x -> vm.playSeries(x) { nav.message("This can't be played right now") } }), video, vm.videoActions, refreshing)
 }
 
 internal fun greeting(hour: Int) = when (hour) { in 5..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun HomeContent(
-    s: HomeUiState, filter: HomeFilter, playing: AudioTrack?, onFilter: (HomeFilter) -> Unit, onRefresh: () -> Unit, onResume: (HistoryItem) -> Unit, onPlay: (List<AudioTrack>, Int, String) -> Unit,
-    video: HomeVideos = HomeVideos(), actions: HomeVideoActions = HomeVideoActions(), refreshing: Boolean = false, onPull: () -> Unit = onRefresh,
-) {
+fun HomeContent(s: HomeUiState, page: HomePage, language: LanguageFilter?, playing: PlayerState, a: HomeActions, video: HomeVideos = HomeVideos(), va: HomeVideoActions = HomeVideoActions(), refreshing: Boolean = false) {
     val nav = LocalNavigator.current
     val c = Sonivo.colors
-    if (s.sourceConnected && s.series.isEmpty() && !s.online && s.downloads.isEmpty()) { FirstLaunchOffline(onRefresh); return }
-    val chips = HomeFilter.entries.filter { (it != HomeFilter.HINDI || s.settings.showHindi) && (it != HomeFilter.ENGLISH || s.settings.showEnglish) &&
-        // Without YouTube in the build these languages have no content. Development builds show them, to say what is missing.
-        (video.access != VideoAccess.MISSING || it.language == null || it.language.audio != null || s.sampleCatalog) }
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    var shown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(filter) }
-    LaunchedEffect(filter) { if (shown != filter) { shown = filter; list.scrollToItem(0) } }
-    // Videos, or the question whether to show them, stand on their own when there is no audio yet.
-    val videoPage = s.online && (video.on || video.access == VideoAccess.ASK)
-    val page = Modifier.testTag("home")
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(refreshing, onPull, Modifier.fillMaxSize()) {
-        LazyColumn(page.fillMaxSize(), list, contentPadding = PaddingValues(bottom = Space.lg)) {
-            item(key = "brand") {
-                Column(Modifier.fillMaxWidth()) {
-                    if (!s.online) OfflineBar { nav.go(Route.Downloads) }
-                    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = Space.md, top = Space.xs), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { HeaderBadge { nav.go(Route.Settings) }; SText("sonivo", style = Type.titleLg) }
-                    SText(remember { greeting(java.time.LocalTime.now().hour) }, Modifier.padding(horizontal = Space.md, vertical = Space.xs).semantics { heading() }, Type.headlineLg)
-                    SearchBar(Modifier.padding(horizontal = Space.md, vertical = Space.xs))
+    if (s.sourceConnected && s.series.isEmpty() && !s.online && s.downloads.isEmpty()) { FirstLaunchOffline(a.refresh); return }
+    val list = rememberLazyListState()
+    var shown by rememberSaveable { mutableStateOf(page.name + language) }
+    LaunchedEffect(page, language) { val now = page.name + language; if (shown != now) { shown = now; list.scrollToItem(0) } }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = Space.page, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            SText("sonivo", Modifier.weight(1f), Type.section)
+            IconBtn(R.drawable.ic_search, "Search", { nav.go(Route.SearchQuery()) })
+            HeaderBadge { nav.go(Route.Settings) }
+        }
+        Masthead(HomePage.entries.filter { it != HomePage.VIDEOS || video.access != VideoAccess.MISSING }.map { it to it.label }, page, a.open)
+        PullToRefreshBox(refreshing, a.pull, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.testTag("home").fillMaxSize(), list, contentPadding = PaddingValues(bottom = Space.xl)) {
+                fun state(content: @Composable (Modifier) -> Unit) = item(key = "state") { content(Modifier.fillParentMaxHeight(.8f)) }
+                val chips = languages(s, page, video)
+                if (s.online && chips.isNotEmpty()) item(key = "chips") {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(Space.sm)) { Chip("All", language == null, { a.choose(null) }); chips.forEach { l -> Chip(l.label, l == language, { a.choose(l) }) } }
                 }
-            }
-            stickyHeader(key = "chips") {
-                Row(Modifier.fillMaxWidth().background(c.background).horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.xs), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) { chips.forEach { f -> Chip(f.label, f == filter, { onFilter(f) }) } }
-            }
-            fun state(content: @Composable (Modifier) -> Unit) = item(key = "state") { content(Modifier.fillParentMaxHeight(.62f)) }
-            when {
-                !s.online -> offline(s.downloads, playing, onPlay)
-                !videoPage && !s.sourceConnected && s.series.isEmpty() -> state { MessageState("No audio source is connected.", "Choose where Sonivo may get audio from.", it, R.drawable.ic_library_music, "Audio sources", onAction = { nav.go(Route.Sources) }) }
-                !videoPage && s.series.isEmpty() && s.syncError != null -> state { MessageState("Couldn't load the catalog", s.syncError, it, R.drawable.ic_error, "Try Again", onAction = onRefresh) }
-                !videoPage && s.loading -> item(key = "skeleton") { HomeSkeleton() }
-                !videoPage && filter.language?.audio == null && filter.language != null -> state { MessageState("No ${filter.label} audio yet", if (video.access == VideoAccess.OFF) "Your audio sources offer nothing in this language. Music videos from YouTube are switched off." else if (s.sampleCatalog) "Music videos need a YouTube API key, which this development build doesn't have. See docs/YOUTUBE_INTEGRATION.md." else "Your audio sources offer nothing in this language.", it, R.drawable.ic_library_music, "Audio sources", onAction = { nav.go(Route.Sources) }) }
-                !videoPage && s.series.isEmpty() && s.history.isEmpty() -> state { MessageState("Nothing here yet", "Add a podcast or switch on an audio source to start listening.", it, R.drawable.ic_library_music, "Audio sources", onAction = { nav.go(Route.Sources) }) }
-                else -> {
-                    if (s.sampleCatalog) item(key = "sample") { SText("Development build · sample catalog with test tones", Modifier.padding(horizontal = Space.md, vertical = Space.xs), Type.label, c.textMuted) }
-                    if (s.failed.isNotEmpty()) item(key = "failed") { Notice("${s.failed.joinToString { it.info.name }} can't be reached", "Everything else keeps working. Pull down to try again.", R.drawable.ic_cloud_off, Modifier.padding(vertical = Space.sm)) }
-                    if (video.access == VideoAccess.ASK && filter != HomeFilter.MEDITATION) item(key = "consent") { YouTubeConsent(actions.agree, actions.decline, Modifier.padding(vertical = Space.sm)) }
-                    when (filter) {
-                        HomeFilter.ALL -> all(s, video, actions, playing, nav, onResume, onFilter, onRefresh)
-                        HomeFilter.HINDI -> language(s, CategoryIds.HINDI, "Continue Listening · हिंदी", "Popular in Hindi", ContentLanguage.HINDI, playing, nav, onResume) { videoShelf(HomeSectionType.HINDI, video, actions, nav) }
-                        HomeFilter.ENGLISH -> language(s, CategoryIds.ENGLISH, "Continue Listening", "Popular in English", ContentLanguage.ENGLISH, playing, nav, onResume) { videoShelf(HomeSectionType.ENGLISH, video, actions, nav) }
-                        HomeFilter.MUSIC -> { grid("Music", s.byCategory[CategoryIds.MUSIC].orEmpty(), nav); tracks("Popular Tracks", s.musicTracks, playing, onPlay); videoShelf(HomeSectionType.POPULAR, video, actions, nav); videoShelf(HomeSectionType.DISCOVERY, video, actions, nav); explore(video, nav) { onFilter(HomeFilter.of(it)) } }
-                        HomeFilter.MEDITATION -> {
-                            grid("Active Meditations", s.byCategory[CategoryIds.MEDITATION].orEmpty().filter { it.kind == SeriesKind.MEDITATION }, nav); tracks("Meditation Music", s.meditationTracks, playing, onPlay)
-                            grid(if (s.byCategory[CategoryIds.MEDITATION].orEmpty().any { it.kind == SeriesKind.MEDITATION }) "More for meditation" else "Calm music", s.byCategory[CategoryIds.MEDITATION].orEmpty().filter { it.kind != SeriesKind.MEDITATION }, nav)
-                            if (s.byCategory[CategoryIds.MEDITATION].isNullOrEmpty()) item { SText("Your audio sources offer nothing for meditation yet.", Modifier.padding(Space.lg), color = c.textSecondary) }
+                val l = language.takeIf { it in chips }
+                val here = s.of(page).filter { l?.audio == null || it.language == l.audio }
+                val videoPage = video.on || video.access == VideoAccess.ASK
+                when {
+                    !s.online -> offline(s.downloads, playing, a)
+                    page == HomePage.VIDEOS -> videos(s, video, va, l, nav)
+                    page == HomePage.FOR_YOU && s.series.isEmpty() && videoPage -> forYou(s, video, va, playing, a, nav)
+                    !s.sourceConnected && s.series.isEmpty() -> state { MessageState("No audio source is connected.", "Choose where Sonivo may get audio from.", it, action = "Audio sources", onAction = { nav.go(Route.Sources) }) }
+                    s.series.isEmpty() && s.syncError != null -> state { MessageState("Couldn't load the catalog", s.syncError, it, action = "Try Again", onAction = a.refresh) }
+                    s.loading -> item(key = "skeleton") { HomeSkeleton() }
+                    here.isEmpty() && (page != HomePage.FOR_YOU || s.history.isEmpty()) -> state { empty(page, it) { nav.go(Route.Sources) } }
+                    else -> {
+                        if (s.failed.isNotEmpty()) item(key = "failed") { Notice("${s.failed.joinToString { it.info.name }} can't be reached", "Everything else keeps working. Pull down to try again.", modifier = Modifier.padding(vertical = Space.s12)) }
+                        when (page) {
+                            HomePage.FOR_YOU -> forYou(s, video, va, playing, a, nav)
+                            HomePage.MUSIC -> music(s, here, playing, a, nav)
+                            HomePage.PODCASTS -> podcasts(s, here, playing, a, nav)
+                            HomePage.AUDIOBOOKS -> books(s, here, playing, a, nav)
+                            HomePage.RADIO -> radio(here, playing, a, nav)
+                            HomePage.MEDITATION -> { story(s, here, playing, a, nav, "For a quiet moment"); grid("Meditations", here.filter { it.kind == SeriesKind.MEDITATION }, nav); tracks("Meditation music", s.meditationTracks, playing, a); grid("Calm albums", here.filter { it.kind != SeriesKind.MEDITATION }, nav) }
+                            HomePage.VIDEOS -> Unit
                         }
-                        else -> languageVideos(HomeSectionType.of(filter.language!!), video, actions, nav)
                     }
                 }
+                if (s.sampleCatalog) item(key = "sample") { SText("Development build with a sample catalog of test tones." + if (video.access == VideoAccess.MISSING) " Music videos need a YouTube API key, see docs/YOUTUBE_INTEGRATION.md." else "", Modifier.padding(horizontal = Space.page, vertical = Space.lg), Type.label, c.textMuted) }
             }
         }
     }
 }
 
-/** Looks like the field of the search tab and opens the search. */
+/** Only languages that really have something on this page. */
+internal fun languages(s: HomeUiState, page: HomePage, v: HomeVideos): List<LanguageFilter> = when (page) {
+    HomePage.VIDEOS -> if (v.on) LanguageFilter.entries.filter { it !in v.hidden }.sortedByDescending { it in v.favourites } else emptyList()
+    HomePage.MUSIC, HomePage.AUDIOBOOKS, HomePage.RADIO, HomePage.PODCASTS -> s.of(page).map { it.language }.toSet().let { have -> LanguageFilter.entries.filter { it.audio != null && it.audio in have } }.takeIf { it.size > 1 }.orEmpty()
+    else -> emptyList()
+}
+
 @Composable
-internal fun SearchBar(modifier: Modifier = Modifier) {
-    val nav = LocalNavigator.current
-    val c = Sonivo.colors
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(4.dp)).background(if (c.isDark) c.textPrimary else c.surface).clickable(role = Role.Button) { nav.go(Route.SearchQuery()) }.padding(horizontal = Space.md),
-        Arrangement.spacedBy(Space.s12), Alignment.CenterVertically,
-    ) {
-        SIcon(R.drawable.ic_search, null, tint = if (c.isDark) c.deepBg else c.textPrimary)
-        SText("What do you want to listen to?", weight = FontWeight.Medium, color = if (c.isDark) c.deepBg else c.textSecondary, maxLines = 1)
+private fun empty(page: HomePage, modifier: Modifier, onSources: () -> Unit) {
+    val (title, body) = when (page) {
+        HomePage.MUSIC -> "No music yet" to "None of your audio sources has music. Music videos are in the Videos section."
+        HomePage.PODCASTS -> "No podcasts yet" to "Paste the address of a podcast and its episodes appear here."
+        HomePage.AUDIOBOOKS -> "No audiobooks yet" to "None of your audio sources has audiobooks."
+        HomePage.RADIO -> "No stations yet" to "Internet radio is off or not part of this version."
+        HomePage.MEDITATION -> "Nothing for meditation yet" to "None of your audio sources has anything for it."
+        else -> "Nothing here yet" to "Add a podcast or switch on an audio source to start listening."
+    }
+    MessageState(title, body, modifier, action = if (page == HomePage.PODCASTS) "Add a podcast" else "Audio sources", onAction = onSources)
+}
+
+private val GAP = Space.xl
+
+private fun LazyListScope.story(s: HomeUiState, from: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator, line: String) {
+    val x = s.story(from) ?: return
+    item(key = "cover") { CoverStory(x.altTitle.takeIf { x.title.length > 48 && it.isNotEmpty() } ?: x.title, line + ". " + x.subtitle(), x.artworkUrl, x.tone(), playing.isPlaying && playing.current?.seriesId == x.id, { nav.go(Route.Series(x.id)) }, { a.playSeries(x) }, Modifier.testTag("cover")) }
+}
+
+private fun LazyListScope.forYou(s: HomeUiState, v: HomeVideos, va: HomeVideoActions, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    val chart = v.sections[HomeSectionType.POPULAR]?.videos.orEmpty()
+    if (s.series.isNotEmpty()) story(s, s.series, playing, a, nav, greeting(LocalTime.now().hour))
+    else if (chart.isNotEmpty()) item(key = "cover") { chart.first().let { x -> CoverStory(x.title, "${greeting(LocalTime.now().hour)}. Popular in India today", x.thumbnailUrl, Tone.LIKED, false, { nav.go(Route.Video(x.id)) }, null, Modifier.testTag("cover")) } }
+    if (v.access == VideoAccess.ASK) item(key = "consent") { YouTubeConsent(va.agree, va.decline, Modifier.padding(top = Space.lg)) }
+    continueListening(s.history, playing, a, nav)
+    shelf("Recommended for you", s.recommended, nav, note = "From what you played on this phone")
+    chart(v, va, nav, 5)
+    shelf("New releases", s.music.take(12), nav)
+    // Few language shelves instead of all: the chosen ones, or the first three. The others wait in the Videos section.
+    val first = v.favourites.filter { it !in v.hidden }.ifEmpty { LanguageFilter.entries.filter { it !in v.hidden }.take(3) }
+    LanguageFilter.entries.filter { it in first }.take(4).forEach { videoShelf(HomeSectionType.of(it), v, va, nav) }
+    people(s.series, nav)
+    videoShelf(HomeSectionType.ARTISTS, v, va, nav)
+    episodes(s.episodes.take(4), playing, a, nav)
+    shelf("Podcasts", s.podcasts.take(12), nav, all = HomePage.PODCASTS, a)
+    shelf("Audiobooks", s.books.take(12), nav, all = HomePage.AUDIOBOOKS, a)
+    shelf("Live radio", s.stations.take(10), nav, all = HomePage.RADIO, a)
+    videoShelf(HomeSectionType.PLAYLISTS, v, va, nav)
+    videoShelf(HomeSectionType.LATEST, v, va, nav)
+    if (s.series.isEmpty()) when {
+        s.syncError != null && s.sourceConnected -> item(key = "audio-failed") { Notice("Couldn't load the audio sources", s.syncError, modifier = Modifier.padding(top = GAP), action = "Try Again", onAction = a.refresh) }
+        s.loading -> item(key = "audio-loading") { Column(Modifier.padding(top = GAP)) { ListSkeleton(3) } }
+        else -> item(key = "add-audio") { SectionTitle("Podcasts and audio", Modifier.padding(top = GAP)); SText("Add a podcast or switch on an audio source to listen in the background.", Modifier.padding(horizontal = Space.page, vertical = Space.sm), color = Sonivo.colors.textSecondary); Pill("Audio sources", { nav.go(Route.Sources) }, Modifier.padding(horizontal = Space.page), PillStyle.OUTLINE) }
     }
 }
 
-/** A language without audio series: its videos as a list. */
+private fun LazyListScope.chart(v: HomeVideos, va: HomeVideoActions, nav: Navigator, places: Int) {
+    val s = v.sections[HomeSectionType.POPULAR]
+    if (s == null || s.videos.isEmpty()) return videoShelf(HomeSectionType.POPULAR, v, va, nav)
+    if (!v.on) return
+    item(key = "chart") { YouTubeTitle(HomeSectionType.POPULAR.title, Modifier.padding(top = GAP, bottom = Space.xs), "All") { nav.go(Route.Videos(HomeSectionType.POPULAR.title, section = HomeSectionType.POPULAR.name)) } }
+    itemsIndexed(s.videos.take(places), { _, x -> "chart-" + x.id }) { i, x -> ChartRow(i + 1, x) { nav.go(Route.Video(x.id)) } }
+}
+
+private fun LazyListScope.videos(s: HomeUiState, v: HomeVideos, va: HomeVideoActions, language: LanguageFilter?, nav: Navigator) {
+    if (!v.on) { item(key = "consent") { if (v.access == VideoAccess.ASK) YouTubeConsent(va.agree, va.decline, Modifier.padding(top = Space.md)) else MessageState("Music videos are off", "Switch YouTube on under Audio sources to see them here.", Modifier.fillParentMaxHeight(.8f), action = "Audio sources", onAction = { nav.go(Route.Sources) }) }; return }
+    if (language != null) return languageVideos(HomeSectionType.of(language), v, va, nav)
+    val lead = v.sections[HomeSectionType.POPULAR]?.videos?.firstOrNull()
+    if (lead != null) item(key = "lead") { VideoCard(lead, { nav.go(Route.Video(lead.id)) }, Modifier.padding(horizontal = Space.page).padding(top = Space.xs).fillMaxWidth(), large = true) }
+    chart(v, va, nav, 5)
+    videoShelf(HomeSectionType.LATEST, v, va, nav)
+    LanguageFilter.entries.sortedByDescending { it in v.favourites }.forEach { videoShelf(HomeSectionType.of(it), v, va, nav) }
+    videoShelf(HomeSectionType.ARTISTS, v, va, nav)
+    videoShelf(HomeSectionType.PLAYLISTS, v, va, nav)
+    videoShelf(HomeSectionType.DISCOVERY, v, va, nav)
+    if (v.topics.isNotEmpty()) { item(key = "genres") { SectionTitle("Genres", Modifier.padding(top = GAP, bottom = Space.s12)) }; tiles(v.topics.map { it.title to { nav.go(Route.Videos(it.title, it.query)) } }) }
+}
+
+internal fun LazyListScope.tiles(tiles: List<Pair<String, () -> Unit>>) = items(tiles.chunked(2), { "tile-" + it.first().first }) { row ->
+    Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.s12), Arrangement.spacedBy(Space.s12)) { row.forEach { (t, go) -> TopicTile(t, go, Modifier.weight(1f)) }; if (row.size == 1) Spacer(Modifier.weight(1f)) }
+}
+
+/** One language: its videos as a list. */
 private fun LazyListScope.languageVideos(type: HomeSectionType, v: HomeVideos, a: HomeVideoActions, nav: Navigator) {
     val s = v.sections[type]
-    if (s == null || s.videos.isEmpty()) { videoShelf(type, v, a, nav); if (s != null && !s.loading && s.problem == null) item { SText("No ${type.title.lowercase().replaceFirstChar { it.uppercase() }} at the moment.", Modifier.padding(Space.lg), color = Sonivo.colors.textSecondary) }; return }
-    item(key = "video-title") { YouTubeTitle(type.title, Modifier.padding(top = Space.s12, bottom = Space.xs), "See all") { nav.go(Route.Videos(type.title, section = type.name)) } }
+    if (s == null || s.videos.isEmpty()) { videoShelf(type, v, a, nav); if (s != null && !s.loading && s.problem == null) item { SText("No ${type.title} at the moment.", Modifier.padding(Space.page), color = Sonivo.colors.textSecondary) }; return }
+    item(key = "video-title") { YouTubeTitle(type.title, Modifier.padding(top = Space.md, bottom = Space.xs), "All") { nav.go(Route.Videos(type.title, section = type.name)) } }
     items(s.videos, { "v-" + it.id }) { x -> VideoRow(x, { nav.go(Route.Video(x.id)) }) }
 }
 
-private fun LazyListScope.quick(series: List<AudioSeries>, liked: Boolean, playing: AudioTrack?, nav: Navigator) = item {
-    Column(Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Arrangement.spacedBy(Space.sm)) {
-        val cells: List<AudioSeries?> = if (liked) series.take(4) + null + series.drop(4).take(1) else series.take(4)
-        cells.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                row.forEach { x -> if (x == null) QuickTile("Liked Audio", { nav.go(Route.Liked) }, Modifier.weight(1f), icon = R.drawable.ic_favorite) else QuickTile(x.title, { nav.go(Route.Series(x.id)) }, Modifier.weight(1f), playing?.seriesId == x.id, x.artworkUrl) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+private fun LazyListScope.music(s: HomeUiState, here: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    story(s, here, playing, a, nav, "Album of the day"); shelf("New releases", here.take(16), nav); tracks("Popular tracks", s.musicTracks, playing, a); people(here, nav); grid("All albums", here, nav)
+}
+
+private fun LazyListScope.podcasts(s: HomeUiState, here: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    val ids = here.map { it.id }.toSet()
+    continueListening(s.history.filter { it.track.seriesId in ids }, playing, a, nav)
+    episodes(s.episodes, playing, a, nav)
+    here.filter { it.kind == SeriesKind.PODCAST }.let { if (it.isNotEmpty()) grid("Your podcasts", it, nav) }
+    here.filter { it.kind == SeriesKind.SERIES }.let { talks -> grid("Popular in Hindi", talks.filter { it.language == ContentLanguage.HINDI }, nav); grid("Popular in English", talks.filter { it.language != ContentLanguage.HINDI }, nav) }
+    item(key = "add") { Pill("Add a podcast", { nav.go(Route.Sources) }, Modifier.padding(horizontal = Space.page).padding(top = Space.md), PillStyle.OUTLINE) }
+}
+
+private fun LazyListScope.books(s: HomeUiState, here: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    s.story(here)?.let { x -> item(key = "cover") {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { nav.go(Route.Series(x.id)) }.padding(horizontal = Space.page, vertical = Space.md).testTag("cover"), Arrangement.spacedBy(Space.page)) {
+            SeriesCover(x, Modifier.width(140.dp))
+            Column(Modifier.weight(1f)) { SText("Book of the day", style = Type.label, color = Sonivo.colors.textSecondary); SText(x.title, Modifier.padding(top = Space.xs).semantics { heading() }, Type.headline, maxLines = 4); SText(x.artistName, Modifier.padding(top = Space.sm, bottom = Space.md), color = Sonivo.colors.textSecondary, maxLines = 2); PlayFab(playing.isPlaying && playing.current?.seriesId == x.id, { a.playSeries(x) }) }
+        }
+    } }
+    val ids = here.map { it.id }.toSet(); continueListening(s.history.filter { it.track.seriesId in ids }, playing, a, nav)
+    shelf("Hindi", here.filter { it.language == ContentLanguage.HINDI }, nav); shelf("English", here.filter { it.language == ContentLanguage.ENGLISH }, nav); people(here, nav, "Authors"); grid("All audiobooks", here, nav, 3)
+}
+
+private fun LazyListScope.radio(here: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    val on = here.firstOrNull { it.id == playing.current?.seriesId } ?: here.first()
+    item(key = "cover") {
+        Column(Modifier.fillMaxWidth().background(Tone.LAKE.field(Sonivo.colors)).padding(horizontal = Space.page, vertical = Space.lg).testTag("cover")) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { SText(on.title, Modifier.semantics { heading() }, Type.headline, maxLines = 2); SText(on.subtitle(), Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary, maxLines = 1) }
+                PlayFab(playing.isPlaying && playing.current?.seriesId == on.id, { a.playSeries(on) })
             }
+            Dial(on.id, Modifier.padding(top = Space.lg).fillMaxWidth().height(56.dp))
         }
+    }
+    item(key = "stations") { SectionTitle("Stations", Modifier.padding(top = Space.lg, bottom = Space.xs)) }
+    items(here, { it.id }) { x -> LibraryRow(x.title, x.subtitle(), { nav.go(Route.Series(x.id)) }, cover = { SeriesThumb(x) }) { if (x.id == playing.current?.seriesId) PlayingBars(playing = playing.isPlaying) else IconBtn(R.drawable.ic_play_arrow_fill, "Play ${x.title}", { a.playSeries(x) }) } }
+}
+
+/** The three latest, one below the other: a row of its own for each is easier to hit than a shelf. */
+private fun LazyListScope.continueListening(history: List<HistoryItem>, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    if (history.isEmpty()) return
+    item(key = "recent") { SectionTitle("Recently played", Modifier.padding(top = GAP, bottom = Space.xs), action = "All") { nav.go(Route.History) } }
+    items(history.distinctBy { it.track.seriesId }.take(3), { "r-" + it.track.id }) { h -> TrackRow(h.track, { a.resume(h) }, active = h.track.id == playing.current?.id, title = h.track.shortTitle(), subtitle = h.track.artistName) { SText(h.left(), Modifier.padding(end = Space.s12), Type.label, Sonivo.colors.textMuted, maxLines = 1) } }
+}
+
+private fun LazyListScope.episodes(list: List<AudioTrack>, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    if (list.isEmpty()) return
+    item(key = "episodes") { SectionTitle("New episodes", Modifier.padding(top = GAP, bottom = Space.xs)) }
+    items(list, { "e-" + it.id }) { t -> TrackRow(t, { a.play(list, list.indexOf(t), "New episodes") }, active = t.id == playing.current?.id) }
+}
+
+internal fun LazyListScope.shelf(title: String, series: List<AudioSeries>, nav: Navigator, all: HomePage? = null, a: HomeActions? = null, note: String? = null) { if (series.isNotEmpty()) item(key = "shelf-$title") {
+    SectionTitle(title, Modifier.padding(top = GAP, bottom = Space.s12), action = if (all != null) "All" else null, note = note) { all?.let { a?.open?.invoke(it) } }
+    LazyRow(contentPadding = PaddingValues(horizontal = Space.page), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(series, { it.id }) { x -> SeriesCard(x, { nav.go(Route.Series(x.id)) }) } }
+} }
+
+/** The people behind the catalogue, in arches. */
+private fun LazyListScope.people(series: List<AudioSeries>, nav: Navigator, title: String = "Artists to discover") {
+    val people = series.filter { it.kind != SeriesKind.STATION && it.artistName.isNotBlank() }.distinctBy { it.artistId }.take(12)
+    if (people.size < 2) return
+    item(key = "people-$title") {
+        SectionTitle(title, Modifier.padding(top = GAP, bottom = Space.s12), action = "All") { nav.go(Route.Artists) }
+        LazyRow(contentPadding = PaddingValues(horizontal = Space.page), horizontalArrangement = Arrangement.spacedBy(14.dp)) { items(people, { it.artistId }) { x -> PersonCard(x.artistName, x.artworkUrl, { nav.go(Route.Artist(x.artistId)) }) } }
     }
 }
 
-internal fun LazyListScope.shelf(title: String, series: List<AudioSeries>, nav: Navigator) { if (series.isNotEmpty()) item(key = "shelf-$title") {
-    SectionTitle(title, Modifier.padding(top = Space.lg, bottom = Space.s12))
-    LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.s12)) { items(series, { it.id }) { x -> MediaCard(x.title, x.subtitle(), x.artworkUrl, { nav.go(Route.Series(x.id)) }) } }
-} }
-
-private fun LazyListScope.recents(title: String, items: List<HistoryItem>, onResume: (HistoryItem) -> Unit) { if (items.isNotEmpty()) item(key = "recent-$title") {
-    SectionTitle(title, Modifier.padding(top = Space.lg, bottom = Space.s12))
-    LazyRow(contentPadding = PaddingValues(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.s12)) {
-        items(items, { it.track.id }) { h -> MediaCard(h.track.shortTitle(), h.left(), h.track.artworkUrl, { onResume(h) }) }
-    }
-} }
-
-private fun LazyListScope.grid(title: String, series: List<AudioSeries>, nav: Navigator) {
+private fun LazyListScope.grid(title: String, series: List<AudioSeries>, nav: Navigator, columns: Int = 2) {
     if (series.isEmpty()) return
-    item(key = "grid-$title") { SectionTitle(title, Modifier.padding(top = Space.lg, bottom = Space.s12)) }
-    items(series.chunked(2), { it.first().id + title }) { row ->
-        Row(Modifier.padding(horizontal = Space.md).padding(bottom = Space.md), Arrangement.spacedBy(Space.md)) {
-            row.forEach { x -> MediaCard(x.title, x.subtitle(), x.artworkUrl, { nav.go(Route.Series(x.id)) }, Modifier.weight(1f)) }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
-        }
+    item(key = "grid-$title") { SectionTitle(title, Modifier.padding(top = GAP, bottom = Space.s12)) }
+    items(series.chunked(columns), { it.first().id + title }) { row ->
+        Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.lg), Arrangement.spacedBy(14.dp)) { row.forEach { x -> SeriesCard(x, { nav.go(Route.Series(x.id)) }, Modifier.weight(1f), wide = true) }; repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } }
     }
 }
 
-private fun LazyListScope.tracks(title: String, tracks: List<AudioTrack>, playing: AudioTrack?, onPlay: (List<AudioTrack>, Int, String) -> Unit) {
+private fun LazyListScope.tracks(title: String, tracks: List<AudioTrack>, playing: PlayerState, a: HomeActions) {
     if (tracks.isEmpty()) return
-    item(key = "tracks-$title") { SectionTitle(title, Modifier.padding(top = Space.sm, bottom = Space.xs)) }
-    items(tracks, { "t-" + it.id }) { t -> TrackRow(t, { onPlay(tracks, tracks.indexOf(t), title) }, active = t.id == playing?.id) }
+    item(key = "tracks-$title") { SectionTitle(title, Modifier.padding(top = GAP, bottom = Space.xs)) }
+    items(tracks, { "t-" + it.id }) { t -> TrackRow(t, { a.play(tracks, tracks.indexOf(t), title) }, active = t.id == playing.current?.id) }
 }
 
-private fun LazyListScope.all(s: HomeUiState, v: HomeVideos, a: HomeVideoActions, playing: AudioTrack?, nav: Navigator, onResume: (HistoryItem) -> Unit, onFilter: (HomeFilter) -> Unit, onRefresh: () -> Unit) {
-    if (s.series.isNotEmpty()) quick(s.series, true, playing, nav)
-    HomeSectionType.entries.forEach { t -> if (t == HomeSectionType.DISCOVERY) explore(v, nav) { onFilter(HomeFilter.of(it)) }; videoShelf(t, v, a, nav) }
-    shelf("Popular in Hindi", s.byCategory[CategoryIds.HINDI].orEmpty().take(12), nav)
-    shelf("Popular in English", s.byCategory[CategoryIds.ENGLISH].orEmpty().take(12), nav)
-    shelf("Music & Meditation", (s.byCategory[CategoryIds.MUSIC].orEmpty() + s.byCategory[CategoryIds.MEDITATION].orEmpty()).distinctBy { it.id }.take(12), nav)
-    shelf("Podcasts", s.byCategory[CategoryIds.PODCASTS].orEmpty().take(12), nav)
-    if (s.series.isEmpty() && s.syncError != null && s.sourceConnected) item(key = "audio-failed") { Notice("Couldn't load the audio sources", s.syncError, R.drawable.ic_error, Modifier.padding(top = Space.lg)); TextAction("Try Again", onRefresh, Modifier.padding(horizontal = Space.sm), Sonivo.colors.primary) }
-    else if (s.series.isEmpty() && s.loading) item(key = "audio-loading") { Column(Modifier.padding(top = Space.lg)) { ListSkeleton(3) } }
-    else if (s.series.isEmpty()) item(key = "add-audio") {
-        SectionTitle("Podcasts & audio", Modifier.padding(top = Space.lg))
-        SText("Add a podcast or switch on an audio source to listen in the background.", Modifier.padding(horizontal = Space.md, vertical = Space.xs), color = Sonivo.colors.textSecondary)
-        TextAction("Audio sources", { nav.go(Route.Sources) }, Modifier.padding(horizontal = Space.sm), Sonivo.colors.primary)
-    }
-    shelf("Live radio", s.byCategory[CategoryIds.RADIO].orEmpty().take(12), nav)
-    recents("Recently played", s.history, onResume)
-}
-
-private fun LazyListScope.language(s: HomeUiState, category: String, continueTitle: String, title: String, lang: ContentLanguage, playing: AudioTrack?, nav: Navigator, onResume: (HistoryItem) -> Unit, videos: LazyListScope.() -> Unit) {
-    val list = s.byCategory[category].orEmpty()
-    if (list.isNotEmpty()) quick(list, false, playing, nav)
-    recents(continueTitle, s.history.filter { it.track.language == lang && !it.completed }, onResume)
-    videos()
-    grid(title, list, nav)
-}
-
-@Composable
-private fun OfflineBar(onDownloads: () -> Unit) {
-    val c = Sonivo.colors
-    Row(Modifier.fillMaxWidth().background(c.elevated).padding(start = Space.md, end = Space.sm), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) {
-        SIcon(R.drawable.ic_cloud_off, null, size = 18.dp, tint = c.textSecondary)
-        SText("You're offline", Modifier.weight(1f), Type.label, maxLines = 2)
-    }
-}
-
-private fun LazyListScope.offline(tracks: List<AudioTrack>, playing: AudioTrack?, onPlay: (List<AudioTrack>, Int, String) -> Unit) {
-    if (tracks.isEmpty()) { item(key = "state") { MessageState("You're offline", "Sonivo streams, so it needs a connection. Your library is still here.", Modifier.fillParentMaxHeight(.62f), R.drawable.ic_wifi_off) }; return }
-    item(key = "offline") { SectionTitle("Available offline", Modifier.padding(vertical = Space.s12), Type.headlineLg) }
-    items(tracks, { it.id }) { t -> TrackRow(t, { onPlay(tracks, tracks.indexOf(t), "Downloaded Audio") }, active = playing?.id == t.id, downloaded = true) }
+private fun LazyListScope.offline(tracks: List<AudioTrack>, playing: PlayerState, a: HomeActions) {
+    if (tracks.isEmpty()) { item(key = "state") { MessageState("You're offline", "Sonivo streams, so it needs a connection. Your library is still here.", Modifier.fillParentMaxHeight(.8f), R.drawable.ic_wifi_off) }; return }
+    item(key = "offline") { SectionTitle("You're offline", Modifier.padding(top = Space.lg, bottom = Space.xs), Type.headline, note = "These are saved on this phone.") }
+    items(tracks, { it.id }) { t -> TrackRow(t, { a.play(tracks, tracks.indexOf(t), "Downloaded Audio") }, active = playing.current?.id == t.id, downloaded = true) }
 }
 
 @Composable
 fun FirstLaunchOffline(onRetry: () -> Unit) {
-    val c = Sonivo.colors
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().background(c.deepBg).padding(Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.padding(top = Space.lg), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) { Logo(36.dp); SText("sonivo", style = Type.titleLg) }
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(80.dp).background(c.elevated, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { SIcon(R.drawable.ic_wifi_off, null, size = 40.dp, tint = c.textSecondary) }
-        SText("You're offline", Modifier.padding(top = Space.lg), Type.headlineMd)
-        SText("Connect to Wi-Fi or mobile data to load audio for the first time.", Modifier.padding(top = Space.sm, start = Space.lg, end = Space.lg), Type.body, c.textSecondary, align = TextAlign.Center)
-        Pill("Try Again", onRetry, Modifier.padding(top = Space.lg))
-        TextAction("Open Network Settings", { runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }, Modifier.padding(top = Space.sm))
-        Spacer(Modifier.weight(1.3f))
-        SText("Sound Without Limits", style = Type.label, color = c.textMuted)
+    Column(Modifier.fillMaxSize()) {
+        MessageState("You're offline", "Connect to Wi-Fi or mobile data to load audio for the first time.", Modifier.weight(1f), R.drawable.ic_wifi_off, "Try Again", onAction = onRetry)
+        TextAction("Open Network Settings", { runCatching { context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }, Modifier.padding(horizontal = Space.s12, vertical = Space.md))
     }
 }

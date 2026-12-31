@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
  * searches in [query] only run when the listener opens them.
  */
 class YouTubeHomeDataSource(private val api: YouTubeApi) : VideoSource {
-    override val access get() = if (api.configured) ProviderAccess.Ready else ProviderAccess.Blocked("Needs an API key")
+    override val access get() = if (api.configured) ProviderAccess.Ready else ProviderAccess.Blocked("Needs an API key", Need.API_KEY)
     override val topics = Curated.topics
     override fun query(section: HomeSectionType) = section.language?.let { Curated.searches[it] }
 
@@ -35,7 +35,7 @@ class YouTubeHomeDataSource(private val api: YouTubeApi) : VideoSource {
     private suspend fun once(type: HomeSectionType, region: String, page: String?): VideoPage = when (type) {
         HomeSectionType.POPULAR -> api.popular("IN", page)
         HomeSectionType.DISCOVERY -> api.popular("US", page)
-        HomeSectionType.ARTISTS, HomeSectionType.LATEST -> VideoPage()
+        HomeSectionType.ARTISTS, HomeSectionType.LATEST, HomeSectionType.PLAYLISTS -> VideoPage()
         else -> labels(type.language!!, page)
     }.let { p -> p.copy(videos = p.videos.filter { it.obstacle(region) == null && !it.live && it.durationMs > SHORTEST_MS }) }
 
@@ -77,6 +77,14 @@ class YouTubeHomeDataSource(private val api: YouTubeApi) : VideoSource {
     override suspend fun channel(id: String) = api.channels(listOf(id)).firstOrNull()
     override suspend fun uploads(channel: VideoChannel, page: String?): VideoPage = if (channel.uploads.isEmpty()) VideoPage() else playlist(channel.uploads, page)
     override suspend fun playlists(channelId: String) = api.playlists(channelId)
+    /** Of one label per language, turn by turn: one unit each. */
+    override suspend fun labelPlaylists(): List<VideoPlaylist> = coroutineScope {
+        val answers = Curated.playlistLabels.map { c -> async { try { Result.success(api.playlists(c.id, 8)) } catch (e: VideoException) { Result.failure(e) } } }.awaitAll()
+        if (answers.all { it.isFailure }) throw answers.first().exceptionOrNull()!!
+        ProviderManager.interleave(answers.map { it.getOrNull().orEmpty() })
+    }
+    override suspend fun searchChannels(query: String) = api.searchIds(query, "channel").let { ids -> if (ids.isEmpty()) emptyList() else api.channels(ids) }
+    override suspend fun searchPlaylists(query: String) = api.searchIds(query, "playlist").let { ids -> if (ids.isEmpty()) emptyList() else api.playlistsById(ids) }
     override suspend fun playlist(id: String, page: String?): VideoPage = api.playlistItems(id, page).let { (ids, next) -> VideoPage(if (ids.isEmpty()) emptyList() else api.videos(ids), next) }
 
     private companion object {

@@ -14,8 +14,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -40,7 +42,7 @@ import kotlinx.coroutines.launch
 
 internal fun <T> Flow<T>.stateIn(vm: ViewModel, initial: T) = stateIn(vm.viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
-enum class LibraryFilter(val label: String) { PLAYLISTS("Playlists"), SERIES("Series"), ALBUMS("Albums"), RADIO("Radio"), VIDEOS("Videos"), DOWNLOADED("Downloaded") }
+enum class LibraryFilter(val label: String) { PLAYLISTS("Playlists"), ALBUMS("Albums"), PODCASTS("Podcasts"), AUDIOBOOKS("Audiobooks"), ARTISTS("Artists"), RADIO("Radio"), VIDEOS("Videos"), DOWNLOADED("Downloaded") }
 
 data class LibraryUi(val liked: Int = 0, val downloads: List<DownloadItem> = emptyList(), val history: Int = 0, val playlists: List<Playlist> = emptyList(), val series: List<AudioSeries> = emptyList(), val artists: List<Artist> = emptyList(), val loaded: Boolean = false, /** Queued, paused or failed downloads. */ val pending: Int = 0, val videos: Int = 0) {
     val hasDownloads get() = downloads.isNotEmpty() || pending > 0
@@ -63,49 +65,66 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
     val filter = picked.takeIf { (it != LibraryFilter.DOWNLOADED || u.hasDownloads) && (it != LibraryFilter.VIDEOS || u.videos > 0) }
     var byName by rememberSaveable { mutableStateOf(false) }
     var grid by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(start = 10.dp, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            HeaderBadge { nav.go(Route.Settings) }
-            SText("Your Library", Modifier.weight(1f).padding(start = 6.dp).semantics { heading() }, Type.headlineLg, maxLines = 1)
-            IconBtn(R.drawable.ic_search, "Search", { nav.go(Route.SearchQuery()) })
-            IconBtn(R.drawable.ic_add, "Create playlist", { nav.go(Route.CreatePlaylist()) }, size = 30.dp)
+    LazyColumn(Modifier.fillMaxSize().testTag("library"), contentPadding = PaddingValues(bottom = Space.xl)) {
+        item(key = "head") {
+            Row(Modifier.padding(start = Space.page, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                SText("Your Library", Modifier.weight(1f).semantics { heading() }, Type.headline, maxLines = 1)
+                IconBtn(R.drawable.ic_add, "Create playlist", { nav.go(Route.CreatePlaylist()) })
+                HeaderBadge { nav.go(Route.Settings) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(Space.sm)) {
+                Chip("All", filter == null, { picked = null })
+                LibraryFilter.entries.filter { (it != LibraryFilter.DOWNLOADED || u.hasDownloads) && (it != LibraryFilter.VIDEOS || u.videos > 0) }.forEach { f -> Chip(f.label, f == filter, { picked = f }) }
+            }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) { LibraryFilter.entries.filter { (it != LibraryFilter.DOWNLOADED || u.hasDownloads) && (it != LibraryFilter.VIDEOS || u.videos > 0) }.forEach { f -> Chip(f.label, f == filter, { picked = if (filter == f) null else f }) } }
-        if (u.isEmpty) { MessageState("Your library is empty", "Save audiobooks, music, podcasts and stations, or create a playlist to build your collection.", icon = R.drawable.ic_library_music, action = "Explore Sonivo", onAction = { nav.go(Route.Home) }); return@Column }
-        Row(Modifier.padding(start = Space.md, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.heightIn(min = Space.touch).clickable { byName = !byName }, Arrangement.spacedBy(Space.xs), Alignment.CenterVertically) { SIcon(R.drawable.ic_swap_vert, "Sort by", size = 18.dp); SText(if (byName) "Alphabetical" else "Recents", style = Type.label, weight = FontWeight.SemiBold) }
-            Spacer(Modifier.weight(1f))
-            IconBtn(if (grid) R.drawable.ic_view_list else R.drawable.ic_grid_view, if (grid) "Show as list" else "Show as grid", { grid = !grid }, size = 20.dp)
+        if (u.isEmpty) { item(key = "empty") { MessageState("Your library is empty", "Tap the heart while something plays, save an album or podcast, or create a playlist. It all appears here.", Modifier.fillParentMaxHeight(.7f), action = "Explore Sonivo", onAction = { nav.go(Route.Home) }) }; return@LazyColumn }
+        if (filter == null) item(key = "tiles") {
+            // At most three, so they fill the width evenly on every phone.
+            Row(Modifier.padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.s12)) {
+                Tile("${u.liked}", "Liked", Tone.LIKED, Modifier.weight(1f)) { nav.go(Route.Liked) }
+                if (u.hasDownloads) Tile("${u.downloads.size}", if (u.pending > 0) "Downloaded, ${u.pending} open" else "Downloaded", Tone.MUSIC, Modifier.weight(1f)) { nav.go(Route.Downloads) }
+                else if (u.videos > 0) Tile("${u.videos}", "Saved videos", Tone.ENGLISH, Modifier.weight(1f)) { nav.go(Route.SavedVideos) }
+                Tile(null, "History", Tone.LAKE, Modifier.weight(1f)) { nav.go(Route.History) }
+            }
         }
-        val rows = libraryRows(u, filter, nav, c).let { l -> if (byName) l.filter { it.pinned } + l.filter { !it.pinned }.sortedBy { SearchText.fold(it.title) } else l }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg)) {
-            if (rows.isEmpty()) item { SText("Nothing here yet.", Modifier.padding(Space.md), color = c.textSecondary) }
-            if (grid) items(rows.chunked(2), { it.first().key }) { pair ->
-                Row(Modifier.padding(horizontal = Space.md).padding(bottom = Space.md), Arrangement.spacedBy(Space.md)) {
-                    pair.forEach { r -> Column(Modifier.weight(1f).clickable(onClick = r.open)) { Box(Modifier.fillMaxWidth().aspectRatio(1f)) { r.cover(Modifier.fillMaxSize()) }; SText(r.title, Modifier.padding(top = Space.sm), weight = FontWeight.Medium, maxLines = 1); SText(r.subtitle, style = Type.label, color = c.textSecondary, maxLines = 1) } }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            } else items(rows, { it.key }) { r -> LibraryRow(r.title, r.subtitle, r.open, pinned = r.key == "liked", cover = { r.cover(Modifier.size(64.dp)) }) }
-        }
+        val rows = libraryRows(u, filter, nav).let { l -> if (byName) l.sortedBy { SearchText.fold(it.title) } else l }
+        if (rows.isNotEmpty()) item(key = "sort") {
+            Row(Modifier.padding(start = Space.page, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).heightIn(min = Space.touch).clickable(onClickLabel = "Change the order") { byName = !byName }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { SText(if (byName) "By name" else "Recently added", style = Type.label, color = c.textSecondary); SIcon(R.drawable.ic_swap_vert, null, size = 16.dp, tint = c.textSecondary) }
+                IconBtn(if (grid) R.drawable.ic_view_list else R.drawable.ic_grid_view, if (grid) "Show as list" else "Show as grid", { grid = !grid }, size = 20.dp, tint = c.textSecondary)
+            }
+        } else item(key = "none") { SText(if (filter == null) "Playlists, albums, podcasts and people you save appear here." else "Nothing here yet.", Modifier.padding(Space.page), color = c.textSecondary) }
+        if (grid) items(rows.chunked(3), { it.first().key }) { three ->
+            Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.lg), Arrangement.spacedBy(14.dp)) {
+                three.forEach { r -> Column(Modifier.weight(1f).clickable(role = Role.Button, onClick = r.open)) { BoxWithConstraints(Modifier.fillMaxWidth()) { r.cover(maxWidth) }; SText(r.title, Modifier.padding(top = Space.sm), weight = FontWeight.Medium, maxLines = 2); SText(r.kind, style = Type.label, color = c.textSecondary, maxLines = 1) } }
+                repeat(3 - three.size) { Spacer(Modifier.weight(1f)) }
+            }
+        } else items(rows, { it.key }) { r -> LibraryRow(r.title, r.subtitle, r.open, cover = { r.cover(56.dp) }) }
     }
+}
+
+/** A flat field with a large figure, or the engraving where there is nothing to count. */
+@Composable
+private fun Tile(number: String?, label: String, tone: Tone, modifier: Modifier, onClick: () -> Unit) = Column(modifier.height(116.dp).clip(AlbumShape).background(tone.field(Sonivo.colors)).clickable(role = Role.Button, onClick = onClick).padding(Space.s12), Arrangement.SpaceBetween) {
+    if (number != null) SText(number, style = Type.numeral, maxLines = 1) else Dial(label, Modifier.fillMaxWidth(.6f).height(36.dp), needle = false)
+    SText(label, style = Type.label, maxLines = 2)
 }
 
 private val SPOKEN = setOf(SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST)
 
-private class LibraryEntry(val key: String, val title: String, val subtitle: String, val pinned: Boolean, val open: () -> Unit, val cover: @Composable (Modifier) -> Unit)
+private class LibraryEntry(val key: String, val title: String, val kind: String, val more: String, val open: () -> Unit, val cover: @Composable (Dp) -> Unit) { val subtitle get() = listOf(kind, more).filter { it.isNotBlank() }.joinToString(" · ") }
 
-private val likedBrush = Brush.linearGradient(listOf(Color(0xFF4D3494), Color(0xFF8C7AC8)))
-
-private fun libraryRows(u: LibraryUi, f: LibraryFilter?, nav: Navigator, c: SonivoColors): List<LibraryEntry> = buildList {
-    val tile = RoundedCornerShape(4.dp)
-    if (f == null || f == LibraryFilter.PLAYLISTS) add(LibraryEntry("liked", "Liked Audio", "Playlist · ${count(u.liked, "track")}", true, { nav.go(Route.Liked) }) { m -> Box(m.background(likedBrush, tile), Alignment.Center) { SIcon(R.drawable.ic_favorite, null, tint = Color.White) } })
-    if (u.hasDownloads && (f == null || f == LibraryFilter.DOWNLOADED)) add(LibraryEntry("downloads", "Downloaded Audio", "Offline · ${count(u.downloads.size, "track")}" + (u.downloads.sumOf { it.bytesTotal }.takeIf { it > 0 }?.let { " · " + Sizes.format(it) } ?: "") + (if (u.pending > 0) " · ${u.pending} unfinished" else ""), true, { nav.go(Route.Downloads) }) { m -> Box(m.background(c.downloadTile, tile), Alignment.Center) { SIcon(R.drawable.ic_arrow_circle_down, null, tint = c.primary) } })
-    if (u.videos > 0 && (f == null || f == LibraryFilter.VIDEOS)) add(LibraryEntry("videos", "Saved Videos", "YouTube · ${count(u.videos, "video")}", true, { nav.go(Route.SavedVideos) }) { m -> Box(m.background(c.elevated, tile), Alignment.Center) { SIcon(R.drawable.ic_play_circle, null, tint = c.primary) } })
-    if (f == null) add(LibraryEntry("history", "Listening History", "Everything you played", true, { nav.go(Route.History) }) { m -> Box(m.background(c.elevated, tile), Alignment.Center) { SIcon(R.drawable.ic_history, null, tint = c.textSecondary) } })
-    if (f == null || f == LibraryFilter.PLAYLISTS) u.playlists.forEach { p -> add(LibraryEntry("p${p.id}", p.name, "Playlist · You · ${count(p.trackCount, "track")}", false, { nav.go(Route.Playlist(p.id)) }) { m -> Artwork(p.artworkUrl, m) }) }
-    val series = when (f) { null -> u.series; LibraryFilter.SERIES -> u.series.filter { it.kind in SPOKEN }; LibraryFilter.RADIO -> u.series.filter { it.kind == SeriesKind.STATION }; LibraryFilter.ALBUMS -> u.series.filter { it.kind !in SPOKEN && it.kind != SeriesKind.STATION }; else -> emptyList() }
-    series.forEach { s -> add(LibraryEntry("s${s.id}", s.title, "${s.kind.label} · ${s.artistName}", false, { nav.go(Route.Series(s.id)) }) { m -> Artwork(s.artworkUrl, m) }) }
-    if (f == null) u.artists.forEach { a -> add(LibraryEntry("a${a.id}", a.name, a.role, false, { nav.go(Route.Artist(a.id)) }) { m -> Artwork(a.imageUrl, m, androidx.compose.foundation.shape.CircleShape) }) }
+private fun libraryRows(u: LibraryUi, f: LibraryFilter?, nav: Navigator): List<LibraryEntry> = buildList {
+    if (f == LibraryFilter.PLAYLISTS) add(LibraryEntry("liked", "Liked", "Playlist", count(u.liked, "track"), { nav.go(Route.Liked) }) { d -> Box(Modifier.size(d).clip(AlbumShape).background(Tone.LIKED.field(Sonivo.colors)), Alignment.Center) { SIcon(R.drawable.ic_favorite_fill, null, size = 22.dp) } })
+    if (f == LibraryFilter.DOWNLOADED) add(LibraryEntry("downloads", "Downloaded", "Offline", count(u.downloads.size, "track") + (u.downloads.sumOf { it.bytesTotal }.takeIf { it > 0 }?.let { " · " + Sizes.format(it) } ?: ""), { nav.go(Route.Downloads) }) { d -> Box(Modifier.size(d).clip(AlbumShape).background(Tone.MUSIC.field(Sonivo.colors)), Alignment.Center) { SIcon(R.drawable.ic_arrow_circle_down, null) } })
+    if (u.videos > 0 && (f == LibraryFilter.VIDEOS || f == null && u.hasDownloads)) add(LibraryEntry("videos", "Saved Videos", "YouTube", count(u.videos, "video"), { nav.go(Route.SavedVideos) }) { d -> Box(Modifier.size(d).clip(AlbumShape).background(Tone.ENGLISH.field(Sonivo.colors)), Alignment.Center) { SIcon(R.drawable.ic_play_circle, null) } })
+    if (f == null || f == LibraryFilter.PLAYLISTS) u.playlists.forEach { p -> add(LibraryEntry("p${p.id}", p.name, "Playlist", count(p.trackCount, "track"), { nav.go(Route.Playlist(p.id)) }) { d -> Stack(Modifier.size(d)) { Artwork(p.artworkUrl, Modifier.matchParentSize(), name = p.name) } }) }
+    val series = when (f) {
+        null -> u.series; LibraryFilter.PODCASTS -> u.series.filter { it.kind == SeriesKind.PODCAST || it.kind == SeriesKind.SERIES }; LibraryFilter.AUDIOBOOKS -> u.series.filter { it.kind == SeriesKind.AUDIOBOOK }
+        LibraryFilter.RADIO -> u.series.filter { it.kind == SeriesKind.STATION }; LibraryFilter.ALBUMS -> u.series.filter { it.kind !in SPOKEN && it.kind != SeriesKind.STATION }; else -> emptyList()
+    }
+    series.forEach { s -> add(LibraryEntry("s${s.id}", s.title, s.kind.label, s.artistName, { nav.go(Route.Series(s.id)) }) { d -> SeriesThumb(s, d) }) }
+    if (f == null || f == LibraryFilter.ARTISTS) u.artists.forEach { a -> add(LibraryEntry("a${a.id}", a.name, a.role, "", { nav.go(Route.Artist(a.id)) }) { d -> PersonThumb(a.name, a.imageUrl, d) }) }
 }
 
 data class TrackListUi(val tracks: List<AudioTrack> = emptyList(), val downloaded: Set<String> = emptySet(), val player: PlayerState = PlayerState(), val loaded: Boolean = false)
@@ -128,21 +147,15 @@ fun LikedScreen(vm: LikedViewModel = hiltViewModel()) {
     val c = Sonivo.colors
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.lg)) {
         item {
-            Column(Modifier.fillMaxWidth().vertical(Tone.LIKED.header(c)).statusBarsPadding().padding(bottom = Space.sm)) {
-                IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(start = Space.sm, top = Space.sm))
-                SText("Liked Audio", Modifier.padding(horizontal = Space.md, vertical = Space.xs).semantics { heading() }, Type.display)
-                SText("${count(u.tracks.size, "track")}", Modifier.padding(horizontal = Space.md), Type.label, c.textSecondary)
-                Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    val all = u.tracks.isNotEmpty() && u.tracks.all { it.id in u.downloaded }
-                    if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${count(u.tracks.size, "track")}", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty() && !all)
-                    Spacer(Modifier.weight(1f))
-                    IconBtn(R.drawable.ic_shuffle, "Shuffle", { vm.play(0, true) }, tint = if (u.player.shuffle && u.player.contextTitle == LikedViewModel.TITLE) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty())
-                    Spacer(Modifier.width(Space.sm))
-                    PlayFab(u.player.isPlaying && u.player.contextTitle == LikedViewModel.TITLE, vm::toggle, enabled = u.tracks.isNotEmpty())
-                }
+            DetailHead(Tone.LIKED, "Liked Audio", nav::back, { SText("${u.tracks.size}", style = Type.numeral.copy(fontSize = 88.sp, lineHeight = 88.sp), maxLines = 1) }, { SText(count(u.tracks.size, "track"), Modifier.padding(top = Space.xs), Type.label, c.textSecondary) }) {
+                val all = u.tracks.isNotEmpty() && u.tracks.all { it.id in u.downloaded }
+                if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${count(u.tracks.size, "track")}", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty() && !all)
+                Spacer(Modifier.weight(1f))
+                IconBtn(R.drawable.ic_shuffle, "Shuffle", { vm.play(0, true) }, Modifier.padding(end = Space.sm), tint = if (u.player.shuffle && u.player.contextTitle == LikedViewModel.TITLE) c.primary else c.textSecondary, enabled = u.tracks.isNotEmpty())
+                PlayFab(u.player.isPlaying && u.player.contextTitle == LikedViewModel.TITLE, vm::toggle, enabled = u.tracks.isNotEmpty())
             }
         }
-        if (u.loaded && u.tracks.isEmpty()) item { SText("Tap the plus on the player, or \"Save to Liked Audio\" in any track menu, and it shows up here.", Modifier.padding(Space.md), color = c.textSecondary) }
+        if (u.loaded && u.tracks.isEmpty()) item { SText("Tap the heart on the player, or \"Save to Liked Audio\" in any track menu, and it shows up here.", Modifier.padding(Space.md), color = c.textSecondary) }
         items(u.tracks, { it.id }) { t ->
             TrackRow(t, { vm.play(u.tracks.indexOf(t)) }, active = u.player.current?.id == t.id, downloaded = t.id in u.downloaded) {
                 IconBtn(R.drawable.ic_favorite_fill, "Remove ${t.title} from Liked Audio", { vm.unlike(t); nav.message("Removed from Liked Audio", "Undo") { vm.relike(t) } }, size = 20.dp, tint = c.primary)
@@ -172,14 +185,14 @@ fun HistoryScreen(vm: HistoryViewModel = hiltViewModel()) {
     val nav = LocalNavigator.current
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Recents", nav::back) { if (!items.isNullOrEmpty()) TextAction("Clear", { confirm = true }) }
+        TopBar("History", nav::back) { if (!items.isNullOrEmpty()) TextAction("Clear", { confirm = true }) }
         val list = items
         when {
             list == null -> ListSkeleton()
-            list.isEmpty() -> MessageState("No listening history", "Everything you play shows up here, so you can pick it up again.", icon = R.drawable.ic_history)
+            list.isEmpty() -> MessageState("No listening history", "Everything you play shows up here, so you can pick it up again.")
             else -> LazyColumn(contentPadding = PaddingValues(bottom = Space.lg)) {
                 list.groupBy { dayLabel(it.playedAt) }.forEach { (day, entries) ->
-                    item(key = day) { SectionTitle(day, Modifier.padding(top = Space.s12, bottom = Space.xs), Type.titleMd.copy(fontWeight = FontWeight.Bold)) }
+                    item(key = day) { SectionTitle(day, Modifier.padding(top = Space.lg, bottom = Space.xs)) }
                     items(entries, { it.track.id }) { h ->
                         TrackRow(h.track, { vm.play(h.track) }, active = h.track.id == current, title = h.track.shortTitle(), subtitle = "${h.track.artistName} · ${h.left()}")
                     }

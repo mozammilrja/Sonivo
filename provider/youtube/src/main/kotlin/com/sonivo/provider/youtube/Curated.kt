@@ -22,14 +22,19 @@ internal object Curated {
         LanguageFilter.KANNADA to listOf(Channel("UCLtCejNl8eAg4PO_9lf2TIg", "Anand Audio"), Channel("UCovxnbWKPCA5iJDxa9zbBew", "T-Series Kannada"), Channel("UC3nd8KWMTo8w_KOyPBs1HsA", "Lahari Music Kannada")),
         LanguageFilter.BENGALI to listOf(Channel("UCCPPUrQOQ12l9Xr-B7A351Q", "SVF Music"), Channel("UC2GXNqco-k7fwg2SMM6SAzQ", "SVF")),
         LanguageFilter.MARATHI to listOf(Channel("UCe7UKRSJM6ITMfXX-CbET0w", "Everest Marathi"), Channel("UCYZG6B766qsa2UlztyjgbCA", "Sagarika Music - Marathi"), Channel("UCf40kH47yvowumzzK9LVKKg", "Zee Music Marathi")),
-        LanguageFilter.INTERNATIONAL to listOf(Channel("UCweOkPb1wVVH0Q0Tlj4a5Pw", "1theK (원더케이)"), Channel("UC3IZKseVpdzPSBaWxBxundA", "HYBE LABELS"), Channel("UCaO6TYtlC8U5ttz62hTrZgg", "JYP Entertainment")),
+        // YouTube's feed didn't answer for these two; id and name agree in YouTube's own page titles and at Social Blade.
+        LanguageFilter.BHOJPURI to listOf(Channel("UCpN-WGQgGsOrXm7nHXDdTDA", "T-Series Hamaar Bhojpuri"), Channel("UCYLlkv4hivYJlOk6Lo-RHNQ", "Wave Music Bhojpuri")),
+        LanguageFilter.INTERNATIONAL to listOf(Channel("UCYLNGLIzMhRTi6ZOLjAPSmw", "Shakira"), Channel("UCweOkPb1wVVH0Q0Tlj4a5Pw", "1theK (원더케이)"), Channel("UC3IZKseVpdzPSBaWxBxundA", "HYBE LABELS"), Channel("UCaO6TYtlC8U5ttz62hTrZgg", "JYP Entertainment")),
     )
-    val artists = listOf(Channel("UCtFOW7jJXChfFNoucRFqRmw", "Arijit Singh"), Channel("UCcL78rRNuUQ8t7Dx4CLmRqA", "Shreya Ghoshal Official"), Channel("UC3mb5QRlm4VQmOZD_P0ctGw", "A. R. Rahman"), Channel("UC1mupr-2YbkxQVmcO3ve6SA", "Anirudh Ravichander"), Channel("UCUQg_UBQfVjptn7Wqcgzz-w", "Badshah"), Channel("UCf0KybguYN3FqbRoxCbR6kw", "U1 Records"), Channel("UCqECaJ8Gagnn7YCbPEzWH6g", "Taylor Swift"), Channel("UC0C-w0YjGpqDXGB8IHb662A", "Ed Sheeran"), Channel("UCDPM_n1atn2ijUwHd0NNRQw", "Coldplay"), Channel("UCLkAepWjdylmXSltofFvsYQ", "BANGTANTV"), Channel("UCOmHUn--16B90oW2L6FRR3A", "BLACKPINK"))
+    val artists = listOf(Channel("UCtFOW7jJXChfFNoucRFqRmw", "Arijit Singh"), Channel("UCcL78rRNuUQ8t7Dx4CLmRqA", "Shreya Ghoshal Official"), Channel("UC3mb5QRlm4VQmOZD_P0ctGw", "A. R. Rahman"), Channel("UC1mupr-2YbkxQVmcO3ve6SA", "Anirudh Ravichander"), Channel("UCUQg_UBQfVjptn7Wqcgzz-w", "Badshah"), Channel("UCf0KybguYN3FqbRoxCbR6kw", "U1 Records"), Channel("UCqECaJ8Gagnn7YCbPEzWH6g", "Taylor Swift"), Channel("UC0C-w0YjGpqDXGB8IHb662A", "Ed Sheeran"), Channel("UCDPM_n1atn2ijUwHd0NNRQw", "Coldplay"), Channel("UCLkAepWjdylmXSltofFvsYQ", "BANGTANTV"), Channel("UCOmHUn--16B90oW2L6FRR3A", "BLACKPINK"), Channel("UCDYFISYJx2tSc6cyhvx0N5Q", "Sonu Nigam"), Channel("UCYLNGLIzMhRTi6ZOLjAPSmw", "Shakira"))
+
+    /** One label per language that keeps real playlists. */
+    val playlistLabels get() = listOf(LanguageFilter.HINDI, LanguageFilter.PUNJABI, LanguageFilter.TAMIL, LanguageFilter.TELUGU).map { labels.getValue(it).first() }
 
     val searches = mapOf(
         LanguageFilter.HINDI to "hindi songs official video", LanguageFilter.PUNJABI to "punjabi songs official video", LanguageFilter.ENGLISH to "english pop songs official video", LanguageFilter.TAMIL to "tamil songs video song",
         LanguageFilter.TELUGU to "telugu songs video song", LanguageFilter.MALAYALAM to "malayalam songs video song", LanguageFilter.KANNADA to "kannada songs video song", LanguageFilter.BENGALI to "bengali songs official video",
-        LanguageFilter.MARATHI to "marathi songs official video", LanguageFilter.INTERNATIONAL to "international hits official music video",
+        LanguageFilter.MARATHI to "marathi songs official video", LanguageFilter.BHOJPURI to "bhojpuri songs video song", LanguageFilter.INTERNATIONAL to "international hits official music video",
     )
 
     val topics = listOf(

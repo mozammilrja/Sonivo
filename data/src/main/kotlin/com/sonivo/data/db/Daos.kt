@@ -24,6 +24,7 @@ abstract class CatalogDao {
     @Query("SELECT * FROM track WHERE kind IN (:kinds) AND available ORDER BY number, seriesId LIMIT :limit") abstract fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int): Flow<List<TrackEntity>>
     @Query("SELECT * FROM track WHERE id IN (:ids)") abstract suspend fun tracksByIds(ids: List<String>): List<TrackEntity>
     @Query("SELECT COUNT(*) FROM series WHERE atHome AND providerId IN (:providers)") abstract suspend fun seriesCount(providers: Set<String>): Int
+    @Query("SELECT * FROM track WHERE publishedAt > 1 AND available ORDER BY publishedAt DESC LIMIT :limit") abstract fun newestTracks(limit: Int): Flow<List<TrackEntity>>
     @Query("SELECT COUNT(*) FROM track") abstract suspend fun allTrackCount(): Int
     @Query("SELECT * FROM series WHERE id = :id") abstract suspend fun seriesNow(id: String): SeriesEntity?
     @Query("SELECT id FROM track WHERE seriesId = :seriesId") abstract suspend fun trackIds(seriesId: String): List<String>

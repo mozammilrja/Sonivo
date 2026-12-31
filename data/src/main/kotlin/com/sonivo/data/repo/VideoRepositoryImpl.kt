@@ -33,7 +33,7 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
         }
     }
     override suspend fun agree() = settings.update { it.copy(youTubeAgreedAt = clock(), providerChoices = it.providerChoices + (ID to true)) }
-    override suspend fun switchOff() { settings.update { it.copy(youTubeAgreedAt = 0, providerChoices = it.providerChoices + (ID to false)) }; dao.drop(Long.MAX_VALUE, Long.MAX_VALUE) }
+    override suspend fun switchOff() { settings.update { it.copy(youTubeAgreedAt = 0, providerChoices = it.providerChoices + (ID to false)) }; lists.clear(); dao.drop(Long.MAX_VALUE, Long.MAX_VALUE) }
 
     private val locks = ConcurrentHashMap<String, Mutex>()
     private suspend fun allowed() = when (access.first()) { VideoAccess.ON -> Unit; VideoAccess.MISSING -> throw VideoException(VideoProblem.NOT_CONFIGURED); else -> throw VideoException(VideoProblem.OFF) }
@@ -76,6 +76,17 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
         val words = query.trim().lowercase().replace(Regex("\\s+"), " ").take(150)
         return page("$SEARCH${language.orEmpty()}:$region:$words" + following(page), DAY_MS) { source.search(words, region, language, page) }
     }
+
+    /** Playlists aren't written to the database; the last answers stay in memory while the app runs. */
+    private val lists = ConcurrentHashMap<String, Pair<Long, List<Any>>>()
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> remembered(key: String, maxAge: Long, load: suspend () -> List<T>): Result<List<T>> = attempt {
+        allowed()
+        locks.getOrPut(key) { Mutex() }.withLock { lists[key]?.takeIf { clock() - it.first in 0 until maxAge }?.second as List<T>? ?: load().also { allowed(); lists[key] = clock() to it } }
+    }
+    override suspend fun labelPlaylists(refresh: Boolean) = remembered("label-playlists", if (refresh) REFRESH_MS else LIST_MS) { source.labelPlaylists() }
+    override suspend fun searchChannels(query: String) = remembered("channels:" + query.trim().lowercase(), DAY_MS) { source.searchChannels(query.trim().take(150)) }
+    override suspend fun searchPlaylists(query: String) = remembered("playlists:" + query.trim().lowercase(), DAY_MS) { source.searchPlaylists(query.trim().take(150)) }
 
     /** Leaves no trace of its own: a stored video looks the same whether a shelf brought it or the listener opened it. */
     override suspend fun video(id: String): Result<Video> = attempt {

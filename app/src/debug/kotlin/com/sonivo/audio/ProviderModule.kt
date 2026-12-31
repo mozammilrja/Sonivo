@@ -50,6 +50,9 @@ class TestableVideos(private val real: VideoSource) : VideoSource {
     override suspend fun uploads(channel: com.sonivo.core.model.VideoChannel, page: String?) = now.uploads(channel, page)
     override suspend fun playlists(channelId: String) = now.playlists(channelId)
     override suspend fun playlist(id: String, page: String?) = now.playlist(id, page)
+    override suspend fun labelPlaylists() = now.labelPlaylists()
+    override suspend fun searchChannels(query: String) = now.searchChannels(query)
+    override suspend fun searchPlaylists(query: String) = now.searchPlaylists(query)
 }
 
 @Module

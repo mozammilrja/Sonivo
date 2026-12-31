@@ -126,6 +126,10 @@ class YouTubeTest {
         val s = YouTubeHomeDataSource(api()); assertEquals(VideoProblem.BUSY, try { s.search("a", "IN", null, null); null } catch (e: VideoException) { e.problem }); broken = false; assertEquals(1, s.search("a", "IN", null, null).videos.size); assertEquals(1, calls("search"))
     }
 
+    @Test fun `channels and playlists are found by name with one search each`() = runBlocking {
+        answer = { r -> when (r.url.encodedPath.substringAfterLast('/')) { "search" -> json("""{"items":[{"id":{"${r.q("type")}Id":"X1"}},{"id":{"${r.q("type")}Id":"X2"}}]}"""); else -> json(list("""{"id":"X2","snippet":{"title":"Two"},"contentDetails":{"itemCount":4}}""", """{"id":"X1","snippet":{"title":"One"},"contentDetails":{"itemCount":3}}""")) } }
+        val s = YouTubeHomeDataSource(api()); assertEquals(listOf("One", "Two"), s.searchChannels("zee").map { it.title }); assertEquals(listOf("One", "Two"), s.searchPlaylists("zee").map { it.title }); assertEquals(2, calls("search")); assertEquals(listOf("channel", "playlist"), asked.filter { it.url.encodedPath.endsWith("search") }.map { it.q("type") })
+    }
     @Test fun `every language has channels and a search and no channel is listed twice`() {
         val all = LanguageFilter.entries.flatMap { l -> Curated.labels.getValue(l).also { assertTrue("$l", it.size >= 2) } }
         (all + Curated.artists).forEach { assertTrue("${it.name}: ${it.id}", Regex("UC[A-Za-z0-9_-]{22}").matches(it.id)) }

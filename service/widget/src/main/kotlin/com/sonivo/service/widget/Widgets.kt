@@ -51,9 +51,9 @@ interface WidgetEntryPoint { fun bridge(): PlaybackBridge; fun library(): Librar
 
 private fun entry(context: Context) = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
 private fun fixed(c: Long) = ColorProvider(Color(c), Color(c))
-private val White = fixed(0xFFFFFFFF)
-private val Grey = fixed(0xFFB3B3B3)
-private val Green = fixed(0xFF1ED760)
+private val White = fixed(0xFFF6EFF5)
+private val Grey = fixed(0xFFBDB0C2)
+private val Marigold = fixed(0xFFFFB52E)
 private val TRACK = ActionParameters.Key<String>("track")
 private val COMMAND = ActionParameters.Key<String>("command")
 
@@ -79,21 +79,21 @@ abstract class PlayerWidget(private val large: Boolean) : GlanceAppWidget() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Cover(t?.artworkUrl, 56)
                 Column(GlanceModifier.defaultWeight().padding(horizontal = 10.dp)) {
-                    Text(if (s.now?.isPlaying == true) "NOW PLAYING" else "SONIVO", style = TextStyle(Green, 10.sp, FontWeight.Bold))
+                    Text(if (s.now?.isPlaying == true) "NOW PLAYING" else "SONIVO", style = TextStyle(Marigold, 10.sp, FontWeight.Bold))
                     Text(t?.numbered() ?: "Nothing playing", style = TextStyle(White, 14.sp, FontWeight.Bold), maxLines = 1)
                     Text(t?.artistName ?: "Tap to explore", style = TextStyle(Grey, 12.sp), maxLines = 1)
                 }
                 if (t != null) {
                     if (!large) Control(Ui.drawable.ic_skip_previous, "Previous", "previous")
-                    Box(GlanceModifier.size(48.dp).cornerRadius(24.dp).background(Green).clickable(actionRunCallback<ControlAction>(actionParametersOf(COMMAND to "toggle"))), Alignment.Center) {
-                        Image(ImageProvider(if (s.now.isPlaying) Ui.drawable.ic_pause_fill else Ui.drawable.ic_play_arrow_fill), if (s.now.isPlaying) "Pause" else "Play", GlanceModifier.size(28.dp), colorFilter = ColorFilter.tint(fixed(0xFF000000)))
+                    Box(GlanceModifier.size(48.dp).cornerRadius(24.dp).background(Marigold).clickable(actionRunCallback<ControlAction>(actionParametersOf(COMMAND to "toggle"))), Alignment.Center) {
+                        Image(ImageProvider(if (s.now.isPlaying) Ui.drawable.ic_pause_fill else Ui.drawable.ic_play_arrow_fill), if (s.now.isPlaying) "Pause" else "Play", GlanceModifier.size(28.dp), colorFilter = ColorFilter.tint(fixed(0xFF20120A)))
                     }
                     if (!large) Control(Ui.drawable.ic_skip_next, "Next", "next")
                 }
             }
             if (large) {
                 Spacer(GlanceModifier.height(10.dp))
-                LinearProgressIndicator(s.now?.progress ?: 0f, GlanceModifier.fillMaxWidth().height(4.dp), color = Green, backgroundColor = fixed(0x33FFFFFF))
+                LinearProgressIndicator(s.now?.progress ?: 0f, GlanceModifier.fillMaxWidth().height(4.dp), color = Marigold, backgroundColor = fixed(0x33FFFFFF))
                 Text("JUMP BACK IN", GlanceModifier.padding(top = 10.dp, bottom = 6.dp), TextStyle(Grey, 11.sp, FontWeight.Bold))
                 if (s.recent.isEmpty()) Text("What you play shows up here.", style = TextStyle(Grey, 12.sp))
                 else Row(GlanceModifier.fillMaxWidth()) {
@@ -115,7 +115,7 @@ abstract class PlayerWidget(private val large: Boolean) : GlanceAppWidget() {
     private fun Cover(url: String?, size: Int) {
         val res = Art.res(url)
         val image = if (res != null) thumbnail(LocalContext.current, res) else null
-        Image(if (image != null) ImageProvider(image) else ImageProvider(Ui.drawable.logo_wave), null, GlanceModifier.size(size.dp).cornerRadius(8.dp).background(fixed(0xFF242424)), ContentScale.Crop)
+        Image(if (image != null) ImageProvider(image) else ImageProvider(Ui.drawable.logo_wave), null, GlanceModifier.size(size.dp).cornerRadius(8.dp).background(fixed(0xFF2A2033)), ContentScale.Crop)
     }
 
     private companion object {
