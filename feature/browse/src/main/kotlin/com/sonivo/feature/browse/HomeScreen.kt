@@ -306,7 +306,7 @@ private fun LazyListScope.forYou(s: HomeUiState, v: HomeVideos, va: HomeVideoAct
     continueListening(s.history, playing, a, nav)
     shelf("Recommended for you", s.recommended, nav, note = "From what you played on this phone")
     chart(v, va, nav, 5)
-    shelf("New releases", s.music.take(12), nav)
+    shelf("Albums to discover", s.music.take(12), nav)
     // Few language shelves instead of all: the chosen ones, or the first three. The others wait in the Videos section.
     val first = v.favourites.filter { it !in v.hidden }.ifEmpty { LanguageFilter.entries.filter { it !in v.hidden }.take(3) }
     LanguageFilter.entries.filter { it in first }.take(4).forEach { videoShelf(HomeSectionType.of(it), v, va, nav) }
@@ -358,7 +358,7 @@ private fun LazyListScope.languageVideos(type: HomeSectionType, v: HomeVideos, a
 }
 
 private fun LazyListScope.music(s: HomeUiState, here: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {
-    story(s, here, playing, a, nav, "Album of the day"); shelf("New releases", here.take(16), nav); tracks("Popular tracks", s.musicTracks, playing, a); people(here, nav); grid("All albums", here, nav)
+    story(s, here, playing, a, nav, "Album of the day"); shelf("Albums to discover", here.take(16), nav); tracks("Popular tracks", s.musicTracks, playing, a); people(here, nav); grid("All albums", here, nav)
 }
 
 private fun LazyListScope.podcasts(s: HomeUiState, here: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {

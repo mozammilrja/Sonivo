@@ -97,15 +97,15 @@ private fun BoxScope.Initial(letter: String) {
 
 /** A picture from a source, never tinted. Without one: the tone of the content with its initial. */
 @Composable
-fun Artwork(url: String?, modifier: Modifier = Modifier, shape: Shape = AlbumShape, description: String? = null, alignment: Alignment = Alignment.Center, name: String = "", tone: Tone = Tone.PLAIN) {
+fun Artwork(url: String?, modifier: Modifier = Modifier, shape: Shape = AlbumShape, description: String? = null, alignment: Alignment = Alignment.Center, name: String = "", tone: Tone = Tone.PLAIN, /** Shows the whole picture on its tone instead of cutting it to the shape. */ whole: Boolean = false) {
     val c = Sonivo.colors
     Box(modifier.clip(shape).background(if (tone == Tone.PLAIN) c.elevated else tone.field(c)), Alignment.Center) {
         val res = Art.res(url)
-        if (res != null) Image(painterResource(res), description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment)
+        if (res != null) Image(painterResource(res), description, Modifier.matchParentSize(), contentScale = if (whole) ContentScale.FillWidth else ContentScale.Crop, alignment = alignment)
         else {
             val initial = name.trim().firstOrNull()?.uppercase()
             if (initial != null) Initial(initial) else SIcon(R.drawable.ic_graphic_eq, null, Modifier.fillMaxSize(.36f), tint = c.textMuted)
-            if (url != null && !url.startsWith("art:")) AsyncImage(if (ImageCache.fromYouTube(url)) coil3.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(url).diskCachePolicy(coil3.request.CachePolicy.DISABLED).build() else url, description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment)
+            if (url != null && !url.startsWith("art:")) AsyncImage(if (ImageCache.fromYouTube(url)) coil3.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(url).diskCachePolicy(coil3.request.CachePolicy.DISABLED).build() else url, description, Modifier.matchParentSize(), contentScale = if (whole) ContentScale.FillWidth else ContentScale.Crop, alignment = alignment)
         }
     }
 }

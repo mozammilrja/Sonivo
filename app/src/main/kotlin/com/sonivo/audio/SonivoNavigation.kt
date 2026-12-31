@@ -46,7 +46,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private data class Message(val text: String, val action: String?, val onAction: () -> Unit)
-private enum class Tab(val label: String, val route: Route, val icon: Int) { HOME("Home", Route.Home, R.drawable.ic_home), SEARCH("Search", Route.Search, R.drawable.ic_search), LIBRARY("Your Library", Route.Library, R.drawable.ic_library_music) }
+private enum class Tab(val label: String, val route: Route, val icon: Int) { HOME("Home", Route.Home, R.drawable.ic_home), SEARCH("Search", Route.Search, R.drawable.ic_search), LIBRARY("Library", Route.Library, R.drawable.ic_library_music) }
 
 /** Screens without bottom navigation, as in the design. */
 private val fullScreen = listOf(Route.Splash::class, Route.Welcome::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class, Route.Video::class)
