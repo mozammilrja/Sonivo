@@ -91,4 +91,25 @@ class HomeStatesTest {
         rule.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .1f, height * .3f), androidx.compose.ui.geometry.Offset(width * .95f, height * .3f), 100) }; rule.mainClock.autoAdvance = true; rule.waitForIdle(); assertEquals(HomePage.FOR_YOU, page)
         rule.onNode(hasText("Music") and isSelectable()).performClick(); rule.waitForIdle(); assertEquals("the tab still works", HomePage.MUSIC, page); rule.onNode(hasText("Music") and isSelectable()).assertIsSelected()
     }
+    @Test fun `a section that appears on the way doesn't leave the pages half way`() {
+        fun x(id: String, k: SeriesKind) = AudioSeries(id, "Title $id", artistId = "a", artistName = "A", kind = k)
+        var s by androidx.compose.runtime.mutableStateOf(HomeUiState(false, series + x("m", SeriesKind.ALBUM)))
+        var page by androidx.compose.runtime.mutableStateOf(HomePage.FOR_YOU)
+        rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { HomeContent(s, page, null, PlayerState(), HomeActions(open = { page = it })) } } }
+        for (ms in listOf(64L, 160L, 240L)) {
+            page = HomePage.FOR_YOU; s = HomeUiState(false, series + x("m", SeriesKind.ALBUM)); rule.waitForIdle(); rule.mainClock.autoAdvance = false
+            rule.onNode(hasText("Music") and isSelectable()).performClick(); rule.mainClock.advanceTimeBy(ms); s = s.copy(series = s.series + x("b", SeriesKind.AUDIOBOOK) + x("r", SeriesKind.STATION)); rule.mainClock.autoAdvance = true; rule.waitForIdle()
+            assertEquals(HomePage.MUSIC, page); val b = rule.onNodeWithTag("home").fetchSemanticsNode().boundsInRoot; assertEquals("after $ms ms", 0f, b.left, 1f)
+        }
+    }
+    @Test fun `every tab leads all the way, however far`() {
+        fun x(id: String, k: SeriesKind) = AudioSeries(id, "Title $id", artistId = "a", artistName = "A", kind = k)
+        val s = HomeUiState(false, series + x("m", SeriesKind.ALBUM) + x("b", SeriesKind.AUDIOBOOK) + x("r", SeriesKind.STATION)); val video = HomeVideos(VideoAccess.ON)
+        var page by androidx.compose.runtime.mutableStateOf(HomePage.FOR_YOU)
+        rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { HomeContent(s, page, null, PlayerState(), HomeActions(open = { page = it }), video) } } }
+        for ((name, to) in listOf("Videos" to HomePage.VIDEOS, "For you" to HomePage.FOR_YOU, "Podcasts" to HomePage.PODCASTS, "Radio" to HomePage.RADIO, "Music" to HomePage.MUSIC, "Audiobooks" to HomePage.AUDIOBOOKS)) {
+            rule.onNode(hasText(name) and isSelectable()).performScrollTo().performClick(); rule.waitForIdle(); assertEquals(to, page)
+            assertEquals(name, listOf(0f), rule.onAllNodesWithTag("home").fetchSemanticsNodes().map { it.positionInRoot.x })
+        }
+    }
 }

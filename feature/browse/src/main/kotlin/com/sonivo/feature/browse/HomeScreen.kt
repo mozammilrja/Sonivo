@@ -273,7 +273,7 @@ fun HomeContent(s: HomeUiState, page: HomePage, language: LanguageFilter?, playi
             val tall = Modifier.fillMaxWidth().heightIn(min = maxHeight * .8f)
             // A new notice goes above the first item, where nobody at the top of the page would see it.
             LaunchedEffect(s.failed.isNotEmpty()) { if (s.failed.isNotEmpty() && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
-            LazyColumn(Modifier.testTag("home").fillMaxSize(), list, contentPadding = PaddingValues(bottom = Space.xl)) {
+            LazyColumn(Modifier.testTag(if (page == open) "home" else "home-aside").fillMaxSize(), list, contentPadding = PaddingValues(bottom = Space.xl)) {
                 fun state(content: @Composable (Modifier) -> Unit) = item(key = "state") { content(tall) }
                 val chips = languages(s, page, video)
                 val l = language.takeIf { it in chips }
