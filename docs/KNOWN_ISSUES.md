@@ -5,7 +5,9 @@
 - Titles of videos in Tamil, Telugu and other scripts use the phone's own font instead of the editorial one.
 - Differences between the designs and the app are listed in [STITCH_DESIGN_MAPPING.md](STITCH_DESIGN_MAPPING.md).
 
-- 1.3.0 has not been tested on a real phone.
+- On a real phone, the lock screen, network loss, calls and widgets of 1.3.0 are still untested.
+- Episodes of a removed podcast that you liked or played stay listed, but play only after adding the podcast again.
+- After "Clear listening history", what is playing isn't written down again until something else starts.
 
 **YouTube videos**
 - Not tested with real answers of the Data API: that needs the owner's key.

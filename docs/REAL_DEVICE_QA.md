@@ -1,9 +1,7 @@
 # Device QA
 
 ## Version 1.3.0, 31 December 2026
-**Phone:** Nothing A142, Android 17. A debug build was installed over wireless debugging, but the phone was locked and later out of the network. **Nothing has been tested on it.**
-
-Emulators: [TEST_REPORT_1.3.0.md](TEST_REPORT_1.3.0.md). Still to do on the phone: everything below, plus headphones, a call, mobile data and TalkBack.
+See [DEVICE_TEST_REPORT_1.3.0.md](DEVICE_TEST_REPORT_1.3.0.md).
 
 ## Version 1.2.0, 31 December 2026
 **Phone:** Nothing A142, Android 17, WebView 159, over wireless debugging, with Bluetooth headphones. Debug build. No emulator was used for the final results.

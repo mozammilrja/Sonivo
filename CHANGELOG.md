@@ -11,6 +11,8 @@
 
 **Player:** a row of bars instead of a slider, a dial for live radio, previous and next also for spoken audio.
 
+**More reliable:** likes, deletions, "Undo" and new podcasts are completed even when you leave the page. Clearing the history also forgets the queue. Removing a podcast removes its episodes.
+
 Also: Bhojpuri, playlists of the labels, new icon colours.
 
 ## 1.2.0 (not released yet)

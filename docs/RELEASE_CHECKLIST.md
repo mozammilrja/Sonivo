@@ -2,7 +2,10 @@
 
 ## Version 1.3.0
 - [x] Redesign, tests on virtual devices, store pictures ([test report](TEST_REPORT_1.3.0.md))
-- [ ] Test on a real phone
+- [x] Test on a real phone, 45 of 51 ([report](DEVICE_TEST_REPORT_1.3.0.md))
+- [ ] Rest of the phone test: lock screen, network loss, call, headphones
+- [ ] Full emulator suite with the final code
+- [ ] Name: trademark check or another name
 - [ ] Everything open under 1.1.0 below: key, brand, rights, Google Play
 
 ## Version 1.2.0 with YouTube videos
@@ -33,7 +36,7 @@ Evidence for the ticked items: [RELEASE_READINESS.md](RELEASE_READINESS.md).
 - [ ] Confirm name and logo: where the logo comes from, and a trademark search
 - [ ] Create the signing key and back it up ([SIGNING.md](SIGNING.md))
 - [ ] Put the privacy policy online
-- [ ] Play Console: account, declarations, video, feature graphic, e-mail address, closed test ([PLAY_STORE_SUBMISSION.md](PLAY_STORE.md))
+- [ ] Play Console: account, declarations, video, feature graphic, e-mail address, closed test ([PLAY_STORE_SUBMISSION.md](PLAY_STORE_SUBMISSION.md))
 - [ ] Install the signed 1.1.0 on a real phone: podcast, screen off, a call, headphones, mobile data
 
 ## Only to add more sources

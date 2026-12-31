@@ -30,4 +30,4 @@ Without a key, `scripts/package-candidate.sh` collects the checked, unsigned fil
 | GitHub Releases | Signing key | First choice; the Obtainium app can follow it for updates |
 | IzzyOnDroid | A public signed release | Reads texts and pictures from `fastlane/` |
 | F-Droid | Source and free assets only | The unconfirmed pictures and logo have to be replaced first |
-| Google Play | Developer account (one-time fee), AAB, privacy policy address, declarations: [PLAY_STORE_SUBMISSION.md](PLAY_STORE.md) | Checks audio rights; an app that starts empty may be refused |
+| Google Play | Developer account (one-time fee), AAB, privacy policy address, declarations: [PLAY_STORE_SUBMISSION.md](PLAY_STORE_SUBMISSION.md) | Checks audio rights; an app that starts empty may be refused |

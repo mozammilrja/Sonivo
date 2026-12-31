@@ -105,7 +105,7 @@ None. Your library stays on your device, or in your own encrypted Android backup
 
 <details><summary><b>What hasn't been tested yet?</b></summary>
 
-Version 1.3.0 on a real phone, real headphones, cars, and Android 8 and 9. [Test report](docs/TEST_REPORT_1.3.0.md)
+On a real phone: the lock screen, network loss, calls, mobile data and cars. Also Android 8, 9 and 13. [Test report](docs/TEST_REPORT_1.3.0.md)
 </details>
 
 ## Contribute

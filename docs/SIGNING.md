@@ -7,6 +7,12 @@ No production key exists. Only the owner creates it; nobody else needs the passw
 3. **Build:** `scripts/build-release.sh`. It asks for the password, builds, verifies both signatures and writes `dist/release/`.
 4. **Compare** the printed fingerprint with the one from step 1.
 
+**Names of the variables:** `SONIVO_KEYSTORE_FILE`, `SONIVO_KEYSTORE_PASSWORD`, `SONIVO_KEY_ALIAS`, `SONIVO_KEY_PASSWORD`. The script asks for the password, so none has to be written down.
+
+**Status:** no key yet. After step 1, note here: alias, SHA-256 fingerprint (public), date and place of the two backups. Never the password.
+
+**On a phone with the 1.1.0 preview:** it was signed with a test key, so Android refuses the signed release until the preview is uninstalled. Uninstalling deletes its data.
+
 ## Google Play
 1. Create the app in Play Console and accept **Play App Signing**. Google then makes and keeps the key that signs what listeners install; the key from step 1 is only your **upload key**.
 2. Upload `dist/release/sonivo-<version>.aab`. Play Console → App integrity shows both fingerprints.

@@ -3,10 +3,15 @@
 ## Version 1.3.0, 31 December 2026
 | Area | Result |
 |---|---|
-| Permissions, network rules, web view | Unchanged since 1.2.0 |
+| Permissions | "Start after reboot" removed from releases |
+| Addresses | IPv6 forms that carry a private IPv4 address are refused too |
+| Covers | At most 10 MB unpacked, no web pages |
+| Other apps | With notification access only, they can control playback but no longer choose titles, which would have revealed lists |
+| Libraries | 230 checked with OSV: no known vulnerability |
+| Gradle | Download pinned by checksum, official wrapper file |
 | New stored settings | Chosen languages and whether the welcome page was answered. On the phone only |
 | New requests | Search for YouTube channels and playlists, only when asked for and after consent |
-| Privacy page | Deletes history, searches, video data and downloads separately; covered by a device test |
+| Privacy page | History now includes the queue and the place in it. Deletes history, searches, video data and downloads separately; covered by a device test |
 | Secrets | None in the changes; every commit is searched for keys |
 
 ## Version 1.2.0, 31 December 2026

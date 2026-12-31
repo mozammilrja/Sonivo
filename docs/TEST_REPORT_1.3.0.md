@@ -2,17 +2,19 @@
 
 31 December 2026. Every number is from this version; none is added to older reports.
 
-**No real phone has run the tests of 1.3.0.** The phone was locked, later out of the network. All device results below are from emulators.
+**The final code has run on a real phone, but not yet on emulators.** The emulator results below are from commit `87cb331`. Later changes touch storing, deleting, the player connection and covers.
 
-## Checks on the computer
+## Checks on the final code
 | Check | Command | Result |
 |---|---|---|
-| Unit, database and UI tests | `scripts/run-unit-tests.sh` | 180 passed, 0 failed, 4 skipped (live checks) |
-| Lint | `./gradlew :app:lintDebug` | 0 errors, 43 warnings |
+| Unit, database and UI tests | `./gradlew testDebugUnitTest` | 187 passed, 0 failed, 4 skipped (live checks) |
+| Lint | `./gradlew :app:lintDebug` | 0 errors, 43 warnings, none must be fixed |
+| Real phone, Android 17 | `adb shell am instrument …` | **45 of 45 passed**, 6 not run ([device report](DEVICE_TEST_REPORT_1.3.0.md)) |
 | Release build | `scripts/verify-release.sh` | Passes, **unsigned**; podcasts only, no key, no sample content |
+| Known vulnerabilities | OSV, 230 libraries | None. The query was proven with old versions that have some |
 | Real YouTube answers | `scripts/youtube-check.sh` | **Not run: no API key** |
 
-## Emulators
+## Emulators, commit `87cb331`
 | Android | Tests | Passed | Skipped | What |
 |---|---|---|---|---|
 | 16 (API 36) | 47 | 47 | 0 | All |
@@ -38,13 +40,19 @@
 | YouTube's player | Pass | Real player with Google's documentation video |
 | Largest text (200 %) and landscape | Pass | Looked at by eye too |
 | Other apps can't read listening data | Pass, 3 of 3 | `scripts/intruder-test.sh`, Android 16 |
-| Headphones, calls, mobile data, car, TalkBack by hand | **Not tested** | |
+| Calls, mobile data, car, TalkBack by hand | **Not tested** | |
 
-## How the runs were made
-- The tests ran in portions. After the last change of the app (deleting saved videos), these were repeated: all unit tests, lint, the release build, 10 tests on Android 16, 6 on Android 10, and all of Android 11, 12, 14 and 15.
-- Later corrections were in the tests only.
+## Lint warnings
+| Class | Count | What |
+|---|---|---|
+| Must be fixed | 0 | |
+| Can wait | 37 | 10 unused icons (not in the release), 7 shorter spellings, 7 naming rules, 5 attributes older Android ignores, 3 window heights, 2 exported components that are guarded, 3 others |
+| Tools | 6 | Newer versions of Kotlin, Compose, Activity and Guava. None is a security update |
+
+No check is switched off.
 
 ## Found and fixed
-- An independent review found 15 points, all confirmed and fixed. Examples: a language filter that couldn't be undone after an empty search, a cover too tall on tablets, track numbers over 99 cut off, player values missing for TalkBack.
-- "Clear likes and playlists" kept saved videos in a build without a YouTube key. The old test missed it because it looked at the filtered list.
-- Four tests were wrong, not the app: one expected the old chapter format, one ran into leftovers, two didn't expect the welcome page or the locking sound of Android 11 and 12.
+- **On the real phone:** the choice of languages on the welcome page was lost.
+- **By three rounds of independent review**, each finding checked a second time: 15 points in the redesign, 23 on lost actions, security and privacy, 18 in the fixes for them. All are fixed except one for the owner: a work e-mail address in old commits. Examples: "Undo" without effect after leaving the page; "Clear listening history" kept the queue and the place in it; a removed podcast stayed in the library; covers without a size limit; apps with notification access could learn lists by playing them.
+- "Clear likes and playlists" kept saved videos in a build without a YouTube key.
+- Some tests were wrong, not the app: old chapter format, leftovers of another test, the welcome page, the locking sound of Android 11 and 12.
