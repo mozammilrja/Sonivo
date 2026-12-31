@@ -23,6 +23,18 @@ class NetworkTest {
         listOf("http://archive.org/x", "ftp://a.org/x", "file:///etc/passwd", "javascript:alert(1)", "content://x", "https://user:pw@a.org/", "https://localhost/", "https://127.0.0.1/", "https://10.0.0.5/", "https://192.168.1.1/", "https://172.16.3.4/", "https://169.254.169.254/latest", "https://100.64.0.1/", "https://[::1]/", "https://[fc00::1]/", "https://router/", "https://nas.local/", "https://300.1.1.1/", "https://1.2.3/", "https://1.2.3.400/", "https://[::ffff:192.168.1.1]/", "", null).forEach { assertFalse("$it", policy.isAllowed(it)) }
     }
     @Test fun `old http links are upgraded, not trusted`() { assertEquals("https://a.org/x.mp3", policy.secured("http://a.org/x.mp3")); assertNull(policy.secured("http://192.168.0.2/x.mp3")); assertNull(policy.secured("rtsp://a.org/x")) }
+    @Test fun `addresses that carry another one are as public as that`() {
+        listOf("64:ff9b::a01:101", "64:ff9b::7f00:1", "64:ff9b:1::1", "2002:a01:101::1", "2002:c0a8:101::", "192.0.0.8").forEach { assertFalse(it, UrlPolicy.isPublic(java.net.InetAddress.getByName(it))) }
+        listOf("64:ff9b::808:808", "2002:808:808::1", "2606:4700::1111", "192.0.2.1", "198.18.0.1").forEach { assertTrue(it, UrlPolicy.isPublic(java.net.InetAddress.getByName(it))) }
+    }
+    @Test fun `pictures have a limit and must be pictures`() {
+        val c = SecureHttp.imageClient(okhttp3.OkHttpClient(), maxBytes = 1_000); fun get(b: mockwebserver3.MockResponse) = runCatching { server.enqueue(b); c.newCall(okhttp3.Request.Builder().url(server.url("/p")).build()).execute().use { it.body.bytes().size } }
+        fun answer(type: String, n: Int, chunked: Boolean = false) = mockwebserver3.MockResponse.Builder().addHeader("Content-Type", type).let { b -> okio.Buffer().write(ByteArray(n)).let { if (chunked) b.chunkedBody(it, 100) else b.body(it) } }.build()
+        assertEquals(900, get(answer("image/png", 900)).getOrThrow()); assertEquals(900, get(answer("application/octet-stream", 900, true)).getOrThrow())
+        assertTrue(get(answer("image/png", 1_100)).isFailure); assertTrue("without a stated length", get(answer("image/png", 5_000, true)).isFailure); assertTrue(get(answer("text/html", 10)).isFailure); assertEquals("some servers know no pictures", 10, get(answer("text/plain", 10)).getOrThrow())
+        val packed = okio.Buffer().also { b -> okio.GzipSink(b).use { it.write(okio.Buffer().write(ByteArray(50_000)), 50_000) } }; assertTrue(packed.size < 1_000)
+        assertTrue("packed small, unpacked large", get(mockwebserver3.MockResponse.Builder().addHeader("Content-Type", "image/png").addHeader("Content-Encoding", "gzip").body(packed).build()).isFailure)
+    }
     @Test fun `private addresses are recognised`() { listOf("10.1.1.1", "127.0.0.1", "0.0.0.0", "100.100.0.1", "fd12::1", "fe80::1", "255.255.255.255").forEach { assertFalse(it, UrlPolicy.isPublic(InetAddress.getByName(it))) }; assertTrue(UrlPolicy.isPublic(InetAddress.getByName("2606:4700::1111"))) }
     @Test fun `a redirect to an unsafe address is refused`() = runBlocking {
         server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "http://127.0.0.1:${server.port}/secret").build()); server.enqueue(MockResponse(200, body = "secret"))

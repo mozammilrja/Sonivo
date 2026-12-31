@@ -38,6 +38,14 @@ class HomeStatesTest {
     @Test fun `no source is said plainly`() { show(HomeUiState(sourcesKnown = true, sources = listOf(source(false, ProviderHealth.OFF)))); rule.onNodeWithText("No audio source is connected.").assertExists(); rule.onNodeWithText("Try Again").assertDoesNotExist(); rule.onNodeWithText("Audio sources").performClick(); assertEquals(listOf<Route>(Route.Sources), nav.went) }
     @Test fun `a failed source is named while the rest stays`() { show(HomeUiState(false, series, sourcesKnown = true, sources = listOf(source(true, ProviderHealth.FAILED)))); rule.onNodeWithText("Archive can't be reached").assertExists(); rule.onAllNodesWithText("The Mustard Seed").onFirst().assertExists() }
     @Test fun `content opens series`() { show(HomeUiState(false, series, mapOf("hindi" to series.take(1), "english" to series.drop(1)))); rule.onAllNodesWithText("गीता दर्शन").onFirst().performClick(); assertEquals(listOf<Route>(Route.Series("h")), nav.went) }
+    /** Found on a real phone: closing the welcome page was quicker than storing the answer, which was lost. */
+    @Test fun `the welcome page waits until the answer is stored`() {
+        val slow = object : SettingsRepository { override val settings = kotlinx.coroutines.flow.MutableStateFlow(UserSettings(welcomePending = true)); override suspend fun update(transform: (UserSettings) -> UserSettings) { kotlinx.coroutines.delay(500); settings.value = transform(settings.value) } }
+        val store = androidx.lifecycle.ViewModelStore(); val vm = WelcomeViewModel(slow); store.put("page", vm)
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        vm.answer(setOf(LanguageFilter.HINDI)); vm.answer(emptySet()); looper.idleFor(100, java.util.concurrent.TimeUnit.MILLISECONDS); assertFalse("still open", vm.stored.value); store.clear()
+        looper.idleFor(2, java.util.concurrent.TimeUnit.SECONDS); assertTrue(vm.stored.value); slow.settings.value.let { assertEquals(setOf("HINDI"), it.languages); assertTrue(it.welcomed); assertFalse(it.welcomePending) }
+    }
     @Test fun `languages are only offered where both exist`() {
         val both = HomeUiState(false, series.map { it.copy(kind = SeriesKind.AUDIOBOOK) }); assertEquals(listOf(LanguageFilter.HINDI, LanguageFilter.ENGLISH), languages(both, HomePage.AUDIOBOOKS, HomeVideos()))
         assertTrue(languages(both.copy(series = both.series.take(1)), HomePage.AUDIOBOOKS, HomeVideos()).isEmpty()); assertTrue(languages(both, HomePage.RADIO, HomeVideos()).isEmpty())

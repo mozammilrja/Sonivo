@@ -11,7 +11,7 @@ The app is built and tested on emulators. The release is **blocked** by steps on
 | Real phone | Test of 1.3.0; none has been done |
 | Brand | Origin of the logo, trademark check of the name |
 | Audio rights | Confirm podcasts as the only source of this release ([RIGHTS_REGISTER.md](RIGHTS_REGISTER.md)) |
-| Google Play | Account, privacy policy online, declarations, video, feature graphic, perhaps a closed test ([PLAY_STORE.md](PLAY_STORE.md)) |
+| Google Play | Account, privacy policy online, declarations, video, feature graphic, perhaps a closed test ([PLAY_STORE_SUBMISSION.md](PLAY_STORE.md)) |
 
 A GitHub release needs the first four, but no Play Console. **YouTube is no blocker:** releases leave it out until there is a key and `youtube=yes`.
 

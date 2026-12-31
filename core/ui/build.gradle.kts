@@ -5,6 +5,7 @@ plugins {
 }
 dependencies {
     api(project(":core:model"))
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.coil.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.serialization.json)

@@ -28,7 +28,7 @@ class DownloadsViewModel @Inject constructor(private val downloads: DownloadRepo
     val online = connectivity.online
     val free = MutableStateFlow(0L)
     init { viewModelScope.launch { free.value = downloads.freeBytes() } }
-    private fun go(block: suspend DownloadRepository.() -> Unit) { viewModelScope.launch { downloads.block() } }
+    private fun go(block: suspend DownloadRepository.() -> Unit) { lasting.launch { downloads.block() } }
     fun play(list: List<AudioTrack>, t: AudioTrack) = player.play(list, list.indexOf(t), "Downloaded Audio")
     fun pause(id: String) = go { pause(id) }
     fun resume(id: String) = go { resume(id) }

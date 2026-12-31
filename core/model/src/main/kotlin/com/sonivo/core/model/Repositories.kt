@@ -34,6 +34,8 @@ interface AudioCatalogueRepository {
     /** Deletes titles that are neither on the home page nor needed by the library. Only for the start of the app. */
     suspend fun tidy()
     /** Forgets the catalog; the library stays. */
+    /** Deletes a removed series. Tracks the listener liked, played, downloaded or put in a playlist stay. Returns the addresses of its covers. */
+    suspend fun forget(seriesId: String): List<String>
     suspend fun clearMetadata()
 }
 
@@ -73,7 +75,8 @@ interface FeedStore {
 interface PodcastSubscriptions {
     /** Checks the feed first. Returns the id of its series. */
     suspend fun add(address: String): String
-    suspend fun remove(url: String)
+    /** Returns the id of its series. */
+    suspend fun remove(url: String): String
 }
 
 /** What is needed to continue where the listener stopped. */
@@ -96,7 +99,10 @@ interface LibraryRepository : PlaybackRepository {
     fun isFollowed(artistId: String): Flow<Boolean>
     suspend fun setFollowed(artistId: String, followed: Boolean)
     fun history(limit: Int = 200): Flow<List<HistoryItem>>
+    /** Also the queue and the place in it. */
     suspend fun clearHistory()
+    /** Likes, saved titles and videos, followed artists and playlists: all or nothing. */
+    suspend fun clearCollected()
     fun recentSearches(): Flow<List<String>>
     suspend fun addSearch(query: String)
     suspend fun clearSearches()

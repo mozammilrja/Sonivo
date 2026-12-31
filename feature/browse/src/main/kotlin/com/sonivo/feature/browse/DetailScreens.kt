@@ -97,12 +97,12 @@ class SeriesViewModel @AssistedInject constructor(@Assisted private val id: Stri
     }.stateIn(this, SeriesUi())
     init { load() }
     fun load() { viewModelScope.launch { loading.value = true; error.value = null; error.value = catalog.ensureTracks(id).exceptionOrNull()?.let { if (it is CatalogException) it.message else "Check your connection and try again." }; loading.value = false } }
-    fun toggleSaved() { viewModelScope.launch { library.setSeriesSaved(id, !ui.value.saved) } }
+    fun toggleSaved() { val on = !ui.value.saved; lasting.launch { library.setSeriesSaved(id, on) } }
     fun playOrPause() { val u = ui.value; if (u.player.current?.seriesId == id) player.togglePlay() else player.play(u.tracks, 0, u.series?.title.orEmpty()) }
     fun shuffle() { val u = ui.value; if (u.player.current?.seriesId == id) player.toggleShuffle() else player.play(u.tracks, 0, u.series?.title.orEmpty(), shuffle = true) }
     fun play(t: AudioTrack) { val u = ui.value; if (u.player.current?.id == t.id) player.togglePlay() else player.play(u.tracks, u.tracks.indexOf(t), u.series?.title.orEmpty()) }
-    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
-    fun removeDownloads() { viewModelScope.launch { ui.value.downloads.keys.forEach { downloads.remove(it) } } }
+    fun download() { lasting.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
+    fun removeDownloads() { val ids = ui.value.downloads.keys.toList(); lasting.launch { ids.forEach { downloads.remove(it) } } }
     fun queue() = player.addToQueue(ui.value.tracks)
     @AssistedFactory interface Factory { fun create(id: String): SeriesViewModel }
 }
@@ -166,7 +166,7 @@ class ArtistViewModel @AssistedInject constructor(@Assisted private val id: Stri
         if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map { catalog.tracks(it) }) { lists -> lists.mapNotNull { l -> l.firstOrNull { it.available } } }
     }
     val ui = combine(catalog.artist(id), series, popular, library.isFollowed(id), player.state) { a, s, t, f, p -> ArtistUi(a, s, t, f, p, true) }.stateIn(this, ArtistUi())
-    fun follow() { viewModelScope.launch { library.setFollowed(id, !ui.value.followed) } }
+    fun follow() { lasting.launch { library.setFollowed(id, !ui.value.followed) } }
     fun play(index: Int = 0, shuffle: Boolean = false) = ui.value.let { if (!shuffle && index == 0 && it.player.current?.artistId == id) player.togglePlay() else player.play(it.popular, index, it.artist?.name.orEmpty(), shuffle) }
     fun playTrack(index: Int) = player.play(ui.value.popular, index, ui.value.artist?.name.orEmpty())
     @AssistedFactory interface Factory { fun create(id: String): ArtistViewModel }

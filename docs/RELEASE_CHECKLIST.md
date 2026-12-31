@@ -33,7 +33,7 @@ Evidence for the ticked items: [RELEASE_READINESS.md](RELEASE_READINESS.md).
 - [ ] Confirm name and logo: where the logo comes from, and a trademark search
 - [ ] Create the signing key and back it up ([SIGNING.md](SIGNING.md))
 - [ ] Put the privacy policy online
-- [ ] Play Console: account, declarations, video, feature graphic, e-mail address, closed test ([PLAY_STORE.md](PLAY_STORE.md))
+- [ ] Play Console: account, declarations, video, feature graphic, e-mail address, closed test ([PLAY_STORE_SUBMISSION.md](PLAY_STORE.md))
 - [ ] Install the signed 1.1.0 on a real phone: podcast, screen off, a call, headphones, mobile data
 
 ## Only to add more sources

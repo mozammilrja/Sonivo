@@ -1,1 +1,1 @@
-Free, open-source podcast and audio player without ads or account
+Open-source podcast player for the feeds you choose. No ads, no account.

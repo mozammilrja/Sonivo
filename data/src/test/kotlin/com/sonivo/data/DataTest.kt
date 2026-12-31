@@ -148,6 +148,20 @@ class DataTest {
         library.recordProgress("s1-1", 60_000, 60_000); assertEquals(0, library.resumePosition("s1-1")); assertTrue(library.history().first().single().completed)
         library.clearHistory(); assertTrue(library.history().first().isEmpty())
     }
+    @Test fun `clearing the history forgets the queue and the place in it`() = runBlocking {
+        seed(); library.recordProgress("s1-1", 20_000, 60_000); library.savePlayback(PlaybackSnapshot(listOf("s1-1", "s1-2"), 1, 20_000, "Ctx", false, RepeatSetting.OFF)); library.clearHistory()
+        assertNull(library.loadPlayback()); assertEquals(0, library.resumePosition("s1-1")); assertNull(db.library().queueState())
+    }
+    @Test fun `clearing the library takes everything and leaves the history`() = runBlocking {
+        seed(); library.setLiked("s1-1", true); library.setSeriesSaved("s1", true); library.setFollowed("a", true); playlists.create("P").let { playlists.addTrack(it, "s1-2") }; library.recordProgress("s1-3", 20_000, 60_000); library.clearCollected()
+        assertTrue(library.liked().first().isEmpty() && library.savedSeries().first().isEmpty() && library.followedArtists().first().isEmpty() && playlists.playlists().first().isEmpty()); assertEquals(1, library.history().first().size)
+    }
+    @Test fun `a removed series goes but not with what was liked`() = runBlocking {
+        seed(); library.setSeriesSaved("s1", true); library.setLiked("s1-1", true); catalog.forget("s1")
+        assertTrue(catalog.series().first().none { it.id == "s1" } && library.savedSeries().first().isEmpty()); assertEquals(listOf("s1-1"), catalog.tracks("s1").first().map { it.id }); assertEquals(1, library.liked().first().size)
+        catalog.ensureTracks("s2").getOrThrow(); catalog.forget("s2"); assertNull(catalog.seriesById("s2").first()); assertTrue(catalog.tracks("s2").first().isEmpty())
+        db.catalog().replaceTracks("s2", provider.tracks("s2").map { it.toEntity() }); assertTrue("a late answer brings nothing back", catalog.tracks("s2").first().isEmpty())
+    }
     @Test fun `queue survives`() = runBlocking {
         assertNull(library.loadPlayback()); val s = PlaybackSnapshot(listOf("a", "b", "a"), 2, 1234, "Ctx", true, RepeatSetting.ONE); library.savePlayback(s); assertEquals(s, library.loadPlayback())
         library.savePlayback(s.copy(index = 0, positionMs = 9), queueChanged = false); assertEquals(s.copy(index = 0, positionMs = 9), library.loadPlayback())
@@ -192,6 +206,11 @@ class DataTest {
     @Test fun `a restored backup lists no missing files`() = runBlocking {
         seed(); downloads.enqueue(listOf("s1-1", "s1-2")); runner(Source()).run(); File(downloads.localPath("s1-1")!!).delete(); downloads.enqueue(listOf("s1-3")); downloads.forgetMissing()
         assertNull(item("s1-1")); assertEquals(DownloadStatus.COMPLETED, item("s1-2")!!.status); assertEquals(DownloadStatus.QUEUED, item("s1-3")!!.status)
+    }
+    @Test fun `the start removes files nobody knows and continues waiting downloads`() = runBlocking {
+        var started = 0; val again = DownloadRepositoryImpl(db.downloads(), files) { started++ }
+        seed(); again.enqueue(listOf("s1-1", "s1-2")); runner(Source()).run(); val lost = files.final("gone").apply { writeText("x") }; started = 0; again.forgetMissing(); assertFalse(lost.exists()); assertTrue(files.final("s1-1").exists()); assertEquals(0, started)
+        again.enqueue(listOf("s1-3")); val part = files.partial("s1-3").apply { writeText("x") }; started = 0; again.forgetMissing(); assertTrue(part.exists()); assertEquals(1, started)
     }
     @Test fun `continues after a dropped connection`() = runBlocking { seed(); downloads.enqueue(listOf("s1-1")); val s = Source(breaks = 2); runner(s).run(); assertEquals(listOf(0L, 100_000L, 200_000L), s.starts); assertArrayEquals(audio, File(downloads.localPath("s1-1")!!).readBytes()) }
     @Test fun `fails after repeated drops and can be retried`() = runBlocking {

@@ -71,6 +71,12 @@ class SystemTest {
     }
 
     /** What anyone with log access could read. */
+    /** Unlike the test with the lock screen, this one can also run on somebody's phone. */
+    @Test fun notificationControls() {
+        playSeries("ashtavakra"); device.pressHome(); device.openNotification(); fun button(d: String) = device.wait(Until.findObject(By.desc(d)), 10_000) ?: throw AssertionError("no button \"$d\" in the notification")
+        try { button("Pause").click(); until("paused") { app.bridge().nowPlaying.value?.isPlaying == false }; button("Play").click(); until("plays") { app.bridge().nowPlaying.value?.isPlaying == true } } finally { device.pressBack(); device.pressHome() }
+    }
+
     @Test fun logsContainNoTitles() {
         device.executeShellCommand("logcat -c"); playSeries("ashtavakra"); runBlocking { app.library().addSearch("geheimsuche"); app.catalog().search("geheimsuche", 5) }; Thread.sleep(1_500); onMain { app.player().togglePlay() }
         val own = device.executeShellCommand("logcat -d --pid=${android.os.Process.myPid()}").lines()

@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val repo: SettingsRepository, private val catalog: CatalogRepository, private val downloads: DownloadRepository, private val feedStore: FeedStore, private val podcasts: PodcastSubscriptions, private val library: LibraryRepository, private val playlists: PlaylistRepository, private val videos: VideoRepository, @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val repo: SettingsRepository, private val catalog: CatalogRepository, private val downloads: DownloadRepository, private val feedStore: FeedStore, private val podcasts: PodcastSubscriptions, private val library: LibraryRepository, private val player: PlayerController, private val videos: VideoRepository, @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context) : ViewModel() {
     val settings = repo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
     val downloaded = downloads.downloads().map { l -> l.sumOf { it.bytesDone } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cache = MutableStateFlow(0L)
@@ -52,29 +52,32 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
     val feeds = feedStore.feeds().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val adding = MutableStateFlow(false)
     val addError = MutableStateFlow<String?>(null)
-    fun enable(id: String, on: Boolean) { viewModelScope.launch { repo.update { it.copy(providerChoices = it.providerChoices + (id to on)) }; catalog.refresh() } }
+    fun enable(id: String, on: Boolean) { lasting.launch { repo.update { it.copy(providerChoices = it.providerChoices + (id to on)) }; catalog.refresh() } }
     val youTube = videos.access.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VideoAccess.MISSING)
-    fun setYouTube(on: Boolean, cleared: () -> Unit = {}) { viewModelScope.launch { if (on) videos.agree() else { videos.switchOff(); ImageCache.forgetShown(context); cleared() } } }
-    fun addFeed(address: String, done: (String) -> Unit) { viewModelScope.launch {
+    fun setYouTube(on: Boolean, cleared: () -> Unit = {}) { lasting.launch { if (on) videos.agree() else { videos.switchOff(); ImageCache.forgetShown(context); cleared() } } }
+    private var gone = false
+    override fun onCleared() { gone = true }
+    /** Goes on when the page is closed; then the outcome is told by [failed] instead of on the page. */
+    fun addFeed(address: String, failed: (String) -> Unit = {}, done: (String) -> Unit) { lasting.launch {
         adding.value = true; addError.value = null
+        fun fail(e: String?) { if (gone) failed("Podcast not added: $e") else addError.value = e }
         try { val id = podcasts.add(address); repo.update { it.copy(providerChoices = it.providerChoices + ("podcast" to true)) }; catalog.refresh(); done(id) }
-        catch (e: java.io.IOException) { addError.value = ProviderManager.describe(e) } catch (e: CatalogException) { addError.value = e.message } finally { adding.value = false }
+        catch (e: java.io.IOException) { fail(ProviderManager.describe(e)) } catch (e: CatalogException) { fail(e.message) } finally { adding.value = false }
     } }
-    fun removeFeed(url: String) { viewModelScope.launch { podcasts.remove(url); catalog.refresh() } }
-    fun clearCatalog() { viewModelScope.launch { catalog.clearMetadata(); catalog.refresh() } }
+    fun removeFeed(url: String, done: () -> Unit = {}) { lasting.launch { val id = podcasts.remove(url); player.drop(id); ImageCache.forget(context, catalog.forget(id)); done(); catalog.refresh()
+        // A refresh that was already running may have brought it back; the listener may have added it again.
+        if (feedStore.feeds().first().none { it.url == url }) catalog.forget(id) } }
+    fun clearCatalog(done: () -> Unit = {}) { lasting.launch { catalog.clearMetadata(); done(); catalog.refresh() } }
     init { measure() }
     private fun measure() { viewModelScope.launch { cache.value = ImageCache.bytes(context); free.value = downloads.freeBytes() } }
-    fun update(f: (UserSettings) -> UserSettings) { viewModelScope.launch { repo.update(f) } }
-    fun clearCache() { viewModelScope.launch { ImageCache.clear(context); measure() } }
-    fun removeDownloads() { viewModelScope.launch { downloads.removeAll(); measure() } }
-    fun refresh() { viewModelScope.launch { catalog.refresh() } }
-    fun clearHistory() { viewModelScope.launch { library.clearHistory() } }
-    fun clearSearches() { viewModelScope.launch { library.clearSearches() } }
+    fun update(f: (UserSettings) -> UserSettings) { lasting.launch { repo.update(f) } }
+    fun clearCache() { lasting.launch { ImageCache.clear(context); measure() } }
+    fun removeDownloads() { lasting.launch { downloads.removeAll(); measure() } }
+    fun refresh() { lasting.launch { catalog.refresh() } }
+fun clearHistory(done: () -> Unit = {}) { lasting.launch { player.forget(); library.clearHistory(); done() } }
+    fun clearSearches() { lasting.launch { library.clearSearches() } }
     /** Everything the listener collected. Downloads and podcast addresses have their own switches. */
-    fun clearLibrary() { viewModelScope.launch {
-        library.liked().first().forEach { library.setLiked(it.id, false) }; library.savedSeries().first().forEach { library.setSeriesSaved(it.id, false) }; library.followedArtists().first().forEach { library.setFollowed(it.id, false) }
-        videos.clearSaved(); playlists.playlists().first().forEach { playlists.delete(it.id) }
-    } }
+    fun clearLibrary(done: () -> Unit = {}) { lasting.launch { library.clearCollected(); videos.clearSaved(); done() } }
 }
 
 @Composable
@@ -166,11 +169,11 @@ fun PrivacyScreen(clearPlayer: () -> Unit = {}, vm: SettingsViewModel = hiltView
         SText("Sonivo has no account, no analytics and no advertising of its own. Likes, playlists, history and searches stay on this phone.", color = c.textSecondary)
         SText("The sources you switch on see your IP address and what you ask them for, like any website.", Modifier.padding(top = Space.sm, bottom = Space.md), color = c.textSecondary)
         Hairline()
-        LinkRow("Clear listening history", "Also forgets where you stopped", R.drawable.ic_delete) { ask = Triple("Clear listening history?", "Saved positions of unfinished episodes and chapters are removed too.") { vm.clearHistory(); nav.message("History cleared") } }; Hairline()
+        LinkRow("Clear listening history", "Also forgets where you stopped", R.drawable.ic_delete) { ask = Triple("Clear listening history?", "Saved positions and the queue are removed too. What is playing now goes on.") { vm.clearHistory { nav.message("History cleared") } } }; Hairline()
         LinkRow("Clear searches", "Words you searched for and stored answers", R.drawable.ic_delete) { vm.clearSearches(); nav.message("Searches cleared") }; Hairline()
-        LinkRow("Clear likes and playlists", "Liked tracks, saved titles and videos, followed artists, playlists", R.drawable.ic_delete) { ask = Triple("Clear likes and playlists?", "This can't be undone. Downloads and podcasts stay.") { vm.clearLibrary(); nav.message("Library cleared") } }; Hairline()
-        if (youTube == VideoAccess.ON) { LinkRow("Remove YouTube data and consent", "Switches the videos off and deletes their data and cookies", R.drawable.ic_delete) { ask = Triple("Remove YouTube data?", "Music videos disappear until you agree again.") { vm.setYouTube(false, clearPlayer); nav.message("YouTube switched off") } }; Hairline() }
-        LinkRow("Privacy and terms in full") { nav.go(Route.Terms) }
+        LinkRow("Clear likes and playlists", "Liked tracks, saved titles and videos, followed artists, playlists", R.drawable.ic_delete) { ask = Triple("Clear likes and playlists?", "This can't be undone. Downloads and podcasts stay.") { vm.clearLibrary { nav.message("Library cleared") } } }; Hairline()
+        if (youTube == VideoAccess.ON) { LinkRow("Remove YouTube data and consent", "Switches the videos off and deletes their data and cookies", R.drawable.ic_delete) { ask = Triple("Remove YouTube data?", "Music videos disappear until you agree again.") { vm.setYouTube(false) { clearPlayer(); nav.message("YouTube switched off") } } }; Hairline() }
+        LinkRow("Privacy policy", "What is stored and sent, how to delete it, contact") { nav.go(Route.Terms) }
     }
     ask?.let { (title, body, act) -> androidx.compose.material3.AlertDialog({ ask = null }, containerColor = c.elevated, title = { SText(title, style = Type.section) }, text = { SText(body, color = c.textSecondary) }, confirmButton = { TextAction("Clear", { act(); ask = null }, color = c.primary) }, dismissButton = { TextAction("Cancel", { ask = null }) }) }
 }
@@ -283,7 +286,7 @@ fun StorageScreen(vm: SettingsViewModel = hiltViewModel()) {
             Row(Modifier.padding(vertical = Space.s12)) { SText("Last synced", Modifier.weight(1f), Type.label, c.textSecondary); SText(if (s.lastSyncAt == 0L) "Never" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.lastSyncAt)), style = Type.label, color = c.primary) }
             sync.error?.let { SText(it, Modifier.padding(bottom = Space.sm), Type.label, c.error) }
             Pill("Refresh catalog now", vm::refresh, Modifier.fillMaxWidth())
-            Pill("Clear catalog data", { vm.clearCatalog(); nav.message("Catalog data cleared. Your library stays.") }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
+            Pill("Clear catalog data", { vm.clearCatalog { nav.message("Catalog data cleared. Your library stays.") } }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
         }
     }
     if (confirm) androidx.compose.material3.AlertDialog({ confirm = false }, containerColor = c.elevated, title = { SText("Remove all downloads?", style = Type.titleLg) }, text = { SText("This frees ${Sizes.format(downloads)}. You can download the tracks again.", color = c.textSecondary) },
@@ -321,7 +324,7 @@ fun AboutScreen(version: String, vm: SettingsViewModel = hiltViewModel()) {
             TextAction("YouTube Terms of Service", { open(YouTubeLinks.TERMS) }, Modifier.offset(x = -Space.sm), c.primary)
         }
         Hairline(Modifier.padding(top = Space.md)); LinkRow("Open-source licenses") { nav.go(Route.Licenses) }
-        Hairline(); LinkRow("Privacy & streaming terms") { nav.go(Route.Terms) }
+        Hairline(); LinkRow("Privacy policy") { nav.go(Route.Terms) }
     }
 }
 
@@ -338,6 +341,7 @@ fun LicensesScreen() = Page("Open-source licenses") {
     val apache = com.sonivo.feature.settings.R.raw.licence_apache
     row("Sonivo", "Copyright 2026 mozammilraja. MIT License: the code is free to use, change and share. Source: github.com/mozammilrja/Sonivo")
     row("AndroidX, Jetpack Compose, Media3, Room, Glance", "Copyright The Android Open Source Project. Apache License 2.0.", apache)
+    row("Compose Multiplatform and AndroidX ports", "Copyright JetBrains s.r.o. and contributors. Apache License 2.0.", apache)
     row("Kotlin, Coroutines, Serialization", "Copyright JetBrains s.r.o. and contributors. Apache License 2.0.", apache)
     row("Dagger & Hilt, Guava, Error Prone, J2ObjC", "Copyright Google LLC and contributors. Apache License 2.0.", apache)
     row("OkHttp and Okio", "Copyright Square, Inc. Apache License 2.0.", apache)
@@ -352,7 +356,7 @@ fun LicensesScreen() = Page("Open-source licenses") {
 }
 
 @Composable
-fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page("Privacy & streaming terms") {
+fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page("Privacy policy") {
     val youTube by vm.youTube.collectAsStateWithLifecycle()
     val open = rememberOpenWeb()
     @Composable fun part(title: String, body: String) { Heading(title, Modifier.padding(top = Space.md)); SText(body, Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary) }
@@ -362,6 +366,9 @@ fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page("Privacy & strea
         part("Music videos from YouTube", "Sonivo uses YouTube API Services. By switching the videos on you agree to be bound by the YouTube Terms of Service. Only after you agree does Sonivo contact YouTube: Google then receives your IP address, your country setting, the app's name and signature, and the words you search for. Watching a video opens YouTube's own player, which shows advertising, learns what you watch, and can store cookies and similar data inside this app; Google's privacy policy applies to that. Sonivo itself doesn't record which videos you watch. Titles, pictures and channel names are kept on this device for at most 30 days (pictures only while they are shown), saved videos only as their number until you remove them. Switching YouTube off under Audio Sources withdraws your agreement and deletes this data and the player's cookies. Data Google already has is managed in your Google account.")
         FlowRow(Modifier.offset(x = -Space.sm)) { TextAction("YouTube Terms of Service", { open(YouTubeLinks.TERMS) }, color = Sonivo.colors.primary); TextAction("Google Privacy Policy", { open(YouTubeLinks.GOOGLE_PRIVACY) }, color = Sonivo.colors.primary) }
     }
+    part("Security and storage time", "Connections use HTTPS only. Your library stays until you delete it under Settings, Privacy, or uninstall Sonivo. When you move to a new phone, Android can copy the same data directly to it.")
+    part("Contact", "Sonivo is an open-source project by mozammilraja. Questions about privacy: github.com/mozammilrja/Sonivo/issues. Issues are public, so please leave out personal data.")
+    TextAction("Ask a question", { open("https://github.com/mozammilrja/Sonivo/issues") }, Modifier.offset(x = -Space.sm), Sonivo.colors.primary)
     part("Audio rights", "Recordings belong to their rights holders. Every title shows its source and, where stated, its licence. Many Creative Commons licences forbid commercial use or changes. Public-domain status follows US law and can differ in your country. Radio stations are responsible for their own programmes.")
 }
 
@@ -373,7 +380,7 @@ fun SourcesScreen(clearPlayer: () -> Unit = {}, vm: SettingsViewModel = hiltView
     val adding by vm.adding.collectAsStateWithLifecycle()
     val error by vm.addError.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
-    SourcesContent(sources, feeds, adding, error, vm::enable, { a, done -> vm.addFeed(a) { id -> done(); nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, vm::removeFeed, youTube, { on -> vm.setYouTube(on, clearPlayer) })
+    SourcesContent(sources, feeds, adding, error, vm::enable, { a, done -> vm.addFeed(a, nav::message) { id -> done(); nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, { url -> vm.removeFeed(url) { nav.message("Podcast removed. Episodes you liked or played stay listed, but need the podcast to play.") } }, youTube, { on -> vm.setYouTube(on, clearPlayer) })
 }
 
 @Composable

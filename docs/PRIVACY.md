@@ -10,7 +10,7 @@ Sonivo has no account, no analytics, no crash reporting and no advertising. The 
 
 Likes, playlists, listening history, searches, podcast addresses, saved series, followed artists, the queue, downloads, settings and covers are stored in the app's private storage. Ordinary apps cannot read them. Android Auto, the Google app, Wear OS and apps that came with the phone can browse your likes, playlists, saved series and recent history, so that you can control Sonivo from them. Apps to which you give notification access can see and control what is playing.
 
-If Android's backup is on, all of this except covers and audio files is part of your encrypted device backup. That includes podcast addresses, which can contain a personal key if the podcast is private.
+If Android's backup is on, all of this except covers and audio files is part of your device backup in your Google account, encrypted where your Android version supports it. That includes podcast addresses, which can contain a personal key if the podcast is private. When you set up a new phone, Android can copy the same data directly to it.
 
 ## Connections
 
@@ -20,7 +20,9 @@ Which sources exist depends on the version; Settings → Audio Sources lists the
 
 - **Podcasts** you add by address: their publishers and the hosts they use. Searching podcasts happens on your phone.
 - **Internet Archive** (archive.org), only in versions that list it: also receives your search words. It is on from the start in those versions and is contacted when you open the app.
-- **Internet radio**, only in versions that list it and after you switch it on: the directory radio-browser.info receives search words and is told which station starts; the stations see that you listen.Each has its own privacy policy.
+- **Internet radio**, only in versions that list it and after you switch it on: the directory radio-browser.info receives search words and is told which station starts; the stations see that you listen.
+
+Each has its own privacy policy.
 
 ## Music videos from YouTube
 
@@ -36,12 +38,20 @@ Only in versions that offer them, and only after you agree in the app. Sonivo th
 - Internet and network state: feeds, covers and audio
 - Notifications and foreground service: playback controls
 - Audio settings and wake lock: equalizer and playback with the screen off
-- Start after reboot: continuing unfinished downloads, where a source permits downloads
+- Start after reboot, only in versions with downloads or videos: continuing unfinished downloads and deleting old video data
+
+## Security
+
+Every connection uses HTTPS. Addresses inside your own network are refused. Data on the phone lies in the app's private storage.
+
+## How long data is kept
+
+Your library, history and settings stay on the phone until you delete them or uninstall the app. Covers stay until the cache is cleared or Android needs the space. YouTube data: see above.
 
 ## Deleting your data
 
-Settings, Privacy clears history, searches, likes, playlists and YouTube data. Podcasts, the catalog and downloads are removed under Audio Sources and Storage. Clearing the app's storage in Android's settings, or uninstalling, removes everything on the device. Backups are managed in your Google account.
+Settings, Privacy clears history with the queue and your place in it, searches, likes with saved titles and playlists, and YouTube data. Removing a podcast under Audio Sources deletes its episodes and covers; episodes you liked, played or put in a playlist stay until you clear those. The catalog and downloads are removed under Storage. Clearing the app's storage in Android's settings, or uninstalling, removes everything on the device. Backups are managed in your Google account.
 
 ## Contact
 
-Questions: [GitHub issues](https://github.com/mozammilrja/Sonivo/issues). Issues are public, so please leave out personal data.
+Sonivo is an open-source project by mozammilraja. Questions: [GitHub issues](https://github.com/mozammilrja/Sonivo/issues). Issues are public, so please leave out personal data.

@@ -57,8 +57,8 @@ class PlayerViewModel @Inject constructor(val player: PlayerController, private 
     val timer = player.sleepTimer
     val userSettings = settings.settings.state(UserSettings())
     val transcript = track.mapLatest { it?.let { id -> catalog.transcript(id) }.orEmpty() }.state(null)
-    fun toggleLike() { val t = state.value.current ?: return; viewModelScope.launch { library.setLiked(t.id, !liked.value) } }
-    fun skipSilence(on: Boolean) { viewModelScope.launch { settings.update { it.copy(skipSilence = on) } } }
+    fun toggleLike() { val t = state.value.current ?: return; lasting.launch { library.setLiked(t.id, !liked.value) } }
+    fun skipSilence(on: Boolean) { lasting.launch { settings.update { it.copy(skipSilence = on) } } }
 }
 
 private fun outputIcon(o: OutputDevice?) = when (o?.kind) { OutputKind.BLUETOOTH -> R.drawable.ic_headphones; OutputKind.WIRED, OutputKind.USB -> R.drawable.ic_headphones; else -> R.drawable.ic_smartphone }
@@ -101,6 +101,7 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     val t = s.current
+    if (t == null && !s.known) { Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) { TopBar("", nav::back); ListSkeleton() }; return }
     if (t == null) { Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) { TopBar("", nav::back); MessageState("Nothing is playing", "Pick a series or some music to start listening.", action = "Explore Sonivo", onAction = { nav.go(Route.Home) }) }; return }
     val field = t.tone().field(c)
     val landscape = LocalConfiguration.current.let { it.orientation == Configuration.ORIENTATION_LANDSCAPE && it.screenHeightDp < 600 }

@@ -13,5 +13,7 @@ object ImageCache {
     fun forgetShown(context: Context) { SingletonImageLoader.get(context).memoryCache?.clear() }
 
     suspend fun bytes(context: Context): Long = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).diskCache?.size ?: 0 }
+    /** The covers of a removed podcast. */
+    suspend fun forget(context: Context, urls: List<String>) = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).run { urls.forEach { diskCache?.remove(it) }; memoryCache?.clear() }; Unit }
     suspend fun clear(context: Context) = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).run { diskCache?.clear(); memoryCache?.clear() }; Unit }
 }

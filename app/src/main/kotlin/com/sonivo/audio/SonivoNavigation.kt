@@ -78,7 +78,9 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
                 last = route
                 controller.navigate(route)
             }
-            override fun back() { last = null; if (!controller.popBackStack()) controller.navigate(Route.Home) }
+            private var leftAt = 0L
+            /** A double tap on "Save" or the arrow leaves one page, not two. */
+            override fun back() { val now = android.os.SystemClock.uptimeMillis(); if (now - leftAt < 300) return; leftAt = now; last = null; if (!controller.popBackStack()) controller.navigate(Route.Home) }
             override fun trackOptions(track: AudioTrack) { options = track }
             override fun audioOutput() { output = true }
             override fun message(text: String, action: String?, onAction: () -> Unit) { message = Message(text, action, onAction) }

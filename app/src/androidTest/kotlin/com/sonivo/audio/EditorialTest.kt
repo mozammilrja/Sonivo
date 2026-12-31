@@ -35,6 +35,35 @@ class EditorialTest {
         until("library") { runBlocking { app.library().liked().first().isEmpty() && app.playlists().playlists().first().isEmpty() && !app.videos().isSaved("abcdefghijk").first() } }
     }
 
+    /** The queue and the place in it are part of the history. What plays goes on, but isn't written down again. */
+    @Test fun clearingTheHistoryForgetsTheQueue() {
+        val t = runBlocking { app.catalog().ensureTracks("ashtavakra").getOrThrow(); app.catalog().tracks("ashtavakra").first() }; fun rows() = runBlocking { app.db().library().queue().size to app.library().history().first().size }
+        fun clear() { rule.go(Route.Privacy); rule.waitFor(hasText("Clear listening history")); rule.onNodeWithText("Clear listening history").performClick(); rule.onNodeWithText("Clear").performClick(); rule.waitFor(hasText("History cleared")) }
+        onMain { app.player().play(t, 0, "x") }; until("plays") { app.player().state.value.isPlaying }; until("written down", 25_000) { rows().let { it.first > 0 && it.second > 0 } }
+        clear(); assertTrue("goes on at once", app.player().state.value.isPlaying)
+        // Pausing, going on and jumping is still the same listening.
+        onMain { app.player().togglePlay() }; until("pauses") { !app.player().state.value.isPlaying }; onMain { app.player().togglePlay() }; until("goes on") { app.player().state.value.isPlaying }; onMain { app.player().seekTo(100_000) }; Thread.sleep(12_000); assertTrue(app.player().state.value.isPlaying); assertEquals("nothing comes back", 0 to 0, rows())
+        onMain { app.player().next() }; until("the next one counts again", 25_000) { rows().first > 0 }
+        onMain { app.player().togglePlay() }; until("paused") { !app.player().state.value.isPlaying }; clear(); until("the player is empty") { app.player().state.value.current == null }; Thread.sleep(1_500); assertEquals(0 to 0, rows()); assertTrue(app.bridge().nowPlaying.value == null)
+    }
+
+    /** The stored queue follows, so the next start continues with the right track. */
+    @Test fun aRemovedSeriesLeavesTheQueue() {
+        fun of(id: String) = runBlocking { app.catalog().ensureTracks(id).getOrThrow(); app.catalog().tracks(id).first() }.first()
+        val list = listOf("ashtavakra", "bamboo-silence", "dhammapada").map(::of)
+        fun stored() = runBlocking { app.db().library().queue().map { it.trackId } }
+        onMain { app.player().play(list, 1, "x") }; until("plays") { app.player().state.value.isPlaying }; until("stored", 25_000) { stored() == list.map { it.id } }
+        runBlocking { app.player().drop("bamboo-silence") }; assertTrue("what plays stays", app.player().state.value.isPlaying); runBlocking { app.player().drop("ashtavakra") }; assertEquals(listOf(list[1].id, list[2].id), stored())
+        onMain { app.player().togglePlay() }; until("paused") { !app.player().state.value.isPlaying }; runBlocking { app.player().drop("bamboo-silence") }; assertEquals(listOf(list[2].id), stored()); runBlocking { app.player().drop("dhammapada") }; assertTrue(stored().isEmpty())
+    }
+
+    /** "Undo" is still offered after the page is gone, so it must still work. */
+    @Test fun undoWorksAfterLeavingThePage() {
+        val t = runBlocking { app.catalog().ensureTracks("bamboo-silence").getOrThrow(); app.catalog().tracks("bamboo-silence").first() }.first(); runBlocking { app.library().setLiked(t.id, true) }
+        rule.go(Route.Library); rule.go(Route.Liked); rule.waitFor(hasText(t.title)); rule.onAllNodes(hasContentDescription("Remove", substring = true) and hasClickAction()).onFirst().performClick(); until("removed") { runBlocking { app.library().liked().first() }.isEmpty() }
+        onMain { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); Thread.sleep(700); rule.onNodeWithText("Undo").performClick(); until("back again", 5_000) { runBlocking { app.library().liked().first() }.size == 1 }
+    }
+
     @Test fun sectionsWithRealContent() {
         runBlocking { app.settings().update { it.copy(providerChoices = mapOf("mock" to false, "archive" to true, "radio" to true)) }; app.catalog().refresh() }
         rule.go(Route.Home); rule.waitFor(hasTestTag("cover"), 40_000); Thread.sleep(2_500); shot("e03_home_real")

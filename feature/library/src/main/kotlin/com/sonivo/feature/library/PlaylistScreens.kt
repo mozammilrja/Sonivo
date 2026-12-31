@@ -42,9 +42,9 @@ class PlaylistViewModel @AssistedInject constructor(@Assisted private val id: Lo
     val ui = combine(playlists.playlist(id), playlists.tracks(id), downloads.downloads(), player.state) { p, t, d, s -> PlaylistUi(p, t, d.filter { it.status == DownloadStatus.COMPLETED }.map { it.track.id }.toSet(), s, true) }.stateIn(this, PlaylistUi())
     fun play(i: Int, shuffle: Boolean = false) = player.play(ui.value.tracks, i, ui.value.playlist?.name.orEmpty(), shuffle)
     fun toggle() = if (ui.value.player.current != null && ui.value.player.contextTitle == ui.value.playlist?.name) player.togglePlay() else play(0)
-    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
-    fun delete(then: () -> Unit) { viewModelScope.launch { playlists.delete(id); then() } }
-    fun save(name: String, order: List<String>, then: () -> Unit) { viewModelScope.launch { playlists.rename(id, name); playlists.setTracks(id, order); then() } }
+    fun download() { lasting.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
+    fun delete(then: () -> Unit) = lasting({ playlists.delete(id) }) { then() }
+    fun save(name: String, order: List<String>, then: () -> Unit) = lasting({ playlists.rename(id, name); playlists.setTracks(id, order) }) { then() }
     @AssistedFactory interface Factory { fun create(id: Long): PlaylistViewModel }
 }
 
@@ -98,8 +98,8 @@ fun PlaylistScreen(id: Long, justCreated: Boolean, vm: PlaylistViewModel = playl
 class PlaylistEditorViewModel @Inject constructor(private val playlists: PlaylistRepository) : ViewModel() {
     val all = playlists.playlists().stateIn(this, emptyList())
     fun containing(trackId: String) = playlists.playlistsContaining(trackId)
-    fun create(name: String, trackId: String, then: (Long) -> Unit) { viewModelScope.launch { val id = playlists.create(name); if (trackId.isNotEmpty()) playlists.addTrack(id, trackId); then(id) } }
-    fun apply(trackId: String, before: Set<Long>, after: Set<Long>, then: () -> Unit) { viewModelScope.launch { (after - before).forEach { playlists.addTrack(it, trackId) }; (before - after).forEach { playlists.removeTrack(it, trackId) }; then() } }
+    fun create(name: String, trackId: String, then: (Long) -> Unit) = lasting({ playlists.create(name).also { id -> if (trackId.isNotEmpty()) playlists.addTrack(id, trackId) } }, then)
+    fun apply(trackId: String, before: Set<Long>, after: Set<Long>, then: () -> Unit) = lasting({ (after - before).forEach { playlists.addTrack(it, trackId) }; (before - after).forEach { playlists.removeTrack(it, trackId) } }) { then() }
 }
 
 @Composable

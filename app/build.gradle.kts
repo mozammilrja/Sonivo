@@ -56,7 +56,7 @@ android {
             // Private addresses, tokens and ids of sources that aren't approved must not end up in the APK.
             if ("jamendo" !in approvedSources) buildConfigField("String", "JAMENDO_CLIENT_ID", "\"\"")
             if ("youtube" !in approvedSources) buildConfigField("String", "YOUTUBE_API_KEY", "\"\"")
-            if ("oshoworld" !in approvedSources) { buildConfigField("String", "OSHOWORLD_FEED_URL", "\"\""); buildConfigField("String", "OSHOWORLD_TOKEN", "\"\""); buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"https://oshoworld.com/\"") }
+            if ("oshoworld" !in approvedSources) { buildConfigField("String", "OSHOWORLD_FEED_URL", "\"\""); buildConfigField("String", "OSHOWORLD_TOKEN", "\"\""); buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"https://oshoworld.com/\""); buildConfigField("boolean", "OSHOWORLD_DOWNLOADS", "false") }
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }

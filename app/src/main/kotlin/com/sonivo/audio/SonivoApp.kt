@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 class SonivoApp : Application(), Configuration.Provider, SingletonImageLoader.Factory {
     @Inject lateinit var http: OkHttpClient
     /** Covers go through the same checks as everything else. */
-    override fun newImageLoader(context: Context) = ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory({ http })) }.build()
+    override fun newImageLoader(context: Context) = ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory({ com.sonivo.core.network.SecureHttp.imageClient(http) })) }.build()
     @Inject lateinit var workers: HiltWorkerFactory
     @Inject lateinit var widgets: WidgetUpdater
     @Inject lateinit var catalog: CatalogRepository

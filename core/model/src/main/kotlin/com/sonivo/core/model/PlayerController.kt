@@ -32,4 +32,8 @@ interface PlayerController {
     fun sleepAtEndOfTrack()
     fun cancelSleepTimer()
     fun selectOutput(id: Int)
+    /** Forgets where the listener stopped: a paused queue is emptied, and what is playing now writes nothing down until something else starts. */
+    suspend fun forget()
+    /** Takes a removed series out of the queue; only the track that is playing stays. */
+    suspend fun drop(seriesId: String)
 }

@@ -49,7 +49,7 @@ class SearchLandingViewModel @Inject constructor(catalog: CatalogRepository, pri
     val topics = videos.access.map { if (it == VideoAccess.ON) videos.topics else emptyList() }.stateIn(this, emptyList())
     val categories = catalog.categories().stateIn(this, emptyList())
     val recent = library.recentSearches().stateIn(this, emptyList())
-    fun clear() { viewModelScope.launch { library.clearSearches() } }
+    fun clear() { lasting.launch { library.clearSearches() } }
 }
 
 @Composable

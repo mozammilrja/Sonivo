@@ -25,4 +25,11 @@ class PlaybackBridge @Inject constructor() {
     internal val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
     val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying.asStateFlow()
     val serviceRunning = MutableStateFlow(false)
+    /** Tracks in the queue that was saved last time, once it is loaded; null before that. */
+    internal val restored = MutableStateFlow<Int?>(null)
+    /** Set while the service runs, see [com.sonivo.core.model.PlayerController.forget]. */
+    internal var onForget: (suspend () -> Unit)? = null
+    /** Writes the queue down again, whatever was stored. */
+    internal var queueSize: (() -> Int)? = null
+    internal var onQueueChanged: (suspend () -> Unit)? = null
 }

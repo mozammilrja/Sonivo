@@ -66,7 +66,14 @@ class SplashViewModel @Inject constructor(private val catalog: CatalogRepository
             ready.value = true
         }
     }
-    fun answer(languages: Set<LanguageFilter>) { viewModelScope.launch { settings.update { it.copy(welcomed = true, welcomePending = false, languages = languages.map(LanguageFilter::name).toSet()) } } }
+}
+
+@HiltViewModel
+class WelcomeViewModel @Inject constructor(private val settings: SettingsRepository) : ViewModel() {
+    private var answered = false
+    val stored = MutableStateFlow(false)
+    /** Leaves only when the answer is stored: closing the page ends this scope, and on a real phone that was quicker than the disk. */
+    fun answer(languages: Set<LanguageFilter>) { if (answered) return; answered = true; lasting.launch { settings.update { it.copy(welcomed = true, welcomePending = false, languages = languages.map(LanguageFilter::name).toSet()) }; stored.value = true } }
 }
 
 @Composable
@@ -85,10 +92,13 @@ fun SplashScreen(onDone: (welcome: Boolean) -> Unit, vm: SplashViewModel = hiltV
 
 /** First start. Two things only: what to show first, and what happens to the listener's data. */
 @Composable
-fun WelcomeScreen(onDone: () -> Unit, vm: SplashViewModel = hiltViewModel()) {
+fun WelcomeScreen(onDone: () -> Unit, vm: WelcomeViewModel = hiltViewModel()) {
     val c = Sonivo.colors
     val nav = LocalNavigator.current
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // As a state, it also reaches a page that was built anew meanwhile.
+    val stored by vm.stored.collectAsStateWithLifecycle()
+    LaunchedEffect(stored) { if (stored) onDone() }
     Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) {
         LazyColumn(Modifier.weight(1f).testTag("welcome"), contentPadding = PaddingValues(horizontal = Space.page, vertical = Space.lg)) {
             item { Logo(56.dp); SText("Choose what you listen to", Modifier.padding(top = Space.lg).semantics { heading() }, Type.cover); SText("These languages come first on Home. You can change them at any time.", Modifier.padding(top = Space.sm, bottom = Space.lg), color = c.textSecondary) }
@@ -100,7 +110,7 @@ fun WelcomeScreen(onDone: () -> Unit, vm: SplashViewModel = hiltViewModel()) {
             }
             item { SText("Sonivo has no account and no tracking. What you play stays on this phone.", Modifier.padding(top = Space.lg), color = c.textSecondary); TextAction("Privacy", { nav.go(Route.Terms) }, Modifier.offset(x = (-8).dp), c.primary) }
         }
-        Pill("Continue", { vm.answer(chosen.mapNotNull { n -> LanguageFilter.entries.firstOrNull { it.name == n } }.toSet()); onDone() }, Modifier.padding(horizontal = Space.page, vertical = Space.md).fillMaxWidth(), height = 52.dp)
+        Pill("Continue", { vm.answer(chosen.mapNotNull { n -> LanguageFilter.entries.firstOrNull { it.name == n } }.toSet()) }, Modifier.padding(horizontal = Space.page, vertical = Space.md).fillMaxWidth(), height = 52.dp)
     }
 }
 
@@ -177,14 +187,17 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
     val video = combine(videos.access, shelves.state, settings.settings) { access, sections, s ->
         HomeVideos(access, sections, videos.topics, setOfNotNull(LanguageFilter.HINDI.takeIf { !s.showHindi }, LanguageFilter.ENGLISH.takeIf { !s.showEnglish }), s.languages.mapNotNull { n -> LanguageFilter.entries.firstOrNull { it.name == n } }.toSet())
     }.stateIn(this, HomeVideos())
-    val videoActions = HomeVideoActions(shelves::need, shelves::retry, shelves::more, { viewModelScope.launch { videos.agree() } }, { viewModelScope.launch { videos.switchOff() } })
+    val videoActions = HomeVideoActions(shelves::need, shelves::retry, shelves::more, { lasting.launch { videos.agree() } }, { lasting.launch { videos.switchOff() } })
     val refreshing = MutableStateFlow(false)
     init {
+        viewModelScope.launch { firstSync() }
         viewModelScope.launch { videos.access.distinctUntilChanged().collect { if (it != VideoAccess.ON) shelves.clear() } }
         viewModelScope.launch { connectivity.online.collect { if (it) shelves.backOnline() } }
         // Track lists are loaded per series on demand; the music and meditation pages need a few up front.
         viewModelScope.launch { content.map { (_, c) -> (c[CategoryIds.MUSIC].orEmpty().take(2) + c[CategoryIds.MEDITATION].orEmpty().take(4)).map { it.id } }.distinctUntilChanged().collect { ids -> ids.forEach { catalog.ensureTracks(it) } } }
     }
+    /** Usually the splash screen has started the first sync. It hasn't when Android ended the app meanwhile and this page was restored. */
+    private suspend fun firstSync() { if (settings.settings.first().lastSyncAt == 0L && catalog.sync.value.let { !it.running && it.error == null }) catalog.refresh() }
     fun open(p: HomePage) { page.value = p; if (p != HomePage.VIDEOS && p != HomePage.FOR_YOU) shelves.keepOnly { false } }
     fun choose(l: LanguageFilter?) { language.value = l; if (l != null) shelves.keepOnly { it.language == l || it.language == null } }
     fun renew() = shelves.renew()

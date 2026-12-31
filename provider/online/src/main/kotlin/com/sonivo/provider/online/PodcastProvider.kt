@@ -46,7 +46,7 @@ class PodcastProvider(private val http: ProviderHttp, private val policy: UrlPol
         return ProviderIds.global(info.id, id(url))
     }
 
-    override suspend fun remove(url: String) { store.remove(url); cache.remove(url) }
+    override suspend fun remove(url: String): String { store.remove(url); cache.remove(url); return ProviderIds.global(info.id, id(url)) }
 
     private fun normalise(address: String): String {
         val a = address.trim().replace(Regex("^(feed|itpc|pcast|podcast)://", RegexOption.IGNORE_CASE), "https://").let { if ("://" in it) it else "https://$it" }

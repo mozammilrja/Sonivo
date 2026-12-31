@@ -134,9 +134,9 @@ class LikedViewModel @Inject constructor(private val library: LibraryRepository,
     val ui = combine(library.liked(), downloads.downloads(), player.state) { l, d, p -> TrackListUi(l, d.filter { it.status == DownloadStatus.COMPLETED }.map { it.track.id }.toSet(), p, true) }.stateIn(this, TrackListUi())
     fun play(i: Int, shuffle: Boolean = false) = player.play(ui.value.tracks, i, TITLE, shuffle)
     fun toggle() = if (ui.value.player.contextTitle == TITLE) player.togglePlay() else play(0)
-    fun unlike(t: AudioTrack) { viewModelScope.launch { library.setLiked(t.id, false) } }
-    fun relike(t: AudioTrack) { viewModelScope.launch { library.setLiked(t.id, true) } }
-    fun download() { viewModelScope.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
+    fun unlike(t: AudioTrack) { lasting.launch { library.setLiked(t.id, false) } }
+    fun relike(t: AudioTrack) { lasting.launch { library.setLiked(t.id, true) } }
+    fun download() { lasting.launch { downloads.enqueue(ui.value.tracks.filter { it.available && it.downloadable }.map { it.id }) } }
     companion object { const val TITLE = "Liked Audio" }
 }
 
@@ -169,7 +169,7 @@ fun LikedScreen(vm: LikedViewModel = hiltViewModel()) {
 class HistoryViewModel @Inject constructor(private val library: LibraryRepository, private val catalog: CatalogRepository, private val player: PlayerController) : ViewModel() {
     val items = library.history().map<List<HistoryItem>, List<HistoryItem>?> { it }.stateIn(this, null)
     val current = player.state.map { it.current?.id }.distinctUntilChanged().stateIn(this, null)
-    fun clear() { viewModelScope.launch { library.clearHistory() } }
+    fun clear() { lasting.launch { player.forget(); library.clearHistory() } }
     fun play(t: AudioTrack) { viewModelScope.launch { val l = catalog.tracks(t.seriesId).first().ifEmpty { listOf(t) }; player.play(l, l.indexOfFirst { it.id == t.id }.coerceAtLeast(0), t.seriesTitle) } }
 }
 
@@ -200,7 +200,7 @@ fun HistoryScreen(vm: HistoryViewModel = hiltViewModel()) {
             }
         }
     }
-    if (confirm) Confirm("Clear listening history?", "Saved positions of unfinished episodes and chapters are removed too.", "Clear", { confirm = false }) { vm.clear() }
+    if (confirm) Confirm("Clear listening history?", "Saved positions and the queue are removed too. What is playing now goes on.", "Clear", { confirm = false }) { vm.clear() }
 }
 
 @Composable

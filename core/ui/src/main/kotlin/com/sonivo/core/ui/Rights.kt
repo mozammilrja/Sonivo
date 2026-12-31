@@ -27,6 +27,9 @@ fun rememberOpenWeb(): (String) -> Unit {
 @Composable
 fun AudioTrack.sourceName() = LocalProviders.current[providerId]?.name.orEmpty()
 
+/** A feed's "©" line says who owns the recording. It is no licence and must not look like one. */
+fun Rights.licenceLine() = if (licenceUrl == null && (licence.contains("©") || licence.contains("copyright", true) || licence.contains("(c)", true) || licence.contains("all rights", true))) licence.let { if (it.startsWith("copyright", true)) it else "Copyright: $it" } else "Licence: $licence"
+
 /** Where a recording comes from and under which licence, with links to both. */
 @Composable
 fun SourceCredit(providerId: String, rights: Rights, sourceUrl: String?, modifier: Modifier = Modifier) {
@@ -35,7 +38,7 @@ fun SourceCredit(providerId: String, rights: Rights, sourceUrl: String?, modifie
     val name = LocalProviders.current[providerId]?.name ?: return
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.elevated).padding(horizontal = Space.page, vertical = Space.s12)) {
         SText("Source: $name", style = Type.label, weight = FontWeight.SemiBold)
-        if (rights.licence.isNotBlank()) SText("Licence: ${rights.licence}", Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
+        if (rights.licence.isNotBlank()) SText(rights.licenceLine(), Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
         if (rights.attribution.isNotBlank()) SText(rights.attribution, Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
         Row(Modifier.offset(x = -Space.sm)) {
             sourceUrl?.let { TextAction("Original page", { open(it) }, color = c.primary) }

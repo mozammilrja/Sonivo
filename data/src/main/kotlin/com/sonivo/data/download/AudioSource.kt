@@ -42,7 +42,7 @@ class AudioSource @Inject constructor(@ApplicationContext context: Context, priv
     val playback: DataSource.Factory = ResolvingDataSource.Factory(network) { spec -> trackId(spec.uri)?.let { spec.withUri(address(it)) } ?: spec }
     val direct: DataSource.Factory get() = network
     /** Covers for the notification. */
-    val pictures: DataSource.Factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(client).setUserAgent(SecureHttp.USER_AGENT))
+    val pictures: DataSource.Factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(SecureHttp.imageClient(client)).setUserAgent(SecureHttp.USER_AGENT))
 
     /** HLS asks for the same playlist every few seconds, and seeking opens the stream again: the source is not asked each time. */
     private fun address(trackId: String): Uri {

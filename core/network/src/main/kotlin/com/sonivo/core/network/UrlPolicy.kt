@@ -59,10 +59,22 @@ class UrlPolicy(private val testHost: String = "") {
     } catch (_: RuntimeException) { false }
 
     companion object {
+        private val NAT64 = listOf(0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0)
+        private val NAT64_LOCAL = listOf(0, 0x64, 0xff, 0x9b, 0, 1)
         fun isPublic(a: InetAddress): Boolean {
             if (a.isLoopbackAddress || a.isAnyLocalAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress) return false
             val b = a.address.map { it.toInt() and 0xff }
-            return if (a is Inet6Address) b[0] and 0xfe != 0xfc else !(b[0] == 0 || b[0] == 100 && b[1] in 64..127 || b[0] >= 240)
+            // 198.18.0.0/15 stays allowed: VPN and ad-block apps answer every name with an address from there.
+            if (a !is Inet6Address) return !(b[0] == 0 || b[0] == 100 && b[1] in 64..127 || b[0] >= 240 || b[0] == 192 && b[1] == 0 && b[2] == 0)
+            fun inner(from: Int) = isPublic(InetAddress.getByAddress(ByteArray(4) { b[from + it].toByte() }))
+            return when {
+                b[0] and 0xfe == 0xfc -> false
+                // Addresses that carry an IPv4 address are as public as that one. Networks without IPv4 need the first kind.
+                b.subList(0, 12) == NAT64 -> inner(12)
+                b.subList(0, 6) == NAT64_LOCAL -> false
+                b[0] == 0x20 && b[1] == 0x02 -> inner(2)
+                else -> true
+            }
         }
     }
 }

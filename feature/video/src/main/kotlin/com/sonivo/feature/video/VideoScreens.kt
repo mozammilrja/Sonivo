@@ -60,7 +60,7 @@ class VideoViewModel @AssistedInject constructor(@Assisted private val id: Strin
             ui.value = videos.video(id).fold({ VideoUi(it, it.obstacle(videos.region), loading = false) }, { VideoUi(problem = problemOf(it), loading = false) })
         }
     }
-    fun setSaved(on: Boolean) { viewModelScope.launch { videos.setSaved(id, on) } }
+    fun setSaved(on: Boolean) { lasting.launch { videos.setSaved(id, on) } }
     fun silenceAudio() { if (player.state.value.isPlaying) player.togglePlay() }
     @AssistedFactory interface Factory { fun create(id: String): VideoViewModel }
 }
@@ -291,8 +291,8 @@ class SavedVideosViewModel @Inject constructor(private val videos: VideoReposito
     val region get() = videos.region
     init { refresh() }
     fun refresh() { viewModelScope.launch { problem.value = videos.refreshSaved().exceptionOrNull()?.let(::problemOf) } }
-    fun remove(id: String) { viewModelScope.launch { videos.setSaved(id, false) } }
-    fun restore(id: String) { viewModelScope.launch { videos.setSaved(id, true) } }
+    fun remove(id: String) { lasting.launch { videos.setSaved(id, false) } }
+    fun restore(id: String) { lasting.launch { videos.setSaved(id, true) } }
 }
 
 @Composable

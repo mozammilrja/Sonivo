@@ -21,6 +21,8 @@ data class PlayerState(
     val index: Int = -1,
     /** Positions in [queue] in the order they will play. */
     val following: List<Int> = if (index < 0) emptyList() else (index + 1 until queue.size).toList(),
+    /** False until the player is connected and has loaded its queue: before that, "nothing is playing" isn't known yet. */
+    val known: Boolean = true,
 ) {
     val upNext: List<AudioTrack> get() = following.mapNotNull(queue::getOrNull)
     val isLive: Boolean get() = current?.kind == TrackKind.RADIO

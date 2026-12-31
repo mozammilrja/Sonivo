@@ -62,8 +62,28 @@ class PlaybackService : MediaLibraryService() {
     /** The current track has really made a sound; others are only passed. */
     private var heard = false
 
+    /** The listener has cleared the history: what plays now is not written down until something else starts. */
+    private var unrecorded = false
+    private var writing: Job? = null
+
+    /** Playing, or about to: also while it buffers or waits for the network. */
+    private fun wanted() = player.playWhenReady && player.mediaItemCount > 0 && player.playbackState != Player.STATE_ENDED && (player.playbackState != Player.STATE_IDLE || bridge.recovering.value || restarting)
+    private var restarting = false
+
     override fun onCreate() {
         super.onCreate()
+        bridge.restored.value = null
+        bridge.onForget = {
+            unrecorded = true; heard = false; savedQueue = null; playedLength = 0; restored?.cancelAndJoin()
+            if (!wanted()) { player.stop(); player.clearMediaItems(); publish() }
+            writing?.join() // so nothing written a moment ago arrives after the deletion
+        }
+        bridge.queueSize = { player.mediaItemCount }
+        bridge.onQueueChanged = {
+            savedQueue = null
+            if (player.mediaItemCount > 0) save(progress = false) else { val before = writing; writing = appScope.launch { before?.join(); library.savePlayback(PlaybackSnapshot(emptyList(), 0, 0, "", false, RepeatSetting.OFF), true) } }
+            writing?.join()
+        }
         // Media3's warnings, and the causes of its errors, name the servers of audio and covers.
         androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_ERROR); androidx.media3.common.util.Log.setLogStackTraces(false)
         player = ExoPlayer.Builder(this)
@@ -82,8 +102,10 @@ class PlaybackService : MediaLibraryService() {
         bridge.serviceRunning.value = true
 
         restored = scope.launch {
-            val saved = resumption() ?: return@launch
-            if (player.mediaItemCount == 0) player.setMediaItems(saved.mediaItems, saved.startIndex, saved.startPositionMs)
+            try {
+                val saved = resumption() ?: return@launch
+                if (player.mediaItemCount == 0) player.setMediaItems(saved.mediaItems, saved.startIndex, saved.startPositionMs)
+            } finally { bridge.restored.value = player.mediaItemCount }
         }
         scope.launch { settingsRepository.settings.collect { settings = it; applySettings() } }
         scope.launch { bridge.sleepTimer.collectLatest { applySettings(); if (it is SleepTimerState.Until) runTimer(it) } }
@@ -128,6 +150,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun save(progress: Boolean = true) {
         val track = current ?: return
+        if (unrecorded) { publish(); return }
         val position = player.currentPosition
         val duration = player.duration.takeIf { it > 0 } ?: track.durationMs
         val ids = (0 until player.mediaItemCount).map { MediaItems.track(player.getMediaItemAt(it))?.id ?: player.getMediaItemAt(it).mediaId }
@@ -136,7 +159,9 @@ class PlaybackService : MediaLibraryService() {
         savedQueue = ids
         val snapshot = PlaybackSnapshot(ids, player.currentMediaItemIndex, position, MediaItems.context(player.currentMediaItem), player.shuffleModeEnabled, repeatOf(player.repeatMode))
         val started = progress && heard && player.playbackState != Player.STATE_IDLE
-        appScope.launch {
+        val before = writing
+        writing = appScope.launch {
+            before?.join()
             if (started) library.recordProgress(track.id, position, duration)
             library.savePlayback(snapshot, queueChanged)
         }
@@ -164,6 +189,8 @@ class PlaybackService : MediaLibraryService() {
         private var likeJob: Job? = null
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             stopRetry(); attempts = 0
+            // Only another track, or one started anew, is written down again: a stall or a pause is still the same listening.
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) unrecorded = false
             val t = current
             player.setAudioAttributes(attributes(t?.kind == TrackKind.DISCOURSE), true)
             advanced = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || crossfader.handingOver
@@ -186,7 +213,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             // The track that is left keeps the position it was left at.
             val left = MediaItems.track(old.mediaItem)
-            if (left != null && heard && reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION && left.id != MediaItems.track(new.mediaItem)?.id && !crossfader.handingOver) { val d = playedLength.takeIf { it > 0 } ?: left.durationMs; appScope.launch { library.recordProgress(left.id, old.positionMs, d) } }
+            if (left != null && heard && !unrecorded && reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION && left.id != MediaItems.track(new.mediaItem)?.id && !crossfader.handingOver) { val d = playedLength.takeIf { it > 0 } ?: left.durationMs; appScope.launch { library.recordProgress(left.id, old.positionMs, d) } }
             if (old.mediaItemIndex != new.mediaItemIndex || left?.id != MediaItems.track(new.mediaItem)?.id) { playedLength = 0; heard = false }
             // The finished track is marked complete before the next one takes over.
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) finished(MediaItems.track(old.mediaItem), old.positionMs) else { if (reason == Player.DISCONTINUITY_REASON_SEEK && !crossfader.handingOver) crossfader.stop(); publish() }
@@ -196,6 +223,7 @@ class PlaybackService : MediaLibraryService() {
         }
         private var known = emptySet<Any>()
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (timeline.isEmpty && bridge.restored.value != null) bridge.restored.value = 0
             val ids = (0 until timeline.windowCount).map { timeline.getWindow(it, Timeline.Window()).uid }
             val added = ids.indices.filter { ids[it] !in known }
             known = ids.toSet()
@@ -238,7 +266,7 @@ class PlaybackService : MediaLibraryService() {
     private fun order(indices: List<Int>) = player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(indices.toIntArray(), System.nanoTime()))
 
     /** [length] is what was really played; many sources don't state a duration. */
-    private fun finished(t: AudioTrack?, length: Long) { if (t != null) { val d = maxOf(length, t.durationMs); appScope.launch { library.recordProgress(t.id, d, d) } } }
+    private fun finished(t: AudioTrack?, length: Long) { if (t != null && !unrecorded) { val d = maxOf(length, t.durationMs); appScope.launch { library.recordProgress(t.id, d, d) } } }
 
     /** [StreamRetry] has already repeated the request for a while when an error arrives here. */
     private fun recover(error: PlaybackException) {
@@ -265,10 +293,12 @@ class PlaybackService : MediaLibraryService() {
 
     private suspend fun restart() {
         val waiting = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING && !bridge.recovering.value
+        restarting = waiting
         if (waiting) player.stop()
         delay(300) // closing happens on the player's own threads
         withContext(Dispatchers.IO) { source.dropConnections() }
         if (waiting && player.playbackState == Player.STATE_IDLE) { if (current?.kind == TrackKind.RADIO) player.seekToDefaultPosition(); player.prepare() }
+        restarting = false
     }
 
     private fun stopRetry() { retry?.cancel(); retry = null; bridge.recovering.value = false; if (awake.isHeld) awake.release() }
@@ -304,7 +334,9 @@ class PlaybackService : MediaLibraryService() {
             if (!Callers.mayConnect(this@PlaybackService, controller)) MediaSession.ConnectionResult.reject()
             else MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 // Apps with notification access may control the player, but not browse history, likes and playlists.
-                .setAvailableSessionCommands((if (Callers.mayBrowse(this@PlaybackService, controller)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon().add(LIKE).build()).build()
+                .setAvailableSessionCommands((if (Callers.mayBrowse(this@PlaybackService, controller)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon().add(LIKE).build())
+                // Otherwise they could learn the lists by asking to play them. Before Android 9 nobody has a name, not even the car.
+                .setAvailablePlayerCommands(if (controller.uid < 0 || Callers.mayBrowse(this@PlaybackService, controller)) MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS else MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().removeAll(Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS).build()).build()
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> = scope.future {
             val t = current
@@ -347,7 +379,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         save()
-        bridge.serviceRunning.value = false
+        bridge.serviceRunning.value = false; bridge.onForget = null; bridge.onQueueChanged = null; bridge.queueSize = null; bridge.restored.value = null
         bridge._nowPlaying.value = bridge._nowPlaying.value?.copy(isPlaying = false)
         stopRetry()
         scope.cancel()

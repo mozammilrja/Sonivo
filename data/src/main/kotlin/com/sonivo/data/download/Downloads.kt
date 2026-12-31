@@ -23,6 +23,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -48,7 +49,8 @@ class DownloadRepositoryImpl @Inject constructor(private val dao: DownloadDao, p
     private val now get() = System.currentTimeMillis()
     override fun downloads() = dao.all().map { l -> l.map { it.toModel() } }
     override fun status(trackId: String) = dao.row(trackId).map { it?.toModel() }
-    override suspend fun enqueue(trackIds: List<String>) {
+    /** Finished once begun: a row without a worker would wait for ever, a file without a row would never be deleted. */
+    override suspend fun enqueue(trackIds: List<String>) = withContext(NonCancellable) {
         val t = now
         dao.insert(trackIds.mapIndexed { i, id -> DownloadEntity(id, DownloadStatus.QUEUED, 0, 0, null, null, t + i, t) })
         trackIds.forEach { dao.move(it, listOf(DownloadStatus.FAILED, DownloadStatus.PAUSED), DownloadStatus.QUEUED, t) }
@@ -59,9 +61,16 @@ class DownloadRepositoryImpl @Inject constructor(private val dao: DownloadDao, p
     override suspend fun pauseAll() { dao.moveAll(ACTIVE, DownloadStatus.PAUSED, now) }
     override suspend fun resumeAll() { dao.moveAll(listOf(DownloadStatus.PAUSED), DownloadStatus.QUEUED, now); scheduler.schedule() }
     override suspend fun retryFailed() { dao.moveAll(listOf(DownloadStatus.FAILED), DownloadStatus.QUEUED, now); scheduler.schedule() }
-    override suspend fun remove(trackId: String) { dao.delete(trackId); withContext(Dispatchers.IO) { files.delete(trackId) } }
-    override suspend fun removeAll() { val all = dao.snapshot(); dao.deleteAll(); withContext(Dispatchers.IO) { all.forEach { files.delete(it.trackId) } } }
-    override suspend fun forgetMissing() = withContext(Dispatchers.IO) { dao.snapshot().filter { it.status == DownloadStatus.COMPLETED && it.path?.let(::File)?.exists() != true }.forEach { dao.delete(it.trackId) } }
+    override suspend fun remove(trackId: String) = withContext(NonCancellable + Dispatchers.IO) { dao.delete(trackId); files.delete(trackId) }
+    override suspend fun removeAll() = withContext(NonCancellable + Dispatchers.IO) { val all = dao.snapshot(); dao.deleteAll(); all.forEach { files.delete(it.trackId) } }
+    override suspend fun forgetMissing() = withContext(Dispatchers.IO) {
+        dao.snapshot().filter { it.status == DownloadStatus.COMPLETED && it.path?.let(::File)?.exists() != true }.forEach { dao.delete(it.trackId) }
+        // The files are listed first: whatever is stored later has its row by then.
+        val stored = files.dir.listFiles().orEmpty(); val rows = dao.snapshot()
+        val wanted = rows.flatMap { listOf(files.partial(it.trackId).name, files.final(it.trackId).name) }.toSet()
+        stored.filter { it.name !in wanted }.forEach { it.delete() }
+        if (rows.any { it.status in ACTIVE }) scheduler.schedule()
+    }
     override suspend fun localPath(trackId: String) = dao.get(trackId)?.path
     override suspend fun freeBytes() = withContext(Dispatchers.IO) { files.freeBytes() }
 

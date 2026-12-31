@@ -12,8 +12,9 @@ The [MIT License](LICENSE) covers Sonivo's source code, scripts, documentation a
 ## Third-party material
 | Material | Licence |
 |---|---|
-| Inter | [SIL Open Font License 1.1](licenses/Inter-OFL.txt) |
-| Noto Sans Devanagari | [SIL Open Font License 1.1](licenses/NotoSansDevanagari-OFL.txt) |
+| Newsreader | [SIL Open Font License 1.1](licenses/Newsreader-OFL.txt) |
+| Hanken Grotesk | [SIL Open Font License 1.1](licenses/HankenGrotesk-OFL.txt) |
+| Noto Sans and Noto Serif Devanagari | [SIL Open Font License 1.1](licenses/NotoDevanagari-OFL.txt) |
 | Material Symbols icons, Gradle wrapper | [Apache License 2.0](licenses/Apache-2.0.txt) |
 | Protocol Buffers (inside DataStore and Glance) | [BSD 3-Clause](licenses/protobuf-BSD.txt) |
 | Public Suffix List (inside OkHttp) | Mozilla Public License 2.0, [source](https://publicsuffix.org/list/public_suffix_list.dat) |

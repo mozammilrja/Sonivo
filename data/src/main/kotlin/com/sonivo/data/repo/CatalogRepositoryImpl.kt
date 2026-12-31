@@ -112,6 +112,7 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
 
     override suspend fun isEmpty() = dao.seriesCount(manager.enabled().map { it.info.id }.toSet()) == 0
     override suspend fun tidy() = dao.tidy()
+    override suspend fun forget(seriesId: String) = dao.forget(seriesId)
     override suspend fun clearMetadata() = refreshLock.withLock { dao.replaceHome(emptySet(), emptySet(), emptySet(), emptyMap(), emptyList(), emptyList(), emptyList(), emptyList()); dao.tidy(); settings.update { it.copy(lastSyncAt = 0) }; Unit }
 
     override suspend fun search(request: SearchRequest, provider: String?): SearchOutcome {

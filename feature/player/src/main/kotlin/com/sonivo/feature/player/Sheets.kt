@@ -100,8 +100,8 @@ class TrackOptionsViewModel @Inject constructor(private val library: LibraryRepo
     fun liked(id: String) = library.isLiked(id)
     fun download(id: String) = downloads.status(id)
     val current = player.state.map { it.current?.id }
-    fun like(id: String, on: Boolean) { viewModelScope.launch { library.setLiked(id, on) } }
-    fun toggleDownload(id: String, exists: Boolean) { viewModelScope.launch { if (exists) downloads.remove(id) else downloads.enqueue(listOf(id)) } }
+    fun like(id: String, on: Boolean) { lasting.launch { library.setLiked(id, on) } }
+    fun toggleDownload(id: String, exists: Boolean) { lasting.launch { if (exists) downloads.remove(id) else downloads.enqueue(listOf(id)) } }
     fun queue(t: AudioTrack) = player.addToQueue(listOf(t))
 }
 

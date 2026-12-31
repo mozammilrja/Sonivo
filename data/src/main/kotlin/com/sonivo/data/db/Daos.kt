@@ -24,7 +24,7 @@ abstract class CatalogDao {
     @Query("SELECT * FROM track WHERE kind IN (:kinds) AND available ORDER BY number, seriesId LIMIT :limit") abstract fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int): Flow<List<TrackEntity>>
     @Query("SELECT * FROM track WHERE id IN (:ids)") abstract suspend fun tracksByIds(ids: List<String>): List<TrackEntity>
     @Query("SELECT COUNT(*) FROM series WHERE atHome AND providerId IN (:providers)") abstract suspend fun seriesCount(providers: Set<String>): Int
-    @Query("SELECT * FROM track WHERE publishedAt > 1 AND available ORDER BY publishedAt DESC LIMIT :limit") abstract fun newestTracks(limit: Int): Flow<List<TrackEntity>>
+    @Query("SELECT * FROM track WHERE publishedAt > 1 AND available AND seriesId IN (SELECT id FROM series WHERE atHome) ORDER BY publishedAt DESC LIMIT :limit") abstract fun newestTracks(limit: Int): Flow<List<TrackEntity>>
     @Query("SELECT COUNT(*) FROM track") abstract suspend fun allTrackCount(): Int
     @Query("SELECT * FROM series WHERE id = :id") abstract suspend fun seriesNow(id: String): SeriesEntity?
     @Query("SELECT id FROM track WHERE seriesId = :seriesId") abstract suspend fun trackIds(seriesId: String): List<String>
@@ -78,10 +78,21 @@ abstract class CatalogDao {
         putSeries(series.map { s -> known[s.id]?.takeIf { s.trackCount == 0 }?.let { s.copy(trackCount = it.trackCount, durationMs = if (s.durationMs > 0) s.durationMs else it.durationMs) } ?: s })
         putLinks(links)
     }
+    @Query("SELECT artworkUrl FROM series WHERE id = :id AND artworkUrl IS NOT NULL UNION SELECT artworkUrl FROM track WHERE seriesId = :id AND artworkUrl IS NOT NULL") abstract suspend fun covers(id: String): List<String>
+    @Query("DELETE FROM saved_series WHERE seriesId = :id") abstract suspend fun unsave(id: String)
+    @Query("DELETE FROM series WHERE id = :id AND id NOT IN (SELECT seriesId FROM track)") abstract suspend fun dropEmptySeries(id: String)
+    @Transaction open suspend fun forget(id: String): List<String> {
+        val covers = covers(id)
+        clearLinks(listOf(id)); leaveHome(listOf(id)); unsave(id) // the player owns the queue and has left the series out already
+        trackIds(id).chunked(500).forEach { dropTracks(it) }
+        dropEmptySeries(id); dropOrphanArtists(); dropOrphanTranscripts()
+        return covers
+    }
     @Transaction open suspend fun tidy() { dropUnusedSeries(); dropOrphanTracks(); dropOrphanLinks(); dropOrphanArtists(); dropOrphanTranscripts() }
 
     @Transaction
     open suspend fun replaceTracks(seriesId: String, items: List<TrackEntity>) {
+        if (seriesNow(seriesId) == null) return // removed while its tracks were loading
         val now = items.mapTo(HashSet()) { it.id }
         val old = trackIds(seriesId).filter { it !in now }
         putTracks(items)
@@ -109,7 +120,16 @@ interface LibraryDao {
     @Query("SELECT t.*, h.playedAt, h.positionMs, h.completed FROM track t JOIN history h ON h.trackId = t.id ORDER BY h.playedAt DESC LIMIT :limit") fun history(limit: Int): Flow<List<HistoryRow>>
     @Query("SELECT * FROM history WHERE trackId = :id") suspend fun historyOf(id: String): HistoryEntity?
     @Upsert suspend fun putHistory(e: HistoryEntity)
-    @Query("DELETE FROM history") suspend fun clearHistory()
+    @Query("DELETE FROM history") suspend fun clearPlayed()
+    @Query("DELETE FROM queue_state") suspend fun clearQueueState()
+    @Transaction suspend fun clearHistory() { clearPlayed(); clearQueue(); clearQueueState() }
+    @Query("DELETE FROM liked") suspend fun unlikeAll()
+    @Query("DELETE FROM saved_series") suspend fun unsaveAll()
+    @Query("DELETE FROM followed_artist") suspend fun unfollowAll()
+    @Query("DELETE FROM saved_video") suspend fun unsaveVideos()
+    @Query("DELETE FROM playlist_track") suspend fun emptyPlaylists()
+    @Query("DELETE FROM playlist") suspend fun deletePlaylists()
+    @Transaction suspend fun clearCollected() { unlikeAll(); unsaveAll(); unfollowAll(); unsaveVideos(); emptyPlaylists(); deletePlaylists() }
     @Query("SELECT `query` FROM recent_search ORDER BY searchedAt DESC LIMIT 10") fun recentSearches(): Flow<List<String>>
     @Upsert suspend fun putSearch(e: RecentSearchEntity)
     @Query("DELETE FROM recent_search") suspend fun clearRecentSearches()

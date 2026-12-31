@@ -29,6 +29,7 @@ class LibraryRepositoryImpl @Inject constructor(private val dao: LibraryDao) : L
     }
     override suspend fun resumePosition(trackId: String) = dao.historyOf(trackId)?.takeIf { !it.completed }?.positionMs ?: 0
     override suspend fun clearHistory() = dao.clearHistory()
+    override suspend fun clearCollected() = dao.clearCollected()
     override fun recentSearches() = dao.recentSearches()
     override suspend fun addSearch(query: String) { query.trim().takeIf { it.isNotEmpty() }?.let { dao.putSearch(RecentSearchEntity(it, now)) } }
     override suspend fun clearSearches() = dao.clearSearches()

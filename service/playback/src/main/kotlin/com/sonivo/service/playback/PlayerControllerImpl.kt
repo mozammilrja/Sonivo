@@ -25,18 +25,25 @@ class PlayerControllerImpl @Inject constructor(
     private val bridge: PlaybackBridge, private val library: LibraryRepository, private val settings: SettingsRepository,
 ) : PlayerController {
     private val scope = MainScope()
-    private val mutable = MutableStateFlow(PlayerState())
+    private val mutable = MutableStateFlow(PlayerState(known = false))
     override val state: StateFlow<PlayerState> = mutable.asStateFlow()
     override val sleepTimer: StateFlow<SleepTimerState> = bridge.sleepTimer
     private var controller: Deferred<MediaController>? = null
 
-    init { scope.launch { bridge.recovering.collect { ready()?.let(::publish) } } }
+    init { scope.launch { merge(bridge.recovering, bridge.restored).collect { ready()?.let(::publish) } } }
 
     /** Called when the UI becomes visible. */
     fun connect() { connection() }
 
     /** Lets the service stop by itself once nothing is playing and no screen is visible. */
-    fun disconnect() { val c = controller; controller = null; scope.launch { runCatching { c?.await()?.release() } } }
+    fun disconnect() {
+        val c = controller ?: return
+        controller = null
+        // "Play" may still wait for the connection when the app is left at once; it is carried out first.
+        val waiting = commands.toList()
+        scope.launch { waiting.joinAll(); runCatching { c.await().release() } }
+    }
+    private val commands = mutableSetOf<Job>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun ready(): MediaController? = controller?.takeIf { it.isCompleted && !it.isCancelled && it.getCompletionExceptionOrNull() == null }?.getCompleted()
@@ -49,7 +56,17 @@ class PlayerControllerImpl @Inject constructor(
         c
     }.also { controller = it }
 
-    private fun run(block: suspend (MediaController) -> Unit) { scope.launch { block(connection().await()) } }
+    private fun run(block: suspend (MediaController) -> Unit) {
+        val first = connection()
+        val job = scope.launch {
+            val c = await(first) ?: run { if (controller === first) controller = null; await(connection()) }
+            if (c == null) { controller = null; mutable.update { it.copy(error = "Playback couldn't be started. Please try again.", known = true) } } else block(c)
+        }
+        commands += job
+        job.invokeOnCompletion { commands -= job }
+    }
+    /** Null when Android refused the connection. A failed one must not be kept, or every later command would fail too. */
+    private suspend fun await(c: Deferred<MediaController>): MediaController? = try { c.await() } catch (e: CancellationException) { currentCoroutineContext().ensureActive(); null } catch (_: Exception) { null }
 
     private var queueKey: Any? = null
     private var queue: List<AudioTrack> = emptyList()
@@ -76,7 +93,7 @@ class PlayerControllerImpl @Inject constructor(
             isBuffering = c.playWhenReady && (recovering || c.playbackState == Player.STATE_BUFFERING),
             error = c.playerError?.takeIf { !recovering }?.let(::describe),
             durationMs = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: track?.durationMs ?: 0,
-            speed = c.playbackParameters.speed, shuffle = c.shuffleModeEnabled, repeat = PlaybackService.repeatOf(c.repeatMode), queue = queue, index = c.currentMediaItemIndex.takeIf { track != null } ?: -1, following = following(c),
+            speed = c.playbackParameters.speed, shuffle = c.shuffleModeEnabled, repeat = PlaybackService.repeatOf(c.repeatMode), queue = queue, index = c.currentMediaItemIndex.takeIf { track != null } ?: -1, following = following(c), known = track != null || bridge.restored.value != null,
         )
     }
 
@@ -121,6 +138,8 @@ class PlayerControllerImpl @Inject constructor(
     override fun cycleRepeat() = run { c -> c.repeatMode = PlaybackService.repeatMode(RepeatSetting.entries.let { e -> e[(PlaybackService.repeatOf(c.repeatMode).ordinal + 1) % e.size] }) }
     override fun retry() = run { it.prepare(); it.play() }
     override fun addToQueue(tracks: List<AudioTrack>) = run { c ->
+        // Right after the start the saved queue is still being loaded; adding to an empty one would replace it.
+        withTimeoutOrNull(3_000) { if ((bridge.restored.first { it != null } ?: 0) > 0) while (c.mediaItemCount == 0) delay(20) }
         val items = tracks.filter { it.available }.map { MediaItems.of(context, it, MediaItems.context(c.currentMediaItem)) }
         val empty = c.mediaItemCount == 0
         // Directly after the current track, in front of the rest of the series.
@@ -135,6 +154,19 @@ class PlayerControllerImpl @Inject constructor(
     override fun sleepAtEndOfTrack() { bridge.sleepTimer.value = SleepTimerState.EndOfTrack }
     override fun cancelSleepTimer() { bridge.sleepTimer.value = SleepTimerState.Off }
     override fun selectOutput(id: Int) { bridge.preferredDevice.value = id }
+    override suspend fun forget() = withContext(Dispatchers.Main.immediate) { bridge.onForget?.invoke() ?: run { bridge._nowPlaying.value = null } }
+    override suspend fun drop(seriesId: String) = withContext(Dispatchers.Main.immediate) {
+        val c = await(connection()) ?: return@withContext
+        withTimeoutOrNull(3_000) { if ((bridge.restored.first { it != null } ?: 0) > 0) while (c.mediaItemCount == 0) delay(20) }
+        val playing = c.playWhenReady && c.playbackState != Player.STATE_ENDED && (c.playbackState != Player.STATE_IDLE || bridge.recovering.value)
+        val gone = (0 until c.mediaItemCount).filter { MediaItems.track(c.getMediaItemAt(it))?.seriesId == seriesId && !(playing && it == c.currentMediaItemIndex) }
+        if (gone.isEmpty()) return@withContext
+        val left = c.mediaItemCount - gone.size
+        gone.sortedDescending().forEach(c::removeMediaItem)
+        // The controller is ahead of the player; the queue is written once the player has followed.
+        withTimeoutOrNull(2_000) { while (bridge.queueSize?.invoke() != left) delay(20) }
+        bridge.onQueueChanged?.invoke()
+    }
 
     override val outputs: Flow<List<OutputDevice>> = callbackFlow {
         val audio = context.getSystemService(AudioManager::class.java)

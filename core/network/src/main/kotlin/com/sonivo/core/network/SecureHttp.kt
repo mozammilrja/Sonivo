@@ -17,6 +17,8 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.buffer
 
 object SecureHttp {
     /** Names the version, so a source can tell a faulty release from a fixed one. Checked against versionName by scripts/verify-release.sh. */
@@ -45,6 +47,18 @@ object SecureHttp {
     }
     private val REDIRECTS = setOf(301, 302, 303, 307, 308)
     private const val MAX_REDIRECTS = 10
+
+    /** For covers: anybody can write a feed, so a picture that never ends, or is none, must not fill memory or disk. */
+    fun imageClient(base: OkHttpClient, maxBytes: Long = 10_000_000): OkHttpClient = base.newBuilder().callTimeout(Duration.ofMinutes(5)).addInterceptor { chain -> // sees the unpacked bytes
+        val r = chain.proceed(chain.request())
+        val type = r.body.contentType()
+        if (r.isSuccessful && (type?.subtype == "html" || type?.subtype == "xhtml+xml" || type?.type == "audio" || type?.type == "video" || type?.subtype == "json" || r.body.contentLength() > maxBytes)) { r.close(); throw IOException("Not a usable picture") }
+        val source = r.body.source()
+        r.newBuilder().body(object : okio.ForwardingSource(source) {
+            private var read = 0L
+            override fun read(sink: okio.Buffer, byteCount: Long): Long = super.read(sink, byteCount).also { if (it > 0) { read += it; if (read > maxBytes) throw IOException("The picture is too large") } }
+        }.buffer().asResponseBody(type, r.body.contentLength())).build()
+    }.build()
 
     /** For audio: an error page or a login form must never reach the player as if it were sound. */
     fun audioClient(base: OkHttpClient): OkHttpClient = base.newBuilder().addNetworkInterceptor { chain ->
