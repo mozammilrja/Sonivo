@@ -3,7 +3,7 @@
 31 December 2026
 
 ## Decision: NOT READY
-The app has passed its tests on a real phone, also after the [interface audit](UI_CONSISTENCY_AUDIT.md). The release build must be made again from this code. The release is **blocked** by steps only the owner can take.
+The app has passed its tests on a real phone, also after the [interface audit](UI_CONSISTENCY_AUDIT.md). The unsigned release was built from commit `b1a9cdd`; only documents changed after it. The release is **blocked** by steps only the owner can take.
 
 | Blocker | What is needed |
 |---|---|
@@ -13,7 +13,7 @@ The app has passed its tests on a real phone, also after the [interface audit](U
 | **Logo** | Confirm where it comes from |
 | **Rest of the phone test** | Lock screen, network loss, a call, headphones ([device report](DEVICE_TEST_REPORT_1.3.0.md)) |
 | **Emulators** | Repeat the full suite with the final code |
-| **Release build** | Build, check and try the minified app again |
+| **Release build** | Try the minified app on the phone again |
 | **Google Play** | Account, public privacy policy, support e-mail, feature graphic, video, perhaps a closed test ([list](PLAY_STORE_SUBMISSION.md)) |
 
 A GitHub release needs no Play Console. YouTube is no blocker: releases leave it out.
@@ -21,7 +21,7 @@ A GitHub release needs no Play Console. YouTube is no blocker: releases leave it
 ## Technical
 | Item | Status | Evidence |
 |---|---|---|
-| Build | BLOCKED for the final code | `verify-release.sh` passed before the interface audit |
+| Build | PASS, unsigned | `verify-release.sh` on commit `b1a9cdd` |
 | Unit tests | PASS | 195 passed, 4 live checks skipped |
 | Emulator tests | BLOCKED for the final code | Android 10, 11, 12, 14, 15, 16 passed with `87cb331`; Android 13 has no complete image |
 | Real device tests | PASS for 46 of 52, the rest BLOCKED | [Regression report](UI_REGRESSION_REPORT.md) |
