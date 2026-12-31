@@ -66,7 +66,7 @@ No location, contacts, microphone, storage or advertising id.
 - **Android Auto:** the app offers media browsing and gets an extra review. It has not been tried in a car. **If that review fails, the phone app isn't published either**; the declaration can be left out of the first release.
 
 ## For the reviewers
-> No login. The app contains no audio of its own. 1. Open Settings → Audio Sources. 2. Under "Add a podcast", paste the RSS address of a podcast, then tap Add. 3. Tap Open and play an episode. 4. Leave the app: playback continues with controls in the notification.
+> No login. The app contains no audio of its own. 1. Open Settings → Audio sources. 2. Under "Add a podcast", paste the RSS address of a podcast, then tap Add. 3. Tap Open and play an episode. 4. Leave the app: playback continues with controls in the notification.
 
 Enter a feed address there whose publisher agrees. **Risk:** an app that starts empty may be refused for too little content.
 

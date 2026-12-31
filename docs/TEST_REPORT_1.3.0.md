@@ -2,9 +2,9 @@
 
 31 December 2026. Every number is from this version; none is added to older reports.
 
-**The final code has run on a real phone, but not yet on emulators.** The emulator results below are from commit `87cb331`. Later changes touch storing, deleting, the player connection and covers.
+**The interface was changed after these tests.** Results for the present code: [UI_REGRESSION_REPORT.md](UI_REGRESSION_REPORT.md). The tables below belong to commits `d42e409` (phone, computer) and `87cb331` (emulators).
 
-## Checks on the final code
+## Checks on commit `d42e409`
 | Check | Command | Result |
 |---|---|---|
 | Unit, database and UI tests | `./gradlew testDebugUnitTest` | 187 passed, 0 failed, 4 skipped (live checks) |

@@ -13,7 +13,7 @@
 | Archive, podcasts, radio, Jamendo | `provider:online` | Adapters |
 
 - **Adding a source:** implement `AudioProvider` and add one line in `app/.../OnlineProviders.kt` and one in `app/approved-sources.properties`. Player and screens stay as they are.
-- **Failures:** a broken source keeps its last titles, is named on Home, in the search and under Audio Sources, and never stops the others.
+- **Failures:** a broken source keeps its last titles, is named on Home, in the search and under Audio sources, and never stops the others.
 - **"Connected"** is only shown after a source has delivered titles.
 - **Addresses:** asked for when a track opens, reused for ten minutes, renewed after an error. Up to six retries; unsafe addresses and web pages instead of audio are never retried.
 - **No audio on disk:** streams are buffered in memory only. Downloads are offered only if a source permits them; none of the online sources is marked that way.

@@ -90,7 +90,7 @@ Kotlin, Jetpack Compose, Media3, Room, DataStore, WorkManager, Hilt, Glance.
 
 <details><summary><b>Where does the audio come from?</b></summary>
 
-Directly from the sources you switch on under Settings → Audio Sources. [Sources](docs/PROVIDER_STATUS.md) · [Licences](docs/PROVIDER_LICENCE_MATRIX.md) · [Rights](docs/RIGHTS_REGISTER.md)
+Directly from the sources you switch on under Settings → Audio sources. [Sources](docs/PROVIDER_STATUS.md) · [Licences](docs/PROVIDER_LICENCE_MATRIX.md) · [Rights](docs/RIGHTS_REGISTER.md)
 </details>
 
 <details><summary><b>Can I add my own audio source?</b></summary>
@@ -112,7 +112,7 @@ On a real phone: the lock screen, network loss, calls, mobile data and cars. Als
 
 Bug reports, ideas and pull requests are welcome: [how to contribute](CONTRIBUTING.md). Please report security problems [privately](SECURITY.md).
 
-**Documentation:** [Architecture](docs/ARCHITECTURE.md) · [Playback](docs/AUDIO_PLAYBACK.md) · [Database](docs/DATABASE.md) · [Testing](docs/TESTING.md) · [Security](docs/SECURITY_AUDIT.md) · [Publishing](docs/PUBLISHING.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Changelog](CHANGELOG.md)
+**Documentation:** [Architecture](docs/ARCHITECTURE.md) · [Playback](docs/AUDIO_PLAYBACK.md) · [Database](docs/DATABASE.md) · [Testing](docs/TESTING.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Interface audit](docs/UI_CONSISTENCY_AUDIT.md) · [Security](docs/SECURITY_AUDIT.md) · [Publishing](docs/PUBLISHING.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Changelog](CHANGELOG.md)
 
 ## Licence
 

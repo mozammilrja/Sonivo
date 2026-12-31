@@ -16,7 +16,7 @@ If Android's backup is on, all of this except covers and audio files is part of 
 
 The app contacts the audio sources that are switched on, the servers they stream from, and the servers that hold their covers. These can belong to third parties. They see your IP address and what is requested, like any website, and covers load as soon as they are shown, even if you play nothing. Covers of titles in your library can still be loaded after you switch their source off. A private podcast address can contain a personal key; it is sent to that podcast's server. Podcast publishers may count plays.
 
-Which sources exist depends on the version; Settings → Audio Sources lists them:
+Which sources exist depends on the version; Settings → Audio sources lists them:
 
 - **Podcasts** you add by address: their publishers and the hosts they use. Searching podcasts happens on your phone.
 - **Internet Archive** (archive.org), only in versions that list it: also receives your search words. It is on from the start in those versions and is contacted when you open the app.
@@ -31,7 +31,7 @@ Only in versions that offer them, and only after you agree in the app. Sonivo th
 - For shelves, search and video pages, Google receives your IP address, your country setting, the words you search for, and the name and signature of the app. Pictures load from Google's servers.
 - Videos play in YouTube's own player. It learns what you watch, shows advertising, and can store cookies and similar data inside the app.
 - Sonivo keeps titles, pictures' addresses, channel names and answers to searches on your phone for at most 30 days, to save requests. Of videos you save, it keeps the number until you remove them. It doesn't record which videos you watch, and sends nothing to the developer or anyone else.
-- Withdraw your agreement under Settings, Privacy, or under Audio Sources. That deletes the stored data and the player's cookies. Your data at Google is managed at [myaccount.google.com](https://myaccount.google.com/); Sonivo has no access to your Google account.
+- Withdraw your agreement under Settings, Privacy, or under Audio sources. That deletes the stored data and the player's cookies. Your data at Google is managed at [myaccount.google.com](https://myaccount.google.com/); Sonivo has no access to your Google account.
 
 ## Permissions
 
@@ -50,7 +50,7 @@ Your library, history and settings stay on the phone until you delete them or un
 
 ## Deleting your data
 
-Settings, Privacy clears history with the queue and your place in it, searches, likes with saved titles and playlists, and YouTube data. Removing a podcast under Audio Sources deletes its episodes and covers; episodes you liked, played or put in a playlist stay until you clear those. The catalog and downloads are removed under Storage. Clearing the app's storage in Android's settings, or uninstalling, removes everything on the device. Backups are managed in your Google account.
+Settings, Privacy clears history with the queue and your place in it, searches, likes with saved titles and playlists, and YouTube data. Removing a podcast under Audio sources deletes its episodes and covers; episodes you liked, played or put in a playlist stay until you clear those. The catalog and downloads are removed under Storage. Clearing the app's storage in Android's settings, or uninstalling, removes everything on the device. Backups are managed in your Google account.
 
 ## Contact
 

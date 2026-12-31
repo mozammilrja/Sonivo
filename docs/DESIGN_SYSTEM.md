@@ -1,6 +1,6 @@
 # Sonivo: Immersive Editorial Audio
 
-The design language of version 1.3.0. Code: `core:ui` (`Theme.kt`, `Basics.kt`, `Components.kt`, `Editorial.kt`). Screens and Stitch ids: [STITCH_DESIGN_MAPPING.md](STITCH_DESIGN_MAPPING.md). The design of 1.0.0 stays in `docs/design` as a record.
+The design language of version 1.3.0. Every value and component by name: [DESIGN_SYSTEM_REFERENCE.md](DESIGN_SYSTEM_REFERENCE.md). Code: `core:ui` (`Theme.kt`, `Basics.kt`, `Components.kt`, `Editorial.kt`). Screens and Stitch ids: [STITCH_DESIGN_MAPPING.md](STITCH_DESIGN_MAPPING.md). The design of 1.0.0 stays in `docs/design` as a record.
 
 ## Idea
 Sonivo reads like a music magazine you can hear. The logo is an S engraved in vertical bars; that engraving is the one ornament of the app. It marks progress, live radio and loading, and appears nowhere else.
@@ -34,7 +34,8 @@ Light is its own theme: paper, plum as accent, marigold only in graphics.
 | cover | Newsreader SemiBold | 40/42 | One title per page at most: cover story, player |
 | headline | Newsreader SemiBold | 30/34 | Page titles |
 | section | Newsreader SemiBold | 23/28 | Shelf titles, masthead sections |
-| title | Hanken Grotesk SemiBold | 17/22 | Items in detail headers |
+| title | Hanken Grotesk SemiBold | 18/23, 16/21 | Items in detail headers, settings, buttons |
+| tile | Newsreader SemiBold | 17/21 | Words on a coloured tile |
 | body | Hanken Grotesk | 15/21 | Rows, text |
 | label | Hanken Grotesk Medium | 13/17 | Second lines, chips |
 | small | Hanken Grotesk Medium | 11/14 | Durations, counts |
@@ -43,7 +44,7 @@ Light is its own theme: paper, plum as accent, marigold only in graphics.
 Hindi headlines use Noto Serif Devanagari, Hindi text Noto Sans Devanagari, with 1.4 times the line height. Sentence case everywhere. No capitals as decoration.
 
 ## Space and shape
-4, 8, 12, 16, 24, 32, 48 dp. Page margin 20 dp. Touch targets at least 48 dp.
+2, 4, 6, 8, 12, 14, 16, 24, 32, 48 dp. Page margin 20 dp. Touch targets at least 48 dp.
 
 Shape tells what something is:
 
@@ -55,14 +56,14 @@ Shape tells what something is:
 | Artist | Portrait with a round arch on top, 3:4 |
 | Channel | Circle |
 | Music video | 16:9, 4 dp corners, length at the bottom right |
-| Podcast | Square, 20 dp corners |
+| Podcast | Square, corners of 20 % |
 | Audiobook | Book, 2:3, square spine left, 6 dp right |
 | Radio station | Wide tile with the bars of a tuning dial |
 
 ## Navigation
 - **Tabs:** Home, Search, Library. Words with a bar above the chosen one; the icon stays.
-- **Masthead:** Home is divided into sections, set in the headline face: For you, Music, Videos, Podcasts, Audiobooks, Radio, Meditation. The chosen one is in full colour, the others muted. It stays in view while scrolling.
-- **Languages** are quiet chips under the masthead in Music and Videos.
+- **Masthead:** Home is divided into sections, shown as filled tabs, 40 dp high: For you, Music, Videos, Podcasts, Audiobooks, Radio, Meditation. The chosen one has the accent, the others the raised colour. It stays in view while scrolling.
+- **Filters** are second to it: outlined, 34 dp high, filled when chosen. Used for languages on Home, and in Search, Library, Downloads and the equaliser.
 
 ## Order on the page
 - **One left edge.** Titles, rows, buttons and text all start at 20 dp. Nothing is centred except the controls of the player and the loading mark.
@@ -79,6 +80,9 @@ Shape tells what something is:
 - **Play button:** accent circle, 64 dp in the player, 56 dp on pages.
 - **Seek line:** a row of bars 2 dp wide with 4 dp steps; played bars in the highlight colour and taller. Drag or tap anywhere.
 - **Mini player:** a flat strip on the navigation, its progress as a hairline on top.
+- **Language tiles:** a letter of the script, the name, a mark for the choice. Three in a row on a phone, one with very large text. The last tile fills its line.
+- **Loading:** one ring on the play button. Nothing covers the picture.
+- **Fields and chosen rows:** 4 dp corners. Notices and dialogs: 8 dp.
 - **Sheets:** raised colour, 20 dp top corners, title in the headline face.
 - **Switch:** accent when on; the state is also in its position.
 - **Notices:** hairline above and below, plain words, one action. No icon circles.
@@ -93,7 +97,7 @@ YouTube's own player, untouched: nothing over it, at least 200 x 200 dp, full wi
 Full colour, never tinted, cropped to the shape of their kind. Without a picture: the tone of the content with the initial in the headline face. Never a stand-in photo.
 
 ## Motion
-Pages fade in 150 ms. The player rises in 260 ms. The masthead underline slides in 200 ms. Bars of what is playing move slowly. With animations switched off in Android, everything appears at once and the bars stand still.
+Pages fade in 150 ms. The player rises in 260 ms. Bars of what is playing move slowly. With animations switched off in Android, everything appears at once and the bars stand still.
 
 ## Words
-Plain verbs, sentence case. A button says what happens. An error says what went wrong and what to do. An empty page says how to fill it.
+Vocabulary: [TEXT_AND_COPY_AUDIT.md](TEXT_AND_COPY_AUDIT.md). Plain verbs, sentence case. A button says what happens. An error says what went wrong and what to do. An empty page says how to fill it.

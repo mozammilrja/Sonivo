@@ -53,8 +53,11 @@ class OnlineTest {
     @Test fun categoryLoadsFurtherPages() { use("archive"); rule.go(Route.Category("philosophy")); rule.waitFor(hasText("All in Philosophy"), 30_000); val before = runBlocking { app.catalog().seriesInCategory("philosophy").first() }.size; runBlocking { app.catalog().loadMore("philosophy", 1).getOrThrow() }; val after = runBlocking { app.catalog().seriesInCategory("philosophy").first() }.size; say("philosophy: $before then $after titles"); assertTrue(after > before) }
 
     @Test fun podcastFromAddress() {
+        // Left over when an earlier run was stopped.
+        runBlocking { app.db().feeds().feeds().first().forEach { app.db().feeds().remove(it.url) } }
         rule.go(Route.Sources); rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextInput("feeds.npr.org/510289/podcast.xml"); rule.waitUntil(5_000) { rule.onNodeWithText("Add").isDisplayed() }; Thread.sleep(1_000); rule.onNodeWithText("Add").assertIsDisplayed().performClick(); try { until("feed added", 30_000) { runBlocking { app.db().feeds().feeds().first() }.isNotEmpty() } } catch (e: AssertionError) { shot("feed_not_added"); throw AssertionError("feed not added, the page says: " + rule.texts()) }; Thread.sleep(1_500); shot("online_sources")
-        val s = runBlocking { app.catalog().seriesInCategory("podcasts").first { it.isNotEmpty() } }.first(); say("podcast: ${s.title}, ${s.trackCount} episodes"); val t = runBlocking { app.catalog().ensureTracks(s.id).getOrThrow(); app.catalog().tracks(s.id).first() }; rule.go(Route.Series(s.id)); Thread.sleep(2_000); shot("online_podcast"); onMain { player.play(t, 0, s.title) }; hear("Podcast")
+        try { until("episodes listed", 45_000) { runBlocking { app.catalog().seriesInCategory("podcasts").first() }.isNotEmpty() } } catch (e: AssertionError) { shot("podcast_missing"); throw AssertionError("no podcast, the page says: " + rule.texts()) }
+        val s = runBlocking { app.catalog().seriesInCategory("podcasts").first() }.first(); say("podcast: ${s.title}, ${s.trackCount} episodes"); val t = runBlocking { app.catalog().ensureTracks(s.id).getOrThrow(); app.catalog().tracks(s.id).first() }; rule.go(Route.Series(s.id)); Thread.sleep(2_000); shot("online_podcast"); onMain { player.play(t, 0, s.title) }; hear("Podcast")
         runBlocking { app.db().feeds().feeds().first().forEach { app.db().feeds().remove(it.url) } }
     }
 

@@ -21,6 +21,8 @@ Staging with the test feed: set `SONIVO_OSHOWORLD_FEED_URL=http://127.0.0.1:8787
 - `SystemTest`: Android Auto tree, search and voice request through a real `MediaBrowser`; offline mode with the network switched off; both widgets on the launcher.
 - `StreamTest`: HLS, DASH, expired addresses, skipping, reconnecting and shuffle against a server inside the test. `OnlineTest`: the real sources.
 - `VideoTest`: YouTube pages with prepared answers, and YouTube's real player. `EditorialTest`: welcome, privacy, sections with real content, largest text.
+- `UiAuditTest`: 46 pages, sheets and dialogs in both themes; saves a picture of each and measures touch areas and names. Any test runs in the light theme with `-e theme light`.
+- `scripts/check-texts.py`: words outside the resources, or against the vocabulary. Also in CI.
 - `StorePictures`: no test; takes the store pictures, only when asked with `-e pictures <address>`.
 - `ScreenTourTest`: opens the screens and saves pictures to `build/screenshots`.
 

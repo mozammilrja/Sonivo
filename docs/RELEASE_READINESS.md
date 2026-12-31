@@ -3,7 +3,7 @@
 31 December 2026
 
 ## Decision: NOT READY
-The app is built and has passed its tests on a real phone. The release is **blocked** by steps only the owner can take.
+The app has passed its tests on a real phone, also after the [interface audit](UI_CONSISTENCY_AUDIT.md). The release build must be made again from this code. The release is **blocked** by steps only the owner can take.
 
 | Blocker | What is needed |
 |---|---|
@@ -13,6 +13,7 @@ The app is built and has passed its tests on a real phone. The release is **bloc
 | **Logo** | Confirm where it comes from |
 | **Rest of the phone test** | Lock screen, network loss, a call, headphones ([device report](DEVICE_TEST_REPORT_1.3.0.md)) |
 | **Emulators** | Repeat the full suite with the final code |
+| **Release build** | Build, check and try the minified app again |
 | **Google Play** | Account, public privacy policy, support e-mail, feature graphic, video, perhaps a closed test ([list](PLAY_STORE_SUBMISSION.md)) |
 
 A GitHub release needs no Play Console. YouTube is no blocker: releases leave it out.
@@ -20,13 +21,14 @@ A GitHub release needs no Play Console. YouTube is no blocker: releases leave it
 ## Technical
 | Item | Status | Evidence |
 |---|---|---|
-| Build | PASS | `verify-release.sh` |
-| Unit tests | PASS | 187 passed, 4 live checks skipped |
+| Build | BLOCKED for the final code | `verify-release.sh` passed before the interface audit |
+| Unit tests | PASS | 195 passed, 4 live checks skipped |
 | Emulator tests | BLOCKED for the final code | Android 10, 11, 12, 14, 15, 16 passed with `87cb331`; Android 13 has no complete image |
-| Real device tests | PASS for 45 of 51, the rest BLOCKED | Device report |
+| Real device tests | PASS for 46 of 52, the rest BLOCKED | [Regression report](UI_REGRESSION_REPORT.md) |
+| Interface | PASS | [Audit](UI_CONSISTENCY_AUDIT.md), [matrix](SCREEN_VERIFICATION_MATRIX.md) |
 | Lint | PASS | 0 errors, no warning that must be fixed |
 | Security | PASS | No known vulnerability, no secrets, findings fixed. No external penetration test |
-| Performance | PASS | 236 ms start, no slow frames, 153 MB. Battery not measured |
+| Performance | PASS before the interface audit | 236 ms start, no slow frames, 153 MB. Battery not measured |
 
 ## Distribution
 | Item | Status | Evidence |

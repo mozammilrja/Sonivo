@@ -44,7 +44,7 @@ Both start again at midnight Pacific Time.
 | No background playback | Paused when the page or the app is left, destroyed with the page; device test measures silence |
 | Advertising, branding and links untouched | No player option hides anything |
 | App identity in the `Referer` | Page address `https://<package name>` |
-| Agreement to YouTube's terms and a privacy policy | Asked before the first request; can be withdrawn under Audio Sources, which deletes the data. The Privacy page deletes it as well |
+| Agreement to YouTube's terms and a privacy policy | Asked before the first request; can be withdrawn under Audio sources, which deletes the data. The Privacy page deletes it as well |
 | At most 30 days of storage | 26; deleted once a day, also when nobody opens the app. Pictures are never written to storage |
 | Made for kids | Looked up before the player opens and shown. Sonivo collects nothing about viewers |
 | Never mixed with other results | Own shelves, own search section, "Videos from YouTube" |
