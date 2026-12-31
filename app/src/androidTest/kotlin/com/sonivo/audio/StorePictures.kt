@@ -20,7 +20,7 @@ class StorePictures {
 
     @Test fun take() {
         runBlocking { app.settings().update { it.copy(providerChoices = mapOf("mock" to false, "podcast" to true)) } }
-        rule.go(Route.Sources); listOf("a", "b", "c").forEach { f -> rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextReplacement("$feeds/$f.xml"); rule.onNodeWithText("Add").performScrollTo().performClick(); until("feed $f", 20_000) { runBlocking { app.catalog().series().first() }.count { it.kind == SeriesKind.PODCAST } == "abc".indexOf(f) + 1 } }
+        rule.answerWelcome(); rule.go(Route.Sources); listOf("a", "b", "c").forEach { f -> rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextReplacement("$feeds/$f.xml"); rule.onNodeWithText("Add").performScrollTo().performClick(); until("feed $f", 20_000) { runBlocking { app.catalog().series().first() }.count { it.kind == SeriesKind.PODCAST } >= "abc".indexOf(f) + 1 } }
         val s = runBlocking { app.catalog().series().first() }.filter { it.kind == SeriesKind.PODCAST }; s.forEach { runBlocking { app.catalog().ensureTracks(it.id).getOrThrow() } }
         val t = s.map { x -> runBlocking { app.catalog().tracks(x.id).first() } }; runBlocking { t.forEachIndexed { i, l -> app.library().recordProgress(l[1].id, 400_000L + i * 90_000, l[1].durationMs) }; app.library().setLiked(t[0][0].id, true); app.library().setLiked(t[1][0].id, true); s.forEach { app.library().setSeriesSaved(it.id, true) }; app.playlists().create("Evening walk").let { p -> t.forEach { l -> app.playlists().addTrack(p, l[0].id) } } }
         onMain { app.player().play(t[0], 0, s[0].title) }; until("plays") { app.player().state.value.isPlaying }; onMain { app.player().seekTo(420_000) }; Thread.sleep(6_000)

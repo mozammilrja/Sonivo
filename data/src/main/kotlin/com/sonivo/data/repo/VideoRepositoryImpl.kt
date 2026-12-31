@@ -106,6 +106,7 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
     override fun saved() = combine(dao.saved(), access) { l, a -> if (a == VideoAccess.MISSING) emptyList() else clock().let { now -> l.map { it.videoId to it.video?.takeIf { v -> now - v.fetchedAt in 0 until KEEP_MS }?.toModel() } } }
     override fun isSaved(id: String) = dao.isSaved(id)
     override suspend fun setSaved(id: String, saved: Boolean) = if (saved) dao.save(SavedVideoEntity(id, removed?.takeIf { it.videoId == id }?.savedAt ?: clock())) else { removed = dao.savedVideo(id); dao.unsave(id) }
+    override suspend fun clearSaved() { removed = null; dao.unsaveAll() }
     /** So that "Undo" puts a video back where it was. */
     @Volatile private var removed: SavedVideoEntity? = null
     override suspend fun refreshSaved(): Result<Unit> = attempt {

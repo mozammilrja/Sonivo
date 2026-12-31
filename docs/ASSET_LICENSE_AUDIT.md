@@ -18,7 +18,9 @@ Store pictures in `fastlane/` contain none of them either. The release shows sym
 | `logo_wave.webp`, `ic_launcher_foreground.webp` | Cut out of the Stitch export (DS06) | Owner's brand | **Pending: owner confirms, and checks the name and logo for trademarks** |
 | `ic_launcher_monochrome.xml`, `ic_stat_sonivo.xml`, `widget_background.xml` | Drawn for this project | Owner | Approved |
 | `ic_*.xml` (about 75) | Material Symbols, Google | Apache 2.0 | Approved |
-| `inter_*.ttf` | Inter, Google Fonts | SIL OFL 1.1 | Approved |
+| `newsreader_*.ttf` | Newsreader, Google Fonts | SIL OFL 1.1 | Approved |
+| `hanken_*.ttf` | Hanken Grotesk, Google Fonts | SIL OFL 1.1 | Approved |
+| `noto_serif_devanagari_600.ttf` | Noto, Google Fonts | SIL OFL 1.1 | Approved |
 | `noto_sans_devanagari_*.ttf` | Noto, Google Fonts | SIL OFL 1.1 | Approved |
 
 ## Development only

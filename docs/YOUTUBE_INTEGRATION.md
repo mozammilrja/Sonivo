@@ -1,6 +1,6 @@
 # YouTube integration
 
-31 December 2026, version 1.2.0. Found with the official **YouTube Data API v3**, played by the official **IFrame Player API**. Nothing else: no scraping, no stream addresses, no downloads, no audio extraction.
+31 December 2026, version 1.3.0. Found with the official **YouTube Data API v3**, played by the official **IFrame Player API**. Nothing else: no scraping, no stream addresses, no downloads, no audio extraction.
 
 **State:** complete, but switched off until the owner has an API key. Without one there is no trace of videos in the app. The search and the shelves have only run against a test server; the player has played a real video.
 
@@ -28,7 +28,7 @@ Anyone can read a key out of an APK. The restrictions, not secrecy, protect it. 
 ## Quota
 | Budget per day, **all users together** | Default | Used by |
 |---|---|---|
-| Searches (`search.list`) | **100** | A submitted search, a genre, "Search YouTube for more", every further page |
+| Searches (`search.list`) | **100** | A submitted search, a genre, "Search YouTube for more", a search for channels or playlists, every further page |
 | Everything else | 10,000 units | Shelves, video, channel and playlist pages: 1 unit per call |
 
 Both start again at midnight Pacific Time.
@@ -44,7 +44,7 @@ Both start again at midnight Pacific Time.
 | No background playback | Paused when the page or the app is left, destroyed with the page; device test measures silence |
 | Advertising, branding and links untouched | No player option hides anything |
 | App identity in the `Referer` | Page address `https://<package name>` |
-| Agreement to YouTube's terms and a privacy policy | Asked before the first request; can be withdrawn under Audio Sources, which deletes the data |
+| Agreement to YouTube's terms and a privacy policy | Asked before the first request; can be withdrawn under Audio Sources, which deletes the data. The Privacy page deletes it as well |
 | At most 30 days of storage | 26; deleted once a day, also when nobody opens the app. Pictures are never written to storage |
 | Made for kids | Looked up before the player opens and shown. Sonivo collects nothing about viewers |
 | Never mixed with other results | Own shelves, own search section, "Videos from YouTube" |

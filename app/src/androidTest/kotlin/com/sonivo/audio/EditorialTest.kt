@@ -27,12 +27,12 @@ class EditorialTest {
 
     @Test fun privacyPageDeletesWhatItSays() {
         val t = runBlocking { app.catalog().ensureTracks("bamboo-silence").getOrThrow(); app.catalog().tracks("bamboo-silence").first() }
-        runBlocking { app.library().setLiked(t[0].id, true); app.library().recordProgress(t[0].id, 60_000, 180_000); app.library().addSearch("words"); app.playlists().create("Mine"); app.videos().setSaved("abcdefghijk", true) }
+        runBlocking { app.library().setLiked(t[0].id, true); app.library().recordProgress(t[0].id, 60_000, 180_000); app.library().addSearch("words"); app.playlists().create("Mine"); app.videos().setSaved("abcdefghijk", true); assertTrue(app.videos().isSaved("abcdefghijk").first()) }
         rule.go(Route.Settings); rule.onNodeWithText("Privacy").performScrollTo().performClick(); rule.waitFor(hasText("Clear listening history")); shot("e02_privacy")
         rule.onNodeWithText("Clear searches").performClick(); until("searches") { runBlocking { app.library().recentSearches().first() }.isEmpty() }
         rule.onNodeWithText("Clear listening history").performClick(); assertTrue("asks first", runBlocking { app.library().history().first() }.isNotEmpty()); rule.onNodeWithText("Clear").performClick(); until("history") { runBlocking { app.library().history().first() }.isEmpty() }
         rule.onNodeWithText("Clear likes and playlists").performScrollTo().performClick(); rule.onNodeWithText("Clear").performClick()
-        until("library") { runBlocking { app.library().liked().first().isEmpty() && app.playlists().playlists().first().isEmpty() && app.videos().saved().first().isEmpty() } }
+        until("library") { runBlocking { app.library().liked().first().isEmpty() && app.playlists().playlists().first().isEmpty() && !app.videos().isSaved("abcdefghijk").first() } }
     }
 
     @Test fun sectionsWithRealContent() {

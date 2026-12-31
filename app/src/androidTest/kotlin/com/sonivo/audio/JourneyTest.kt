@@ -25,7 +25,7 @@ class JourneyTest {
     private val player get() = app.player()
     private val state get() = player.state.value
 
-    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.waitFor(hasTestTag("cover")) }
+    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); rule.answerWelcome(); rule.waitFor(hasTestTag("cover")) }
     @After fun stop() { app.provider().failStreams = false; onMain { player.togglePlay().takeIf { state.isPlaying } } }
 
     private fun position(): Long { var p = 0L; runBlocking { p = player.position.first() }; return p }
@@ -43,7 +43,9 @@ class JourneyTest {
         rule.onNodeWithContentDescription("Play").performClick(); until("resumed") { state.isPlaying }
         // Lock the device: playback must go on without the activity, and the media notification must control it.
         device.sleep(); until("activity stopped") { rule.activity.lifecycle.currentState < Lifecycle.State.STARTED }
-        val before = app.bridge().nowPlaying.value!!; assertTrue(before.isPlaying); Thread.sleep(1500); assertTrue(audioActive())
+        until("widgets and lock screen know it plays", 5_000) { app.bridge().nowPlaying.value?.isPlaying == true }; Thread.sleep(1500)
+        // Android 11 and 12 play a click when they lock and ask for silence meanwhile. Speech pauses for it, as Android recommends, and must come back alone.
+        until("sound goes on with the screen off", 8_000) { audioActive() && app.bridge().nowPlaying.value?.isPlaying == true }; repeat(6) { Thread.sleep(500); assertTrue("sound stays on with the screen off", audioActive()) }
         device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); device.pressHome(); device.openNotification()
         val pause = device.wait(Until.findObject(By.desc("Pause")), 8_000); assertNotNull("media notification with a pause button", pause); shot("s12_notification")
         device.findObject(By.desc("Pause")).click(); // looked up again: the system redraws the panel while it opens

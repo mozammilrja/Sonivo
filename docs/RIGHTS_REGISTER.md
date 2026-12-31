@@ -1,4 +1,4 @@
-# Rights register, version 1.2.0
+# Rights register, version 1.3.0
 
 31 December 2026. A technical record, not legal advice. **Free access is not treated as permission.** `app/approved-sources.properties` decides what a release contains; `scripts/verify-release.sh` compares it with the built app.
 
@@ -20,7 +20,7 @@
 | Name "Sonivo" | **Open.** No trademark search has been done |
 | Logo and launcher icon | **Open.** From the design export; the owner has to confirm where they come from |
 | Portrait and artwork of the design | Uncleared, therefore not in the release and not in the store pictures |
-| Inter, Noto Sans Devanagari | SIL OFL 1.1; the text is in the app |
+| Newsreader, Hanken Grotesk, Noto Sans and Noto Serif Devanagari | SIL OFL 1.1; the texts are in the app |
 | Material Symbols | Apache 2.0 |
 | 230 libraries | 228 Apache 2.0, 2 BSD 3-Clause, from their own metadata. OkHttp contains Mozilla's Public Suffix List (MPL 2.0). All named in the app |
 | Test tones | Made for this project; debug builds only |

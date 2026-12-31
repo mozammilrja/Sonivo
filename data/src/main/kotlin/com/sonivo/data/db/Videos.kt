@@ -54,6 +54,7 @@ abstract class VideoDao {
     @Query("SELECT * FROM saved_video WHERE videoId = :id") abstract suspend fun savedVideo(id: String): SavedVideoEntity?
     @Upsert abstract suspend fun save(e: SavedVideoEntity)
     @Query("DELETE FROM saved_video WHERE videoId = :id") abstract suspend fun unsave(id: String)
+    @Query("DELETE FROM saved_video") abstract suspend fun unsaveAll()
 
     /** Also removes entries from the future, which appear after the clock was wrong. */
     @Query("DELETE FROM video WHERE fetchedAt < :before OR fetchedAt > :now") protected abstract suspend fun dropVideos(before: Long, now: Long)

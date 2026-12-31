@@ -1,6 +1,6 @@
 # Testing
 
-Current results: [TEST_REPORT_1.1.0.md](TEST_REPORT_1.1.0.md).
+Current results: [TEST_REPORT_1.3.0.md](TEST_REPORT_1.3.0.md).
 
 **The table is the record of version 1.0.0** (commit bf17e68), 30 December 2026.
 
@@ -20,6 +20,8 @@ Staging with the test feed: set `SONIVO_OSHOWORLD_FEED_URL=http://127.0.0.1:8787
 - `JourneyTest`: the critical journey with locked screen and notification, seeking, speed, media keys, queue, automatic advance, sleep timers, stream failure and recovery, download, search, playlists.
 - `SystemTest`: Android Auto tree, search and voice request through a real `MediaBrowser`; offline mode with the network switched off; both widgets on the launcher.
 - `StreamTest`: HLS, DASH, expired addresses, skipping, reconnecting and shuffle against a server inside the test. `OnlineTest`: the real sources.
+- `VideoTest`: YouTube pages with prepared answers, and YouTube's real player. `EditorialTest`: welcome, privacy, sections with real content, largest text.
+- `StorePictures`: no test; takes the store pictures, only when asked with `-e pictures <address>`.
 - `ScreenTourTest`: opens the screens and saves pictures to `build/screenshots`.
 
 **Not tested:** real Bluetooth or wired headphones, a car or head unit, live Osho World catalog, TalkBack by hand, battery use, long listening sessions, Android 8 and 9.

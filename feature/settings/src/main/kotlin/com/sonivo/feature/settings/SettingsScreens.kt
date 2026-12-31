@@ -73,7 +73,7 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
     /** Everything the listener collected. Downloads and podcast addresses have their own switches. */
     fun clearLibrary() { viewModelScope.launch {
         library.liked().first().forEach { library.setLiked(it.id, false) }; library.savedSeries().first().forEach { library.setSeriesSaved(it.id, false) }; library.followedArtists().first().forEach { library.setFollowed(it.id, false) }
-        videos.saved().first().forEach { videos.setSaved(it.first, false) }; playlists.playlists().first().forEach { playlists.delete(it.id) }
+        videos.clearSaved(); playlists.playlists().first().forEach { playlists.delete(it.id) }
     } }
 }
 

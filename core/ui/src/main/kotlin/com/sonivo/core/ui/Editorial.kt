@@ -105,7 +105,7 @@ val SeriesKind.ratio get() = if (this == SeriesKind.AUDIOBOOK) 2 / 3f else 1f
 /** The cover of a series in the shape of its kind. [modifier] sets the width. */
 @Composable
 fun SeriesCover(s: AudioSeries, modifier: Modifier = Modifier) =
-    if (s.kind == SeriesKind.STATION) StationTile(s.id, modifier.aspectRatio(1f)) else Artwork(s.artworkUrl, modifier.aspectRatio(s.kind.ratio), s.kind.shape, name = s.title, tone = s.tone(), whole = s.kind == SeriesKind.AUDIOBOOK)
+    if (s.kind == SeriesKind.STATION) StationTile(s.id, modifier.aspectRatio(1f)) else Artwork(s.artworkUrl, modifier.aspectRatio(s.kind.ratio), s.kind.shape, name = s.title, tone = s.tone(), whole = s.kind == SeriesKind.AUDIOBOOK, alignment = if (s.kind == SeriesKind.AUDIOBOOK) Alignment.BottomCenter else Alignment.Center)
 
 @Composable
 private fun StationTile(id: String, modifier: Modifier) = Box(modifier.clip(AlbumShape).background(Tone.LAKE.field(Sonivo.colors)), Alignment.Center) { Dial(id, Modifier.fillMaxWidth(.78f).fillMaxHeight(.5f)) }

@@ -1,5 +1,7 @@
 # Screen checklist
 
+**The record of the first design (1.0.0).** The screens of 1.3.0 are in [STITCH_DESIGN_MAPPING.md](STITCH_DESIGN_MAPPING.md).
+
 Every screen of the Stitch export and where it is implemented. "Emulator capture" means it was opened on Android 16 by `ScreenTourTest`, `JourneyTest` or `SystemTest` and compared with the design by eye.
 
 | Design | Implementation | Status | Verified by |

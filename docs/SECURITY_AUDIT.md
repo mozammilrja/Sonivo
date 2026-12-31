@@ -1,5 +1,14 @@
 # Security audit
 
+## Version 1.3.0, 31 December 2026
+| Area | Result |
+|---|---|
+| Permissions, network rules, web view | Unchanged since 1.2.0 |
+| New stored settings | Chosen languages and whether the welcome page was answered. On the phone only |
+| New requests | Search for YouTube channels and playlists, only when asked for and after consent |
+| Privacy page | Deletes history, searches, video data and downloads separately; covered by a device test |
+| Secrets | None in the changes; every commit is searched for keys |
+
 ## Version 1.2.0, 31 December 2026
 | Area | Result |
 |---|---|

@@ -23,11 +23,13 @@ A free, open-source Android player for podcasts, audio and music videos
 ## Screenshots
 
 <div align="center">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Home" width="24%">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Player" width="24%">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Podcast" width="24%">
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Search" width="24%">
-<p>With a demo podcast made for these pictures</p>
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Home" width="32%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Player" width="32%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Podcasts on Home" width="32%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="A podcast" width="32%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Library" width="32%">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Home in the light theme" width="32%">
+<p>With demo podcasts made for these pictures</p>
 </div>
 
 ## Features
@@ -103,7 +105,7 @@ None. Your library stays on your device, or in your own encrypted Android backup
 
 <details><summary><b>What hasn't been tested yet?</b></summary>
 
-Version 1.1.0 on a real phone, real headphones, cars, and Android 8 and 9. [Test report](docs/TEST_REPORT_1.1.0.md)
+Version 1.3.0 on a real phone, real headphones, cars, and Android 8 and 9. [Test report](docs/TEST_REPORT_1.3.0.md)
 </details>
 
 ## Contribute

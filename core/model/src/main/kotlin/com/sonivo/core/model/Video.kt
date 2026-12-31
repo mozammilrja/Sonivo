@@ -144,6 +144,8 @@ interface VideoRepository : HomeRepository {
     fun saved(): Flow<List<Pair<String, Video?>>>
     fun isSaved(id: String): Flow<Boolean>
     suspend fun setSaved(id: String, saved: Boolean)
+    /** Forgets all of them, also those that [saved] keeps to itself while videos are not available. */
+    suspend fun clearSaved()
     /** Fetches details of saved videos that are missing or old. */
     suspend fun refreshSaved(): Result<Unit>
     /** Deletes everything older than YouTube allows to keep. */

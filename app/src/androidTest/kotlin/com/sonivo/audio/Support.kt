@@ -30,7 +30,7 @@ fun shot(name: String): Bitmap { Thread.sleep(450); val f = File(ApplicationProv
 fun reset() = runBlocking {
     onMain { app.player().cancelSleepTimer() }
     app.provider().failStreams = false; app.provider().failCatalog = false; app.provider().streams.clear(); app.videoSource().fake = null
-    app.downloads().removeAll(); app.library().clearHistory(); app.library().clearSearches(); app.playlists().let { p -> p.playlists().first().forEach { p.delete(it.id) } }
+    app.downloads().removeAll(); app.videos().clearSaved(); app.library().clearHistory(); app.library().clearSearches(); app.playlists().let { p -> p.playlists().first().forEach { p.delete(it.id) } }
     val real = app.settings().settings.first().providerChoices.isNotEmpty(); app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt, welcomed = true) }; if (real) app.catalog().refresh()
 }
 
@@ -40,6 +40,9 @@ private fun snapshot() {
     db.query("SELECT s.id, s.trackCount, (SELECT COUNT(*) FROM track t WHERE t.seriesId = s.id) FROM series s WHERE s.trackCount > 0 LIMIT 40").use { c -> while (c.moveToNext()) android.util.Log.i("SonivoStuck", "${c.getString(0)} says ${c.getInt(1)}, has ${c.getInt(2)}") }
     Thread.getAllStackTraces().forEach { (t, st) -> if (st.any { "sonivo" in it.className || "room" in it.className } || "Dispatcher" in t.name) android.util.Log.i("SonivoStuck", "${t.name} ${t.state}: " + st.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }) }
 }
+
+/** A new installation asks for the languages first and holds every other page until then. */
+fun Rule.answerWelcome() { waitFor(hasTestTag("home") or hasText("Continue")); if (onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()) { onNodeWithText("Continue").performClick(); waitFor(hasTestTag("home")) } }
 
 /** Home shows its content: the cover story of the sample catalog. */
 fun Rule.home() { go(Route.Home); waitFor(hasTestTag("home")); waitFor(hasTestTag("cover")) }

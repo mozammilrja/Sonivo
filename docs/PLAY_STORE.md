@@ -1,6 +1,6 @@
 # Google Play: answers and evidence
 
-For 1.1.0 as it is built now, with podcasts as the only source. **Another approved source changes the answers marked ▲.** Nothing has been submitted. Rules checked on 30 December 2026.
+For 1.3.0 as it is built now, with podcasts as the only source. **Another approved source changes the answers marked ▲.** Nothing has been submitted. Rules checked on 30 December 2026.
 
 ## Requirements
 | Rule | State |

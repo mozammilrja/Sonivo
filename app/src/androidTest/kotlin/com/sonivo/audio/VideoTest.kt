@@ -54,7 +54,7 @@ class VideoTest {
     private val audio get() = ApplicationProvider.getApplicationContext<Context>().getSystemService(AudioManager::class.java)
 
     @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); app.videoSource().fake = source; runBlocking { app.videos().switchOff(); app.settings().update { it.copy(providerChoices = emptyMap()) } } }
-    @After fun stop() { onMain { if (app.player().state.value.isPlaying) app.player().togglePlay() }; runBlocking { app.videos().saved().first().forEach { app.videos().setSaved(it.first, false) }; app.videos().switchOff() }; app.videoSource().fake = null }
+    @After fun stop() { onMain { if (app.player().state.value.isPlaying) app.player().togglePlay() }; runBlocking { app.videos().clearSaved(); app.videos().switchOff() }; app.videoSource().fake = null }
 
     private fun agree() = runBlocking { app.videos().agree() }
     private fun web(v: View = rule.activity.window.decorView): WebView? = when (v) { is WebView -> v; is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { web(v.getChildAt(it)) }; else -> null }

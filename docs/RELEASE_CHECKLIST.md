@@ -1,5 +1,10 @@
 # Release checklist
 
+## Version 1.3.0
+- [x] Redesign, tests on virtual devices, store pictures ([test report](TEST_REPORT_1.3.0.md))
+- [ ] Test on a real phone
+- [ ] Everything open under 1.1.0 below: key, brand, rights, Google Play
+
 ## Version 1.2.0 with YouTube videos
 - [ ] Google Cloud project, key and restrictions ([YOUTUBE_INTEGRATION.md](YOUTUBE_INTEGRATION.md))
 - [ ] Check Home, all languages, search and three videos with the real key
