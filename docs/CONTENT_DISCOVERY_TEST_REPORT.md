@@ -35,7 +35,7 @@ The groups with 2, 14 and 23 tests ran on commit `8bb6cf8`. After it, only the t
 | New releases, new songs, playing one, no second download | 1 |
 | Stations by language, a Tamil one plays | 1 |
 | Diagnostics name the reason | 1 |
-| Archive: search, play, seek, next chapter, background | 7. Six failures came from the test: it took a large cover for stored audio |
+| Archive: search, play, seek, next chapter, background | 10. The failures came from the test: it took a large cover for stored audio |
 | Archive: music with licence; further pages; Home with real content | 1 each |
 | One broken source | 4. Three failures came from the test, which didn't switch the new default sources off |
 | Live radio | 5. Three for the same reason, one at its time limit |
