@@ -29,7 +29,7 @@ data class HomeVideos(val access: VideoAccess = VideoAccess.MISSING, val section
         .takeIf { it.isNotEmpty() }?.let { HomeSection(HomeSectionType.LATEST, it) }
 }
 
-class HomeVideoActions(val need: (HomeSectionType) -> Unit = {}, val retry: (HomeSectionType) -> Unit = {}, val more: (HomeSectionType) -> Unit = {}, val agree: () -> Unit = {}, val decline: () -> Unit = {})
+class HomeVideoActions(val need: (HomeSectionType) -> Unit = {}, val retry: (HomeSectionType) -> Unit = {}, val more: (HomeSectionType) -> Unit = {}, val agree: () -> Unit = {}, val decline: () -> Unit = {}, /** False while the page is only seen in passing. */ val active: Boolean = true)
 
 /** Loads each shelf by itself, at most once at a time, and gives up those nobody waits for any more. */
 class HomeSections(private val repository: HomeRepository, private val scope: CoroutineScope, private val clock: () -> Long = System::currentTimeMillis) {
@@ -84,7 +84,7 @@ internal fun LazyListScope.videoShelf(type: HomeSectionType, v: HomeVideos, a: H
     // Loaded, but nothing in it can be shown here: no empty heading.
     if (s != null && s.isEmpty && !s.loading && s.problem == null) return
     item(key = "video-$type") {
-        if (s == null) LaunchedEffect(type) { delay(250); a.need(type) }
+        if (s == null) LaunchedEffect(type, a.active) { if (a.active) { delay(250); a.need(type) } }
         val title = stringResource(name)
         Column(Modifier.padding(top = Space.xl)) {
             val all = type.language != null || type == HomeSectionType.POPULAR || type == HomeSectionType.DISCOVERY || type == HomeSectionType.ARTISTS

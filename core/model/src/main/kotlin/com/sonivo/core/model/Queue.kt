@@ -21,10 +21,16 @@ data class PlayerState(
     val index: Int = -1,
     /** Positions in [queue] in the order they will play. */
     val following: List<Int> = if (index < 0) emptyList() else (index + 1 until queue.size).toList(),
+    /** Position in [queue] of the track played before this one; -1 at the beginning. */
+    val before: Int = index - 1,
+    /** Position in [queue] of the one after it, which with "repeat all" can be the first again; -1 at the end. */
+    val after: Int = following.firstOrNull() ?: -1,
     /** False until the player is connected and has loaded its queue: before that, "nothing is playing" isn't known yet. */
     val known: Boolean = true,
 ) {
     val upNext: List<AudioTrack> get() = following.mapNotNull(queue::getOrNull)
+    val previous: AudioTrack? get() = if (index < 0 || before == index) null else queue.getOrNull(before)
+    val next: AudioTrack? get() = if (index < 0 || after == index) null else queue.getOrNull(after)
     val isLive: Boolean get() = current?.kind == TrackKind.RADIO
     val isDiscourse: Boolean get() = current?.kind == TrackKind.DISCOURSE
 }

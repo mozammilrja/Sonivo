@@ -16,7 +16,10 @@ interface PlayerController {
     fun play(tracks: List<AudioTrack>, index: Int = 0, contextTitle: String = "", shuffle: Boolean = false)
     fun togglePlay()
     fun next()
+    /** Starts the track again when it has run for a while. */
     fun previous()
+    /** Always the track before, as a swipe to its cover promises. */
+    fun previousTrack() = previous()
     fun seekTo(ms: Long)
     fun seekBy(deltaMs: Long)
     fun setSpeed(speed: Float)

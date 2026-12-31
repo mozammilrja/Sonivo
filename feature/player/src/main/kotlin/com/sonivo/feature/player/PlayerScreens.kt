@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -73,26 +75,41 @@ fun MiniPlayer(vm: PlayerViewModel = hiltViewModel()) {
     val output by vm.output.collectAsStateWithLifecycle()
     val t = s.current ?: return
     val nav = LocalNavigator.current
-    MiniPlayerBar(s, t, position, output, { nav.go(Route.NowPlaying) }, vm.player::togglePlay, nav::audioOutput, vm.player::previous, vm.player::next)
+    MiniPlayerBar(s, t, position, output, { nav.go(Route.NowPlaying) }, vm.player::togglePlay, nav::audioOutput, vm.player::previousTrack, vm.player::next)
 }
 
 @Composable
 fun MiniPlayerBar(s: PlayerState, t: AudioTrack, position: Long, output: OutputDevice?, onOpen: () -> Unit, onToggle: () -> Unit, onOutput: () -> Unit, onPrevious: () -> Unit = {}, onNext: () -> Unit = {}) {
     val c = Sonivo.colors
     val external = output != null && output.kind != OutputKind.PHONE
-    Column(Modifier.fillMaxWidth().background(c.deepBg).testTag("mini_player").swipeUpDown(onUp = onOpen).swipeSideways(!s.isLive, onPrevious, onNext)) {
+    val swipe = rememberSwipe(t.id to s.index)
+    Column(Modifier.fillMaxWidth().background(c.deepBg).testTag("mini_player").pullUp(onOpen).swipeSideways(swipe, s.previous != null, s.next != null, onPrevious, onNext)) {
         ProgressLine(if (s.isLive) 1f else if (s.durationMs > 0) position.toFloat() / s.durationMs else 0f, height = 2.dp, color = c.highlight, track = c.divider)
         Row(Modifier.clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen).padding(start = Space.page, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(t.artworkUrl, Modifier.size(Sizing.mini), if (t.kind == TrackKind.DISCOURSE) PodcastShape else AlbumShape, name = t.title, tone = t.tone())
-            Column(Modifier.weight(1f).padding(start = Space.gap, end = Space.sm)) {
-                SText(t.title, weight = FontWeight.Medium, maxLines = 1)
-                SText(if (s.error != null) stringResource(R.string.couldnt_play_this_track) else if (external) "${t.artistName} · ${output.name}" else t.artistName, Modifier.padding(top = Space.line), Type.label, if (s.error != null) c.error else c.textSecondary, maxLines = 1)
+            // Only the title moves with the finger; the buttons stay where they are.
+            Box(Modifier.weight(1f).clipToBounds()) {
+                MiniTitle(t, if (s.error != null) stringResource(R.string.couldnt_play_this_track) else if (external) "${t.artistName} · ${output.name}" else t.artistName, s.error != null, Modifier.graphicsLayer { translationX = swipe.place(0) })
+                Neighbour(swipe, s) { x, m -> MiniTitle(x, x.artistName, false, m) }
             }
             if (external) IconBtn(R.drawable.ic_headphones, stringResource(R.string.audio_output), onOutput, size = Sizing.icon, tint = c.primary)
             if (s.isBuffering) Box(Modifier.size(Space.touch).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.pause), role = Role.Button, onClick = onToggle).described(stringResource(R.string.buffering)), Alignment.Center) { CircularProgressIndicator(Modifier.size(Sizing.icon).clearAndSetSemantics { }, c.primary, 2.dp) }
             else IconBtn(if (s.isPlaying) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (s.isPlaying) stringResource(R.string.pause) else stringResource(R.string.play), onToggle, size = Sizing.iconHead)
         }
     }
+}
+
+@Composable
+private fun MiniTitle(t: AudioTrack, line: String, failed: Boolean, modifier: Modifier) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Artwork(t.artworkUrl, Modifier.size(Sizing.mini), if (t.kind == TrackKind.DISCOURSE) PodcastShape else AlbumShape, name = t.title, tone = t.tone())
+    Column(Modifier.weight(1f).padding(start = Space.gap, end = Space.sm)) { SText(t.title, weight = FontWeight.Medium, maxLines = 1); SText(line, Modifier.padding(top = Space.line), Type.label, if (failed) Sonivo.colors.error else Sonivo.colors.textSecondary, maxLines = 1) }
+}
+
+/** The track the finger is pulling in. It exists only while something moves, and nobody reads it aloud before it plays. */
+@Composable
+private fun Neighbour(swipe: SwipeState, s: PlayerState, content: @Composable (AudioTrack, Modifier) -> Unit) {
+    val side by remember(swipe) { derivedStateOf { swipe.side } }
+    val t = (if (side < 0) s.previous else if (side > 0) s.next else null) ?: return
+    content(t, Modifier.graphicsLayer { translationX = swipe.place(side) }.clearAndSetSemantics { })
 }
 
 @Composable
@@ -108,7 +125,13 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
     if (t == null) { Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) { TopBar("", nav::back); MessageState(stringResource(R.string.nothing_is_playing), stringResource(R.string.pick_a_series_or_some_music_to), action = stringResource(R.string.explore_sonivo), onAction = { nav.go(Route.Home) }) }; return }
     val field = t.tone().field(c)
     val landscape = LocalConfiguration.current.let { it.orientation == Configuration.ORIENTATION_LANDSCAPE && it.screenHeightDp < 600 }
-    val art: @Composable (Modifier) -> Unit = { m -> PlayerArtwork(s, t, m.swipeSideways(!s.isLive, vm.player::previous, vm.player::next).testTag("player_cover"), vm.player::retry) }
+    val swipe = rememberSwipe(t.id to s.index)
+    val art: @Composable (Modifier) -> Unit = { m ->
+        Box(m.swipeSideways(swipe, s.previous != null, s.next != null, vm.player::previousTrack, vm.player::next).testTag("player_cover")) {
+            PlayerArtwork(s, t, Modifier.fillMaxSize().graphicsLayer { translationX = swipe.place(0); (1f - swipe.part * .06f).let { scaleX = it; scaleY = it } }, vm.player::retry)
+            Neighbour(swipe, s) { x, m -> Artwork(x.artworkUrl, m.fillMaxSize(), if (x.kind == TrackKind.DISCOURSE) PlayerCoverShape else AlbumShape, name = x.seriesTitle, tone = Tone.PLAIN) }
+        }
+    }
     val controls: @Composable () -> Unit = {
         TitleRow(t, liked, vm::toggleLike) { nav.go(Route.Artist(t.artistId)) }
         Scrubber(vm, s, t)
@@ -125,14 +148,14 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
         }
     }
     if (landscape) Row(Modifier.fillMaxSize().background(c.deepBg)) {
-        Box(Modifier.fillMaxHeight().background(field).swipeUpDown(onDown = nav::back).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(Space.page), Alignment.Center) { art(Modifier.fillMaxHeight().aspectRatio(1f, true)) }
+        Box(Modifier.fillMaxHeight().background(field).pullToClose(nav::back).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(Space.page), Alignment.Center) { art(Modifier.fillMaxHeight().aspectRatio(1f, true)) }
         Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).verticalScroll(rememberScrollState()).padding(horizontal = Space.page), Arrangement.spacedBy(Space.xs)) { Header(s, t); controls() }
     } else BoxWithConstraints(Modifier.fillMaxSize().background(c.deepBg)) {
         // The cover gives way on short screens so the controls always fit.
         val side = minOf(maxWidth - Space.page * 2, maxHeight - 448.dp, 460.dp).coerceAtLeast(120.dp)
         Column(Modifier.fillMaxSize()) {
             // Two flat grounds with a hard edge: the tone of the content above, the controls below.
-            Column(Modifier.fillMaxWidth().background(field).swipeUpDown(onDown = nav::back).statusBarsPadding().padding(horizontal = Space.page).padding(bottom = Space.lg)) { Header(s, t); art(Modifier.padding(top = Space.sm).size(side)) }
+            Column(Modifier.fillMaxWidth().background(field).pullToClose(nav::back).statusBarsPadding().padding(horizontal = Space.page).padding(bottom = Space.lg)) { Header(s, t); art(Modifier.padding(top = Space.sm).size(side)) }
             BoxWithConstraints(Modifier.widthIn(max = 600.dp).weight(1f).navigationBarsPadding()) {
                 // Spread over the whole space; with large text it scrolls instead.
                 val space = maxHeight

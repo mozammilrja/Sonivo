@@ -94,7 +94,7 @@ class PlayerControllerImpl @Inject constructor(
             isBuffering = c.playWhenReady && (recovering || c.playbackState == Player.STATE_BUFFERING),
             error = c.playerError?.takeIf { !recovering }?.let(::describe),
             durationMs = c.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: track?.durationMs ?: 0,
-            speed = c.playbackParameters.speed, shuffle = c.shuffleModeEnabled, repeat = PlaybackService.repeatOf(c.repeatMode), queue = queue, index = c.currentMediaItemIndex.takeIf { track != null } ?: -1, following = following(c), known = track != null || bridge.restored.value != null,
+            speed = c.playbackParameters.speed, shuffle = c.shuffleModeEnabled, repeat = PlaybackService.repeatOf(c.repeatMode), queue = queue, index = c.currentMediaItemIndex.takeIf { track != null } ?: -1, following = following(c), before = c.previousMediaItemIndex, after = c.nextMediaItemIndex, known = track != null || bridge.restored.value != null,
         )
     }
 
@@ -132,6 +132,7 @@ class PlayerControllerImpl @Inject constructor(
     /** By position: right after a new queue was set, the controller doesn't know yet that "next" is allowed and would ignore it. */
     override fun next() = run { if (it.hasNextMediaItem()) it.seekToDefaultPosition(it.nextMediaItemIndex) else it.seekToNext() }
     override fun previous() = run { it.seekToPrevious() }
+    override fun previousTrack() = run { if (it.hasPreviousMediaItem()) it.seekToDefaultPosition(it.previousMediaItemIndex) else it.seekToPrevious() }
     override fun seekTo(ms: Long) = run { if (it.isCurrentMediaItemSeekable) it.seekTo(ms) }
     override fun seekBy(deltaMs: Long) = run { c -> if (c.isCurrentMediaItemSeekable) c.seekTo((c.currentPosition + deltaMs).coerceIn(0, c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
     override fun setSpeed(speed: Float) { scope.launch { settings.update { it.copy(discourseSpeed = speed) } } }

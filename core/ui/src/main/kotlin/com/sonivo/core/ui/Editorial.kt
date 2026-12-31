@@ -164,9 +164,10 @@ fun <T> Masthead(sections: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Un
     Row(modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = Space.page).padding(bottom = Space.xs), Arrangement.spacedBy(Space.sm)) {
         sections.forEach { (value, label) ->
             val on = value == chosen
+            val ground by androidx.compose.animation.animateColorAsState(if (on) c.primary else c.elevated, label = "tab"); val words by androidx.compose.animation.animateColorAsState(if (on) c.onPrimary else c.textPrimary, label = "tabText")
             Box(Modifier.heightIn(min = Space.touch).onPlaced { places[value] = it.positionInParent().x.toInt() }.selectable(on, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Tab) { onChoose(value) }, Alignment.Center) {
-                Box(Modifier.heightIn(min = Sizing.tab).clip(CircleShape).background(if (on) c.primary else c.elevated).padding(horizontal = 18.dp, vertical = Space.sm), Alignment.Center) {
-                    SText(label, style = Type.body, weight = FontWeight.SemiBold, color = if (on) c.onPrimary else c.textPrimary, maxLines = 1)
+                Box(Modifier.heightIn(min = Sizing.tab).clip(CircleShape).background(ground).padding(horizontal = 18.dp, vertical = Space.sm), Alignment.Center) {
+                    SText(label, style = Type.body, weight = FontWeight.SemiBold, color = words, maxLines = 1)
                 }
             }
         }

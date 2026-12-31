@@ -98,7 +98,9 @@ YouTube's own player, untouched: nothing over it, at least 200 x 200 dp, full wi
 Full colour, never tinted, cropped to the shape of their kind. Without a picture: the tone of the content with the initial in the headline face. Never a stand-in photo.
 
 ## Motion
-Pages fade in 150 ms. The player rises in 260 ms. Bars of what is playing move slowly. With animations switched off in Android, everything appears at once and the bars stand still.
+**Everything a finger moves stays under the finger** and settles with a spring: sections, covers, the mini player. Let go early, it returns; where nothing follows, it resists. A flick needs only a short way. The player is pulled down and shows the page behind it; Android's back gesture moves pages to the side in the same way. Every gesture has a button that does the same.
+
+Other pages come in from the side in 260 ms, tabs fade, the player rises in 260 ms. Bars of what is playing move slowly. With animations switched off in Android, everything appears at once and the bars stand still.
 
 ## Words
 Vocabulary: [TEXT_AND_COPY_AUDIT.md](TEXT_AND_COPY_AUDIT.md). Plain verbs, sentence case. A button says what happens. An error says what went wrong and what to do. An empty page says how to fill it.

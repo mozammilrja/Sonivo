@@ -84,4 +84,11 @@ class HomeStatesTest {
         rule.onNodeWithText("Jazz").performClick(); rule.onNodeWithText("The Mustard Seed").performClick(); assertEquals(listOf<Route>(Route.Category("jazz"), Route.Series("e")), nav.went)
         start = SearchStart(); rule.waitForIdle(); rule.onNodeWithText("Recent searches").assertDoesNotExist(); rule.onNodeWithText("transliterated", substring = true).assertExists()
     }
+    @Test fun `a finger that stops the way to another tab decides`() {
+        val s = HomeUiState(false, series + AudioSeries("m", "Album", artistId = "a", artistName = "A", kind = SeriesKind.ALBUM)); var page by androidx.compose.runtime.mutableStateOf(HomePage.FOR_YOU)
+        rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { HomeContent(s, page, null, PlayerState(), HomeActions(open = { page = it })) } } }
+        rule.mainClock.autoAdvance = false; rule.onNode(hasText("Music") and isSelectable()).performClick(); rule.mainClock.advanceTimeBy(64); assertEquals(HomePage.MUSIC, page)
+        rule.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .1f, height * .3f), androidx.compose.ui.geometry.Offset(width * .95f, height * .3f), 100) }; rule.mainClock.autoAdvance = true; rule.waitForIdle(); assertEquals(HomePage.FOR_YOU, page)
+        rule.onNode(hasText("Music") and isSelectable()).performClick(); rule.waitForIdle(); assertEquals("the tab still works", HomePage.MUSIC, page); rule.onNode(hasText("Music") and isSelectable()).assertIsSelected()
+    }
 }

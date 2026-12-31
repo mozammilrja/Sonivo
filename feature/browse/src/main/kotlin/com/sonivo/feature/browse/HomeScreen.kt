@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,6 +46,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
+import kotlin.math.abs
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -236,6 +239,8 @@ fun HomeScreen(vm: HomeViewModel = hiltViewModel()) {
     HomeContent(s, page, language, playing, HomeActions(vm::open, vm::choose, vm::refresh, vm::pull, vm::resume, vm::play, { x -> vm.playSeries(x) { nav.message(res.getString(R.string.this_cant_be_played_right_now)) } }), video, vm.videoActions, refreshing)
 }
 
+private val passing = HomeVideoActions(active = false)
+
 internal fun greeting(hour: Int) = when (hour) { in 5..11 -> R.string.good_morning; in 12..16 -> R.string.good_afternoon; else -> R.string.good_evening }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -244,18 +249,27 @@ fun HomeContent(s: HomeUiState, page: HomePage, language: LanguageFilter?, playi
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     if (s.sourceConnected && s.series.isEmpty() && !s.online && s.downloads.isEmpty()) { FirstLaunchOffline(a.refresh); return }
-    val list = rememberLazyListState()
-    var shown by rememberSaveable { mutableStateOf(page.name + language) }
-    LaunchedEffect(page, language) { val now = page.name + language; if (shown != now) { shown = now; list.scrollToItem(0) } }
+    val pages = sections(s, page, video)
+    val pager = rememberPagerState(pages.indexOf(page)) { pages.size }
+    val open by rememberUpdatedState(page)
+    // A tap on a tab moves the pages; when only their number changed, everything stays in place.
+    var known by remember { mutableStateOf(pages) }
+    LaunchedEffect(page, pages) { val i = pages.indexOf(page); val moved = known != pages; known = pages; if (i != pager.currentPage) { if (moved || abs(i - pager.currentPage) > 2) pager.scrollToPage(i) else pager.animateScrollToPage(i) } }
+    // Whatever stands still in the end is open, also when a finger stopped the way to another tab.
+    LaunchedEffect(pages) { snapshotFlow { pager.settledPage to pager.isScrollInProgress }.drop(1).collect { (i, moving) -> if (!moving) pages.getOrNull(i)?.let { if (it != open) a.open(it) } } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.page, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             SText("sonivo", Modifier.weight(1f), Type.section)
             IconBtn(R.drawable.ic_search, stringResource(R.string.search), { nav.go(Route.SearchQuery()) })
             HeaderBadge { nav.go(Route.Settings) }
         }
-        val pages = sections(s, page, video)
-        Masthead(pages.map { it to stringResource(it.label) }, page, a.open)
-        PullToRefreshBox(refreshing, a.pull, Modifier.fillMaxSize().swipeSideways(onPrevious = { pages.getOrNull(pages.indexOf(page) - 1)?.let(a.open) }, onNext = { pages.getOrNull(pages.indexOf(page) + 1)?.let(a.open) })) { BoxWithConstraints {
+        Masthead(pages.map { it to stringResource(it.label) }, pages.getOrElse(pager.targetPage) { page }, a.open)
+        PullToRefreshBox(refreshing, a.pull, Modifier.fillMaxSize()) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { pages.getOrNull(it)?.name ?: it }) { at -> val page = pages.getOrNull(at) ?: return@HorizontalPager; BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Pages that only pass by don't ask YouTube for anything.
+            val va = if (page == open) va else passing
+            val list = rememberLazyListState()
+            var shown by rememberSaveable { mutableStateOf(language?.name) }
+            LaunchedEffect(language) { if (shown != language?.name) { shown = language?.name; list.scrollToItem(0) } }
             val tall = Modifier.fillMaxWidth().heightIn(min = maxHeight * .8f)
             // A new notice goes above the first item, where nobody at the top of the page would see it.
             LaunchedEffect(s.failed.isNotEmpty()) { if (s.failed.isNotEmpty() && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
@@ -291,7 +305,7 @@ fun HomeContent(s: HomeUiState, page: HomePage, language: LanguageFilter?, playi
                 }
                 if (s.sampleCatalog) item(key = "sample") { SText(stringResource(R.string.development_build_with_a_sample_catalogue_of), Modifier.padding(horizontal = Space.page, vertical = Space.lg), Type.label, c.textMuted) }
             }
-        } }
+        } } }
     }
 }
 

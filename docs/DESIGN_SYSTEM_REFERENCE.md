@@ -76,6 +76,7 @@ Lowest contrast, calculated from the values on background, deep, surface and rai
 | Row | `TrackRow`, `LibraryRow`, `VideoRow`, `ChartRow` |
 | Card | `SeriesCard`, `StationCard`, `PersonCard`, `VideoCard`, `TopicTile`, `CoverStory` |
 | Cover | `Artwork`, `SeriesCover`, `SeriesThumb`, `PersonThumb`, `VideoPicture`, `Stack` |
+| Gesture | `rememberSwipe` with `swipeSideways`, `pullToClose`, `pullUp` |
 | Progress | `SeekBars`, `Dial`, `PlayingBars`, `ProgressLine` |
 | State | `MessageState`, `Notice`, `ShelfProblem`, `PendingPage`, `HomeSkeleton`, `ListSkeleton` |
 | Rights | `SourceCredit`, `YouTubeConsent`, `YouTubeTerms` |

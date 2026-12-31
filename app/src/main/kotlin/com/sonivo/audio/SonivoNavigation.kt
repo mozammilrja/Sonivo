@@ -6,10 +6,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,13 +26,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -33,6 +44,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.sonivo.core.model.AudioTrack
 import com.sonivo.core.model.ProviderInfo
 import com.sonivo.core.ui.*
@@ -69,6 +83,8 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Tab.HOME) }
     fun has(routes: List<kotlin.reflect.KClass<out Route>>) = entry?.destination?.let { d -> routes.any { d.hasRoute(it) } } ?: true
 
+    /** When a page was last left, by a button or a finger. */
+    val leftAt = remember { LongArray(1) }
     val navigator = remember(controller) {
         object : Navigator {
             private var last: Route? = null
@@ -79,9 +95,8 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
                 last = route
                 controller.navigate(route)
             }
-            private var leftAt = 0L
             /** A double tap on "Save" or the arrow leaves one page, not two. */
-            override fun back() { val now = android.os.SystemClock.uptimeMillis(); if (now - leftAt < 300) return; leftAt = now; last = null; if (!controller.popBackStack()) controller.navigate(Route.Home) }
+            override fun back() { val now = android.os.SystemClock.uptimeMillis(); if (now - leftAt[0] < 300) return; leftAt[0] = now; last = null; if (!controller.popBackStack()) controller.navigate(Route.Home) }
             override fun trackOptions(track: AudioTrack) { options = track }
             override fun audioOutput() { output = true }
             override fun message(text: String, action: String?, onAction: () -> Unit) { message = Message(text, action, onAction) }
@@ -99,22 +114,29 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
     CompositionLocalProvider(LocalNavigator provides navigator, LocalProviders provides providers) {
         val c = Sonivo.colors
         val full = has(fullScreen)
-        // The keyboard covers the player bar and tabs, so pages only make room for the part of it that reaches further up.
-        var bar by remember { mutableIntStateOf(0) }
-        val covered = with(androidx.compose.ui.platform.LocalDensity.current) { (if (full) 0 else bar).toDp() }
+        // Every page keeps its own room for the bars, so nothing jumps while one page turns into another.
+        var mini by remember { mutableIntStateOf(0) }; var tabs by remember { mutableIntStateOf(0) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val edge = WindowInsets.navigationBars.getBottom(density)
+        val room = with(density) { Room((mini + tabs + edge).toDp(), (mini + edge).toDp()) }
+        val covered = if (full) 0.dp else if (has(settingsPages)) room.withoutTabs else room.withTabs
         Box(Modifier.fillMaxSize().background(c.background)) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).then(if (has(edgeToEdge)) Modifier else Modifier.statusBarsPadding()).then(if (full) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))).consumeWindowInsets(PaddingValues(bottom = covered))) {
-                    NavHost(controller, Route.Splash, enterTransition = { fadeIn(tween(150)) }, exitTransition = { fadeOut(tween(100)) }, popEnterTransition = { fadeIn(tween(150)) }, popExitTransition = { fadeOut(tween(100)) }) {
-                        graph(controller, navigator, { speed = true }, { timer = true })
-                    }
-                }
-                if (!full) {
-                    val hideTabs = has(settingsPages)
-                    Column(Modifier.onSizeChanged { bar = it.height }.background(c.deepBg).navigationBarsPadding()) {
-                        MiniPlayer()
-                        if (!hideTabs) BottomBar(tab) { t -> if (t == tab) controller.popToTab(t) else { tab = t; controller.openTab(t) } }
-                    }
+            // Below the pages: those over the whole screen slide across it. While one covers it, nobody can touch or hear it.
+            if (!has(listOf(Route.Splash::class, Route.Welcome::class))) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(c.deepBg).navigationBarsPadding().then(if (full) Modifier.clearAndSetSemantics { }.focusProperties { canFocus = false } else Modifier)) {
+                Box(Modifier.onSizeChanged { mini = it.height }) { MiniPlayer() }
+                // Under a page over the whole screen, the bars already belong to the one behind it.
+                val shown = if (full) controller.previousBackStackEntry else entry
+                AnimatedVisibility(shown?.destination?.let { d -> settingsPages.none { d.hasRoute(it) } } ?: true, enter = expandVertically(tween(200)), exit = shrinkVertically(tween(200))) { Box(Modifier.onSizeChanged { tabs = it.height }) { BottomBar(tab) { t -> if (t == tab) controller.popToTab(t) else { tab = t; controller.openTab(t) } } } }
+            }
+            CompositionLocalProvider(LocalRoom provides room, LocalPageDrag provides rememberPageDrag(controller, leftAt)) {
+                NavHost(controller, Route.Splash, enterTransition = { if (quiet()) fadeIn(tween(180)) else slideInHorizontally(tween(260, easing = sheetEasing)) { it / 6 } + fadeIn(tween(180)) },
+                    exitTransition = { if (targetState.over()) ExitTransition.KeepUntilTransitionsFinished else fadeOut(tween(180)) },
+                    popEnterTransition = { if (initialState.over()) EnterTransition.None else if (quiet()) fadeIn(tween(180)) else slideInHorizontally(tween(260, easing = sheetEasing)) { -it / 12 } + fadeIn(tween(180)) },
+                    popExitTransition = { if (quiet()) fadeOut(tween(180)) else scaleOut(tween(260, easing = sheetEasing), .9f) + slideOutHorizontally(tween(260, easing = sheetEasing)) { it / 5 } + fadeOut(tween(260)) },
+                    // While a finger leads: the page behind is there from the start. The player follows down, other pages give way to the side the finger comes from.
+                    predictivePopEnterTransition = { EnterTransition.None },
+                    predictivePopExitTransition = { side -> if (initialState.over()) slideOutVertically(tween(260, easing = LinearEasing)) { it } else slideOutHorizontally(tween(260, easing = LinearEasing)) { if (side == NavigationEvent.EDGE_RIGHT) -it else it } }) {
+                    graph(controller, navigator, { speed = true }, { timer = true })
                 }
             }
             // Nothing may be drawn over YouTube's player, which can reach the bottom of a low window.
@@ -127,6 +149,45 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
     }
 }
 
+/** What the player bar and the tabs cover at the bottom. */
+private class Room(val withTabs: androidx.compose.ui.unit.Dp, val withoutTabs: androidx.compose.ui.unit.Dp)
+private val LocalRoom = staticCompositionLocalOf { Room(0.dp, 0.dp) }
+
+/** Pages that rise over the others. */
+private val overlays = listOf(Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class)
+private fun NavBackStackEntry.over() = overlays.any { destination.hasRoute(it) }
+/** From one tab to another, and after the start, nothing has a direction. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.quiet() = listOf(initialState, targetState).let { l -> l.all { e -> Tab.entries.any { e.destination.hasRoute(it.route::class) } } || l.any { it.destination.hasRoute(Route.Splash::class) || it.destination.hasRoute(Route.Welcome::class) } }
+
+private inline fun <reified R : Route> NavGraphBuilder.page(noinline enter: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = null, noinline popExit: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = null, noinline content: @Composable (NavBackStackEntry) -> Unit) =
+    composable<R>(enterTransition = enter, popExitTransition = popExit) { e -> Frame(R::class) { content(e) } }
+
+@Composable
+private fun Frame(route: kotlin.reflect.KClass<out Route>, content: @Composable () -> Unit) {
+    val bottom = when (route) { in fullScreen -> 0.dp; in settingsPages -> LocalRoom.current.withoutTabs; else -> LocalRoom.current.withTabs }
+    // The keyboard covers the bars, so pages only make room for the part of it that reaches further up.
+    // Pages over the whole screen also keep touches from what lies below them.
+    Box(Modifier.fillMaxSize().padding(bottom = bottom).background(Sonivo.colors.background).then(if (route in fullScreen) Modifier.pointerInput(Unit) { } else Modifier).then(if (route in edgeToEdge) Modifier else Modifier.statusBarsPadding()).then(if (route in fullScreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))).consumeWindowInsets(PaddingValues(bottom = bottom))) { content() }
+}
+
+/** A finger on the player speaks the same language as Android's back gesture: the page follows, and the one behind it is already there. */
+@Composable
+private fun rememberPageDrag(controller: NavHostController, leftAt: LongArray): PageDrag? {
+    val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher ?: return null
+    val input = remember(dispatcher) { DirectNavigationEventInput() }
+    DisposableEffect(dispatcher) { dispatcher.addInput(input); onDispose { dispatcher.removeInput(input) } }
+    return remember(input) { object : PageDrag {
+        override fun start(): Boolean {
+            // A player that is already on its way out can't be pulled again; and a video must not start underneath it.
+            val below = controller.previousBackStackEntry
+            if (controller.currentBackStackEntry?.over() != true || below == null || below.destination.hasRoute(Route.Video::class) || android.os.SystemClock.uptimeMillis() - leftAt[0] < 300) return false
+            input.backStarted(NavigationEvent(NavigationEvent.EDGE_NONE, 0f)); return true
+        }
+        override fun move(part: Float) = input.backProgressed(NavigationEvent(NavigationEvent.EDGE_NONE, part.coerceIn(0f, 1f)))
+        override fun cancel() = input.backCancelled()
+        override fun finish() { leftAt[0] = android.os.SystemClock.uptimeMillis(); input.backCompleted() }
+    } }
+}
 private fun NavHostController.toHome() { navigate(Route.Home) { popUpTo(graph.id) { inclusive = true } }; graph.setStartDestination<Route.Home>() }
 
 /** Each tab keeps its own back stack. */
@@ -134,48 +195,48 @@ private fun NavHostController.openTab(t: Tab) = navigate(t.route) { popUpTo<Rout
 private fun NavHostController.popToTab(t: Tab) { if (!popBackStack(t.route, false)) openTab(t) }
 
 private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator, onSpeed: () -> Unit, onTimer: () -> Unit) {
-    composable<Route.Splash> { SplashScreen({ welcome -> if (welcome) controller.navigate(Route.Welcome) { popUpTo(Route.Splash) { inclusive = true } } else controller.toHome() }) }
-    composable<Route.Welcome> { WelcomeScreen({ controller.toHome() }) }
-    composable<Route.Home> { HomeScreen() }
-    composable<Route.Search> { SearchLandingScreen() }
-    composable<Route.SearchQuery> { SearchScreen(it.toRoute<Route.SearchQuery>().initial) }
-    composable<Route.BrowseAll> { BrowseAllScreen() }
-    composable<Route.Category> { CategoryScreen(it.toRoute<Route.Category>().id) }
-    composable<Route.Series> { SeriesScreen(it.toRoute<Route.Series>().id) }
-    composable<Route.Artist> { ArtistScreen(it.toRoute<Route.Artist>().id) }
-    composable<Route.Related> { RelatedScreen(it.toRoute<Route.Related>().trackId) }
+    page<Route.Splash> { SplashScreen({ welcome -> if (welcome) controller.navigate(Route.Welcome) { popUpTo(Route.Splash) { inclusive = true } } else controller.toHome() }) }
+    page<Route.Welcome> { WelcomeScreen({ controller.toHome() }) }
+    page<Route.Home> { HomeScreen() }
+    page<Route.Search> { SearchLandingScreen() }
+    page<Route.SearchQuery> { SearchScreen(it.toRoute<Route.SearchQuery>().initial) }
+    page<Route.BrowseAll> { BrowseAllScreen() }
+    page<Route.Category> { CategoryScreen(it.toRoute<Route.Category>().id) }
+    page<Route.Series> { SeriesScreen(it.toRoute<Route.Series>().id) }
+    page<Route.Artist> { ArtistScreen(it.toRoute<Route.Artist>().id) }
+    page<Route.Related> { RelatedScreen(it.toRoute<Route.Related>().trackId) }
     val rise: EnterTransition = slideInVertically(tween(260, easing = sheetEasing)) { it }
     val sink: ExitTransition = slideOutVertically(tween(260, easing = sheetEasing)) { it }
-    composable<Route.NowPlaying>(enterTransition = { rise }, popExitTransition = { sink }) { NowPlayingScreen(onSpeed = onSpeed, onTimer = onTimer) }
-    composable<Route.Queue>(enterTransition = { rise }, popExitTransition = { sink }) { QueueScreen() }
-    composable<Route.Transcript>(enterTransition = { rise }, popExitTransition = { sink }) { TranscriptScreen(onSpeed = onSpeed) }
-    composable<Route.Video> { VideoScreen(it.toRoute<Route.Video>().id) }
-    composable<Route.Channel> { ChannelScreen(it.toRoute<Route.Channel>().id) }
-    composable<Route.VideoPlaylist> { it.toRoute<Route.VideoPlaylist>().let { r -> VideoPlaylistScreen(r.id, r.title) } }
-    composable<Route.Videos> { VideosScreen(it.toRoute<Route.Videos>()) }
-    composable<Route.SavedVideos> { SavedVideosScreen() }
-    composable<Route.Library> { LibraryScreen() }
-    composable<Route.Liked> { LikedScreen() }
-    composable<Route.History> { HistoryScreen() }
-    composable<Route.Playlist> { it.toRoute<Route.Playlist>().let { r -> PlaylistScreen(r.id, r.justCreated) } }
-    composable<Route.CreatePlaylist> { CreatePlaylistScreen(it.toRoute<Route.CreatePlaylist>().trackId, { id -> controller.navigate(Route.Playlist(id, true)) { popUpTo<Route.CreatePlaylist> { inclusive = true } } }) }
-    composable<Route.AddToPlaylist> { AddToPlaylistScreen(it.toRoute<Route.AddToPlaylist>().trackId) }
-    composable<Route.EditPlaylist> { EditPlaylistScreen(it.toRoute<Route.EditPlaylist>().id) }
-    composable<Route.Downloads> { DownloadsScreen() }
-    composable<Route.ActiveDownloads> { ActiveDownloadsScreen() }
-    composable<Route.Settings> { SettingsScreen(DeveloperTools.available) }
-    composable<Route.Appearance> { AppearanceScreen() }
-    composable<Route.PlaybackSettings> { PlaybackSettingsScreen(onSpeed) }
-    composable<Route.Equalizer> { EqualizerScreen() }
-    composable<Route.Sources> { val context = androidx.compose.ui.platform.LocalContext.current; SourcesScreen({ clearPlayerData(context) }) }
-    composable<Route.Storage> { StorageScreen() }
-    composable<Route.Privacy> { val context = androidx.compose.ui.platform.LocalContext.current; PrivacyScreen({ clearPlayerData(context) }) }
-    composable<Route.Artists> { ArtistsScreen() }
-    composable<Route.About> { AboutScreen(BuildConfig.VERSION_NAME) }
-    composable<Route.Licenses> { LicensesScreen() }
-    composable<Route.Terms> { TermsScreen() }
-    composable<Route.Developer> { DeveloperTools.Screen() }
-    composable<Route.Diagnostics> { DiagnosticsScreen() }
+    page<Route.NowPlaying>({ rise }, { sink }) { NowPlayingScreen(onSpeed = onSpeed, onTimer = onTimer) }
+    page<Route.Queue>({ rise }, { sink }) { QueueScreen() }
+    page<Route.Transcript>({ rise }, { sink }) { TranscriptScreen(onSpeed = onSpeed) }
+    page<Route.Video> { VideoScreen(it.toRoute<Route.Video>().id) }
+    page<Route.Channel> { ChannelScreen(it.toRoute<Route.Channel>().id) }
+    page<Route.VideoPlaylist> { it.toRoute<Route.VideoPlaylist>().let { r -> VideoPlaylistScreen(r.id, r.title) } }
+    page<Route.Videos> { VideosScreen(it.toRoute<Route.Videos>()) }
+    page<Route.SavedVideos> { SavedVideosScreen() }
+    page<Route.Library> { LibraryScreen() }
+    page<Route.Liked> { LikedScreen() }
+    page<Route.History> { HistoryScreen() }
+    page<Route.Playlist> { it.toRoute<Route.Playlist>().let { r -> PlaylistScreen(r.id, r.justCreated) } }
+    page<Route.CreatePlaylist> { CreatePlaylistScreen(it.toRoute<Route.CreatePlaylist>().trackId, { id -> controller.navigate(Route.Playlist(id, true)) { popUpTo<Route.CreatePlaylist> { inclusive = true } } }) }
+    page<Route.AddToPlaylist> { AddToPlaylistScreen(it.toRoute<Route.AddToPlaylist>().trackId) }
+    page<Route.EditPlaylist> { EditPlaylistScreen(it.toRoute<Route.EditPlaylist>().id) }
+    page<Route.Downloads> { DownloadsScreen() }
+    page<Route.ActiveDownloads> { ActiveDownloadsScreen() }
+    page<Route.Settings> { SettingsScreen(DeveloperTools.available) }
+    page<Route.Appearance> { AppearanceScreen() }
+    page<Route.PlaybackSettings> { PlaybackSettingsScreen(onSpeed) }
+    page<Route.Equalizer> { EqualizerScreen() }
+    page<Route.Sources> { val context = androidx.compose.ui.platform.LocalContext.current; SourcesScreen({ clearPlayerData(context) }) }
+    page<Route.Storage> { StorageScreen() }
+    page<Route.Privacy> { val context = androidx.compose.ui.platform.LocalContext.current; PrivacyScreen({ clearPlayerData(context) }) }
+    page<Route.Artists> { ArtistsScreen() }
+    page<Route.About> { AboutScreen(BuildConfig.VERSION_NAME) }
+    page<Route.Licenses> { LicensesScreen() }
+    page<Route.Terms> { TermsScreen() }
+    page<Route.Developer> { DeveloperTools.Screen() }
+    page<Route.Diagnostics> { DiagnosticsScreen() }
 }
 
 @Composable

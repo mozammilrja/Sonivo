@@ -123,8 +123,15 @@ class JourneyTest {
     /** Reported by the owner: gestures did nothing. */
     @Test fun gesturesInPlayerAndHome() {
         val t = runBlocking { app.catalog().ensureTracks("bamboo-silence").getOrThrow(); app.catalog().tracks("bamboo-silence").first() }; onMain { app.player().play(t, 1, "Bamboo Silence") }; until("plays") { state.isPlaying }
-        rule.go(Route.NowPlaying); rule.onNodeWithTag("player_cover").performTouchInput { swipeLeft() }; until("next track") { state.current?.id == t[2].id }; rule.onNodeWithTag("player_cover").performTouchInput { swipeRight() }; until("previous track") { state.current?.id == t[1].id }
+        rule.go(Route.NowPlaying); rule.onNodeWithTag("player_cover").performTouchInput { swipeLeft() }; rule.waitForIdle(); until("next track") { state.current?.id == t[2].id }; rule.onNodeWithTag("player_cover").performTouchInput { swipeRight() }; rule.waitForIdle(); until("previous track") { state.current?.id == t[1].id }
+        // Pulled down a little, the page behind shows; let go, the player returns.
+        rule.onNodeWithTag("player_cover").performTouchInput { down(center); repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(0f, 40f), 30) } }; shot("g01_pulled"); rule.onNodeWithTag("player_cover").performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f, -180f), 200); up() }; rule.waitForIdle(); rule.onNodeWithTag("player_cover").assertIsDisplayed()
+        rule.onNodeWithTag("player_cover").performTouchInput { down(center); repeat(5) { moveBy(androidx.compose.ui.geometry.Offset(-60f, 0f), 30) } }; shot("g02_cover"); rule.onNodeWithTag("player_cover").performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(280f, 0f), 300); up() }; rule.waitForIdle(); assertEquals(t[1].id, state.current?.id)
         rule.onNodeWithTag("player_cover").performTouchInput { swipeDown() }; rule.waitFor(hasTestTag("mini_player")); rule.onNodeWithTag("mini_player").performTouchInput { swipeUp(startY = bottom, endY = bottom - 400f) }; rule.waitFor(hasTestTag("player_cover")); device.pressBack()
+        // The bars below a page over the whole screen feel nothing: a tap between two buttons of the queue stays in the queue.
+        rule.go(Route.Queue); rule.waitFor(hasText("Now playing")); val d = device; for (x in listOf(.17f, .34f, .66f, .83f)) { d.click((d.displayWidth * x).toInt(), (d.displayHeight * .945f).toInt()); rule.waitForIdle() }; rule.onNodeWithText("Now playing").assertIsDisplayed()
+        // A flick on a player that is leaving doesn't take another page with it, and "back" still works.
+        rule.go(Route.Library); rule.go(Route.Liked); rule.go(Route.NowPlaying); rule.onNodeWithTag("player_cover").performTouchInput { swipeDown(durationMillis = 120) }; d.swipe(d.displayWidth / 2, d.displayHeight / 2, d.displayWidth / 2, d.displayHeight * 3 / 4, 8); rule.waitForIdle(); Thread.sleep(500); rule.onNodeWithTag("player_cover").assertDoesNotExist(); assertTrue(rule.texts().contains("Liked")); device.pressBack(); rule.waitFor(hasTestTag("library"))
         rule.home(); rule.onNodeWithTag("home").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .8f, height * .15f), androidx.compose.ui.geometry.Offset(width * .2f, height * .15f), 200) }; rule.waitForIdle(); rule.onNode(hasText("Music") and isSelectable()).assertIsSelected()
     }
 }
