@@ -80,4 +80,4 @@ Enter a feed address there whose publisher agrees. **Risk:** an app that starts 
 | Support e-mail | *Missing: owner* | |
 | Release notes | `changelogs/4.txt` | 500 |
 
-Texts and pictures are in `fastlane/metadata/android/en-US/`. The pictures (1080 × 1920) show demo podcasts made for them: own covers, texts and tones. **Missing:** a 1024 × 500 feature graphic (PNG without transparency or JPEG), once the logo is confirmed; a support e-mail address; the category (suggestion: Music & Audio).
+Texts and pictures are in `fastlane/metadata/android/en-US/`. The pictures (1080 × 2424, accepted; Google prefers 1080 × 1920 for recommendations) show demo podcasts made for them: own covers, texts and tones. **Missing:** a 1024 × 500 feature graphic (PNG without transparency or JPEG), once the logo is confirmed; a support e-mail address; the category (suggestion: Music & Audio).
