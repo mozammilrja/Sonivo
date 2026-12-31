@@ -16,7 +16,7 @@ data class ProviderInfo(
 )
 
 /** What is missing before a source may be used. */
-enum class Need(val label: String) { API_KEY("Needs an API key"), REGISTRATION("Needs registration"), PERMISSION("Needs permission"), LICENCE("Needs a licence") }
+enum class Need { API_KEY, REGISTRATION, PERMISSION, LICENCE }
 
 sealed interface ProviderAccess {
     data object Ready : ProviderAccess
@@ -24,7 +24,7 @@ sealed interface ProviderAccess {
     data class Blocked(val reason: String, val need: Need = Need.PERMISSION) : ProviderAccess
 }
 
-enum class AudioType(val label: String) { ALL("All audio"), SPOKEN("Spoken"), MUSIC("Music"), RADIO("Radio") }
+enum class AudioType { ALL, SPOKEN, MUSIC, RADIO }
 
 data class SearchRequest(val query: String, val type: AudioType = AudioType.ALL, val language: ContentLanguage? = null, val page: Int = 0)
 

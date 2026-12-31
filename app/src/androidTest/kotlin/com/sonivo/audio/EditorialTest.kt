@@ -20,7 +20,7 @@ class EditorialTest {
     private fun settings() = runBlocking { app.settings().settings.first() }
 
     @Test fun welcomeRemembersTheLanguages() {
-        rule.go(Route.Welcome); rule.waitFor(hasText("Choose what you listen to")); rule.onNodeWithText("Hindi").performClick(); rule.onNodeWithTag("welcome").performScrollToNode(hasText("Bhojpuri")); rule.onNodeWithText("Bhojpuri").performClick(); shot("e01_welcome")
+        rule.go(Route.Welcome); rule.waitFor(hasText("Choose your languages")); rule.onNodeWithText("Hindi").performClick(); rule.onNodeWithTag("welcome").performScrollToNode(hasText("Bhojpuri")); rule.onNodeWithText("Bhojpuri").performClick(); shot("e01_welcome")
         rule.onNodeWithText("Continue").performClick(); rule.waitFor(hasTestTag("home")); until("saved") { settings().languages == setOf("HINDI", "BHOJPURI") && settings().welcomed }
         rule.go(Route.Appearance); rule.onAllNodesWithText("Tamil").onFirst().performScrollTo().performClick(); until("added") { "TAMIL" in settings().languages }
     }
@@ -77,7 +77,7 @@ class EditorialTest {
         device.executeShellCommand("settings put system font_scale 2.0"); Thread.sleep(2_500)
         try {
             val t = runBlocking { app.catalog().ensureTracks("bamboo-silence").getOrThrow(); app.catalog().tracks("bamboo-silence").first() }; onMain { app.player().play(t, 0, "Bamboo Silence") }; until("plays") { app.player().state.value.isPlaying }
-            rule.go(Route.NowPlaying); rule.waitFor(hasTestTag("play_pause")); rule.onNodeWithTag("play_pause").performScrollTo().assertIsDisplayed(); shot("e08_large_player"); rule.go(Route.Home); rule.waitFor(hasTestTag("cover")); shot("e09_large_home"); rule.go(Route.Library); rule.waitFor(hasText("Your Library")); shot("e10_large_library")
+            rule.go(Route.NowPlaying); rule.waitFor(hasTestTag("play_pause")); rule.onNodeWithTag("play_pause").performScrollTo().assertIsDisplayed(); shot("e08_large_player"); rule.go(Route.Home); rule.waitFor(hasTestTag("cover")); shot("e09_large_home"); rule.go(Route.Library); rule.waitFor(hasText("Library")); shot("e10_large_library")
         } finally { device.executeShellCommand("settings put system font_scale 1.0"); onMain { if (app.player().state.value.isPlaying) app.player().togglePlay() }; Thread.sleep(1_500) }
     }
 }

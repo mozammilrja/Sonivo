@@ -1,5 +1,7 @@
 package com.sonivo.feature.video
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -77,11 +79,11 @@ fun VideoScreen(id: String, vm: VideoViewModel = hiltViewModel<VideoViewModel, V
 }
 
 /** Messages for the error numbers of the IFrame Player API. */
-fun playerError(code: Int): Pair<String, String> = when (code) {
-    100 -> "No longer available" to "The video was removed or made private."
-    101, 150 -> "Only on YouTube" to "The owner doesn't allow this video in other apps."
-    153 -> "The player didn't start" to "YouTube couldn't recognise the app."
-    else -> "This video can't be played here" to "YouTube's player reported a problem (number $code)."
+fun playerError(code: Int): Pair<Int, Int> = when (code) {
+    100 -> R.string.no_longer_available to R.string.the_video_was_removed_or_made_private
+    101, 150 -> R.string.only_on_youtube to R.string.the_owner_doesnt_allow_this_video_in
+    153 -> R.string.the_player_didnt_start to R.string.youtube_couldnt_recognise_the_app
+    else -> R.string.this_video_cant_be_played_here to R.string.youtubes_player_reported_a_problem_number
 }
 
 typealias PlayerSlot = @Composable (startSeconds: Int, onReport: (PlayerReport) -> Unit, onGone: () -> Unit, modifier: Modifier) -> Unit
@@ -91,6 +93,7 @@ fun VideoContent(id: String, u: VideoUi, saved: Boolean, onRetry: () -> Unit, on
     val nav = LocalNavigator.current
     val open = rememberOpenWeb()
     val c = Sonivo.colors
+    val res = LocalResources.current
     var report by remember { mutableStateOf(PlayerReport()) }
     var seconds by rememberSaveable { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -104,41 +107,41 @@ fun VideoContent(id: String, u: VideoUi, saved: Boolean, onRetry: () -> Unit, on
         val tooSmall = maxWidth < 200.dp || maxHeight < 200.dp
         val height = if (sideways) maxHeight else maxOf(minOf(maxWidth * 9 / 16, maxHeight * .6f), 200.dp)
         Column(Modifier.fillMaxSize()) {
-            if (!sideways) IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(horizontal = Space.sm, vertical = Space.xs))
+            if (!sideways) IconBtn(R.drawable.ic_arrow_back, stringResource(R.string.back), nav::back, Modifier.padding(horizontal = Space.sm, vertical = Space.xs))
             Box(Modifier.fillMaxWidth().height(height).background(Color.Black).testTag("video_player")) {
                 when {
                     u.loading -> androidx.compose.material3.CircularProgressIndicator(Modifier.align(Alignment.Center), c.primary)
-                    v == null -> Blocked("Can't open this video", (u.problem ?: VideoProblem.UNEXPECTED).message, id, onRetry)
-                    u.obstacle != null -> Blocked(u.obstacle.title, u.obstacle.message, id, null)
-                    !YouTubePage.isId(id) -> Blocked("Can't open this video", VideoProblem.NOT_FOUND.message, id, null)
-                    tooSmall -> Blocked("Window too small", "Make Sonivo's window larger to watch.", id, null)
-                    !usable -> Blocked("Can't load the player", "Android System WebView is missing or switched off.", id, ::again)
-                    crashed -> Blocked("The player stopped", "Android ended it, probably because memory was short.", id, ::again)
-                    report.failedToLoad -> Blocked("Can't load the player", VideoProblem.NETWORK.message, id, ::again)
-                    report.error != 0 -> playerError(report.error).let { (t, m) -> Blocked(t, m, id, ::again) }
+                    v == null -> Blocked(stringResource(R.string.cant_open_this_video), stringResource((u.problem ?: VideoProblem.UNEXPECTED).message), id, onRetry)
+                    u.obstacle != null -> Blocked(stringResource(u.obstacle.title), stringResource(u.obstacle.message), id, null)
+                    !YouTubePage.isId(id) -> Blocked(stringResource(R.string.cant_open_this_video), stringResource(VideoProblem.NOT_FOUND.message), id, null)
+                    tooSmall -> Blocked(stringResource(R.string.window_too_small), stringResource(R.string.make_sonivos_window_larger_to_watch), id, null)
+                    !usable -> Blocked(stringResource(R.string.cant_load_the_player), stringResource(R.string.android_system_webview_is_missing_or_switched), id, ::again)
+                    crashed -> Blocked(stringResource(R.string.the_player_stopped), stringResource(R.string.android_ended_it_probably_because_memory_was), id, ::again)
+                    report.failedToLoad -> Blocked(stringResource(R.string.cant_load_the_player), stringResource(VideoProblem.NETWORK.message), id, ::again)
+                    report.error != 0 -> playerError(report.error).let { (t, m) -> Blocked(stringResource(t), stringResource(m, report.error), id, ::again) }
                     else -> key(attempt) { player(seconds, { r -> report = r; if (r.seconds > 0) seconds = r.seconds }, { crashed = true }, Modifier.fillMaxSize()) }
                 }
             }
             if (v != null && !sideways) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
                 SText(v.title, Modifier.padding(horizontal = Space.page).padding(top = Space.md).semantics { heading() }, Type.section)
-                SText(listOf(v.date(), v.length(), if (v.madeForKids) "Made for kids" else "").filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, c.textSecondary)
+                SText(listOf(v.date(), v.length(), if (v.madeForKids) stringResource(R.string.made_for_kids) else "").filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, c.textSecondary)
                 Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Channel(v.channelId)) }.padding(horizontal = Space.page, vertical = Space.s12), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
                     Artwork(null, Modifier.size(44.dp), CircleShape, name = v.channelTitle)
-                    Column(Modifier.weight(1f)) { SText(v.channelTitle, weight = FontWeight.SemiBold, maxLines = 1); SText("YouTube channel", style = Type.label, color = c.textSecondary) }
+                    Column(Modifier.weight(1f)) { SText(v.channelTitle, weight = FontWeight.SemiBold, maxLines = 1); SText(stringResource(R.string.youtube_channel), style = Type.label, color = c.textSecondary) }
                     Chevron()
                 }
                 val share = rememberShare()
                 FlowRow(Modifier.padding(horizontal = Space.page), Arrangement.spacedBy(Space.sm), Arrangement.spacedBy(Space.sm)) {
-                    Pill(if (saved) "Saved" else "Save video", { onSave(!saved); nav.message(if (saved) "Removed from Saved Videos" else "Added to Saved Videos") }, style = PillStyle.OUTLINE, padding = Space.md)
-                    Pill("Share", { share(YouTubeLinks.watch(id)) }, style = PillStyle.OUTLINE, padding = Space.md)
-                    Pill("Open in YouTube", { open(YouTubeLinks.watch(id)) }, style = PillStyle.OUTLINE, padding = Space.md)
+                    Pill(if (saved) stringResource(R.string.saved) else stringResource(R.string.save_video), { onSave(!saved); nav.message(res.getString(if (saved) R.string.removed_from_saved_videos else R.string.added_to_saved_videos)) }, style = PillStyle.OUTLINE, padding = Space.md)
+                    Pill(stringResource(R.string.share), { share(YouTubeLinks.watch(id)) }, style = PillStyle.OUTLINE, padding = Space.md)
+                    Pill(stringResource(R.string.open_in_youtube), { open(YouTubeLinks.watch(id)) }, style = PillStyle.OUTLINE, padding = Space.md)
                 }
                 val ideas = remember(v) { suggestions(v) }
                 if (ideas.isNotEmpty()) {
-                    SectionTitle("Search for more", Modifier.padding(top = Space.xl, bottom = Space.xs))
+                    SectionTitle(stringResource(R.string.search_for_more), Modifier.padding(top = Space.xl, bottom = Space.xs))
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.page), Arrangement.spacedBy(Space.sm)) { ideas.forEach { t -> Tag(t) { nav.go(Route.SearchQuery(t)) } } }
                 }
-                SText("Source: YouTube · Video ID $id. The video belongs to its owner and plays in YouTube's player. It stops when you leave this page or the app.", Modifier.padding(Space.page), Type.label, c.textMuted)
+                SText(stringResource(R.string.source_youtube_video_id_the_video_belongs, id), Modifier.padding(Space.page), Type.label, c.textMuted)
             }
         }
     }
@@ -152,9 +155,9 @@ fun suggestions(v: Video): List<String> = (v.title.replace(Regex("[(\\[][^)\\]]*
 private fun Blocked(title: String, message: String, id: String, onRetry: (() -> Unit)?) {
     val open = rememberOpenWeb()
     Column(Modifier.fillMaxSize().padding(horizontal = Space.page).verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
-        SText(title, style = Type.titleMd, color = Color.White, weight = FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.Center)
-        SText(message, Modifier.padding(top = Space.xs), Type.label, Color(0xFFB3B3B3), align = androidx.compose.ui.text.style.TextAlign.Center)
-        Row { if (onRetry != null) TextAction("Try again", onRetry, color = DarkColors.primary); if (YouTubePage.isId(id)) TextAction("Open in YouTube", { open(YouTubeLinks.watch(id)) }, color = DarkColors.primary) }
+        SText(title, style = Type.titleMd, color = DarkColors.textPrimary, weight = FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.Center)
+        SText(message, Modifier.padding(top = Space.xs), Type.label, DarkColors.textSecondary, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Row { if (onRetry != null) TextAction(stringResource(R.string.try_again), onRetry, color = DarkColors.primary); if (YouTubePage.isId(id)) TextAction(stringResource(R.string.open_in_youtube), { open(YouTubeLinks.watch(id)) }, color = DarkColors.primary) }
     }
 }
 
@@ -184,15 +187,15 @@ abstract class PagedVideos(protected val videos: VideoRepository) : ViewModel() 
 @Composable
 private fun PagedList(l: ListUi, region: String, empty: String, onMore: () -> Unit, onRetry: () -> Unit, header: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {}, footer: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {}) {
     val nav = LocalNavigator.current
-    LazyColumn(Modifier.fillMaxSize().testTag("video_list"), contentPadding = PaddingValues(bottom = Space.lg)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("video_list"), contentPadding = PaddingValues(bottom = Space.xl)) {
         header()
         items(l.videos, { it.id }) { v -> VideoRow(v, { nav.go(Route.Video(v.id)) }, region) }
         when {
             l.loading -> item { ListSkeleton() }
             l.problem != null -> item { Spacer(Modifier.height(Space.sm)); ShelfProblem(l.problem, { if (l.videos.isEmpty()) onRetry() else onMore() }) }
-            l.videos.isEmpty() && l.next == null -> item { SText(empty, Modifier.padding(Space.lg), color = Sonivo.colors.textSecondary) }
+            l.videos.isEmpty() && l.next == null -> item { SText(empty, Modifier.padding(Space.page), color = Sonivo.colors.textSecondary) }
         }
-        if (l.next != null && !l.loading && l.problem == null) item(key = "more") { Box(Modifier.fillMaxWidth().padding(horizontal = Space.page, vertical = Space.md)) { Pill(if (l.more) "Loading…" else "Show more", onMore, style = PillStyle.OUTLINE, enabled = !l.more) } }
+        if (l.next != null && !l.loading && l.problem == null) item(key = "more") { Box(Modifier.fillMaxWidth().padding(horizontal = Space.page, vertical = Space.md)) { Pill(if (l.more) stringResource(R.string.loading_2) else stringResource(R.string.show_more), onMore, style = PillStyle.OUTLINE, enabled = !l.more) } }
         footer()
     }
 }
@@ -217,8 +220,8 @@ fun VideosScreen(what: Route.Videos, vm: VideosViewModel = hiltViewModel<VideosV
     val nav = LocalNavigator.current
     Column(Modifier.fillMaxSize()) {
         TopBar(what.title, nav::back)
-        PagedList(l, vm.region, "No videos here at the moment.", vm::more, vm::reload, { item { SText("Videos from YouTube", Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } }) {
-            vm.further?.let { q -> if (!l.loading) item { Box(Modifier.fillMaxWidth().padding(horizontal = Space.page, vertical = Space.md)) { Pill("Search YouTube for more", { nav.go(Route.Videos(what.title, q)) }, style = PillStyle.OUTLINE) } } }
+        PagedList(l, vm.region, stringResource(R.string.no_videos_here_at_the_moment), vm::more, vm::reload, { item { SText(stringResource(R.string.videos_from_youtube), Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } }) {
+            vm.further?.let { q -> if (!l.loading) item { Box(Modifier.fillMaxWidth().padding(horizontal = Space.page, vertical = Space.md)) { Pill(stringResource(R.string.search_youtube_for_more), { nav.go(Route.Videos(what.title, q)) }, style = PillStyle.OUTLINE) } } }
         }
     }
 }
@@ -246,22 +249,22 @@ fun ChannelScreen(id: String, vm: ChannelViewModel = hiltViewModel<ChannelViewMo
     val open = rememberOpenWeb()
     val c = Sonivo.colors
     Column(Modifier.fillMaxSize()) {
-        IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(horizontal = Space.sm, vertical = Space.xs))
-        PagedList(l, vm.region, "This channel has no public videos.", vm::more, vm::reload, {
+        IconBtn(R.drawable.ic_arrow_back, stringResource(R.string.back), nav::back, Modifier.padding(horizontal = Space.sm, vertical = Space.xs))
+        PagedList(l, vm.region, stringResource(R.string.this_channel_has_no_public_videos), vm::more, vm::reload, {
             channel?.let { ch ->
                 item {
                     Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.md), Arrangement.spacedBy(Space.md), Alignment.CenterVertically) {
                         Artwork(ch.thumbnailUrl, Modifier.size(96.dp), CircleShape, name = ch.title)
-                        Column(Modifier.weight(1f)) { SText(ch.title, Modifier.semantics { heading() }, Type.headline, maxLines = 3); SText("YouTube channel", style = Type.label, color = c.textSecondary); TextAction("Open in YouTube", { open(YouTubeLinks.channel(id)) }, Modifier.offset(x = -Space.sm), c.primary) }
+                        Column(Modifier.weight(1f)) { SText(ch.title, Modifier.semantics { heading() }, Type.headline, maxLines = 3); SText(stringResource(R.string.youtube_channel), style = Type.label, color = c.textSecondary); TextAction(stringResource(R.string.open_in_youtube), { open(YouTubeLinks.channel(id)) }, Modifier.offset(x = -Space.sm), c.primary) }
                     }
                     if (ch.description.isNotBlank()) SText(ch.description, Modifier.padding(horizontal = Space.page).padding(bottom = Space.sm), Type.label, c.textSecondary, maxLines = 3)
                 }
             }
             if (playlists.isNotEmpty()) item {
-                SectionTitle("Playlists", Modifier.padding(vertical = Space.sm))
-                LazyRow(contentPadding = PaddingValues(horizontal = Space.page), horizontalArrangement = Arrangement.spacedBy(Space.s12)) { items(playlists, { it.id }) { p -> VideoListCard(p, { nav.go(Route.VideoPlaylist(p.id, p.title)) }) } }
+                SectionTitle(stringResource(R.string.playlists), Modifier.padding(vertical = Space.sm))
+                LazyRow(contentPadding = PaddingValues(horizontal = Space.page), horizontalArrangement = Arrangement.spacedBy(Space.gap)) { items(playlists, { it.id }) { p -> VideoListCard(p, { nav.go(Route.VideoPlaylist(p.id, p.title)) }) } }
             }
-            if (l.videos.isNotEmpty()) item { SectionTitle("Newest videos", Modifier.padding(top = Space.lg, bottom = Space.xs)) }
+            if (l.videos.isNotEmpty()) item { SectionTitle(stringResource(R.string.newest_videos), Modifier.padding(top = Space.xl, bottom = Space.xs)) }
         })
     }
 }
@@ -279,8 +282,8 @@ fun VideoPlaylistScreen(id: String, title: String, vm: VideoPlaylistViewModel = 
     val nav = LocalNavigator.current
     val open = rememberOpenWeb()
     Column(Modifier.fillMaxSize()) {
-        TopBar(title, nav::back, { IconBtn(R.drawable.ic_open_in_new, "Open in YouTube", { open(YouTubeLinks.playlist(id)) }, size = 20.dp) })
-        PagedList(l, vm.region, "This playlist has no public videos.", vm::more, vm::reload, { item { SText("Playlist from YouTube", Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } })
+        TopBar(title, nav::back, { IconBtn(R.drawable.ic_open_in_new, stringResource(R.string.open_in_youtube), { open(YouTubeLinks.playlist(id)) }, size = Sizing.icon) })
+        PagedList(l, vm.region, stringResource(R.string.this_playlist_has_no_public_videos), vm::more, vm::reload, { item { SText(stringResource(R.string.playlist_from_youtube), Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textSecondary) } })
     }
 }
 
@@ -301,17 +304,18 @@ fun SavedVideosScreen(vm: SavedVideosViewModel = hiltViewModel()) {
     val problem by vm.problem.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
     val c = Sonivo.colors
+    val res = LocalResources.current
     Column(Modifier.fillMaxSize()) {
-        TopBar("Saved Videos", nav::back)
+        TopBar(stringResource(R.string.saved_videos), nav::back)
         val l = saved
         if (l == null) ListSkeleton()
-        else if (l.isEmpty()) MessageState("No saved videos", "Save a video on its page to find it here. Videos stay on YouTube and can't be played offline.")
-        else LazyColumn(contentPadding = PaddingValues(bottom = Space.lg)) {
+        else if (l.isEmpty()) MessageState(stringResource(R.string.no_saved_videos), stringResource(R.string.save_a_video_on_its_page_to))
+        else LazyColumn(contentPadding = PaddingValues(bottom = Space.xl)) {
             problem?.let { p -> item { ShelfProblem(p, vm::refresh) } }
             items(l, { it.first }) { (id, v) ->
-                val remove = @Composable { IconBtn(R.drawable.ic_close, "Remove ${v?.title ?: "video"}", { vm.remove(id); nav.message("Removed from Saved Videos", "Undo") { vm.restore(id) } }, size = 20.dp, tint = c.textSecondary) }
+                val remove = @Composable { IconBtn(R.drawable.ic_close, stringResource(R.string.remove_2, v?.title ?: stringResource(R.string.this_video)), { vm.remove(id); nav.message(res.getString(R.string.removed_from_saved_videos), res.getString(R.string.undo)) { vm.restore(id) } }, size = Sizing.icon, tint = c.textSecondary) }
                 if (v != null) VideoRow(v, { nav.go(Route.Video(id)) }, vm.region, remove)
-                else Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Video(id)) }.padding(horizontal = Space.page, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText("Video $id"); SText("No details at the moment. It may have been removed from YouTube.", style = Type.label, color = c.textSecondary) }; remove() }
+                else Row(Modifier.fillMaxWidth().clickable { nav.go(Route.Video(id)) }.padding(horizontal = Space.page, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText(stringResource(R.string.video, id)); SText(stringResource(R.string.no_details_at_the_moment_it_may), style = Type.label, color = c.textSecondary) }; remove() }
             }
         }
     }

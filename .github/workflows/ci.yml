@@ -25,6 +25,8 @@ jobs:
           # Shows the reason on the run's page, also to visitors without a GitHub account.
           grep -A6 -E '^\* What went wrong|^e: ' gradle.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error title=Build failed::/'
           exit 1
+      - name: Texts only in the resources, one vocabulary
+        run: python3 -I scripts/check-texts.py
       - name: Test summary
         if: always()
         run: python3 -I scripts/test-summary.py

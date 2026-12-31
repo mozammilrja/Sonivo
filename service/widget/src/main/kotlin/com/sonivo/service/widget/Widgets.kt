@@ -79,23 +79,23 @@ abstract class PlayerWidget(private val large: Boolean) : GlanceAppWidget() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Cover(t?.artworkUrl, 56)
                 Column(GlanceModifier.defaultWeight().padding(horizontal = 10.dp)) {
-                    Text(if (s.now?.isPlaying == true) "NOW PLAYING" else "SONIVO", style = TextStyle(Marigold, 10.sp, FontWeight.Bold))
-                    Text(t?.numbered() ?: "Nothing playing", style = TextStyle(White, 14.sp, FontWeight.Bold), maxLines = 1)
-                    Text(t?.artistName ?: "Tap to explore", style = TextStyle(Grey, 12.sp), maxLines = 1)
+                    Text(if (s.now?.isPlaying == true) context.getString(Ui.string.now_playing) else "Sonivo", style = TextStyle(Marigold, 11.sp, FontWeight.Bold))
+                    Text(t?.numbered() ?: context.getString(Ui.string.nothing_is_playing), style = TextStyle(White, 14.sp, FontWeight.Bold), maxLines = 1)
+                    Text(t?.artistName ?: context.getString(Ui.string.explore_sonivo), style = TextStyle(Grey, 12.sp), maxLines = 1)
                 }
                 if (t != null) {
-                    if (!large) Control(Ui.drawable.ic_skip_previous, "Previous", "previous")
+                    if (!large) Control(Ui.drawable.ic_skip_previous, context.getString(Ui.string.previous), "previous")
                     Box(GlanceModifier.size(48.dp).cornerRadius(24.dp).background(Marigold).clickable(actionRunCallback<ControlAction>(actionParametersOf(COMMAND to "toggle"))), Alignment.Center) {
-                        Image(ImageProvider(if (s.now.isPlaying) Ui.drawable.ic_pause_fill else Ui.drawable.ic_play_arrow_fill), if (s.now.isPlaying) "Pause" else "Play", GlanceModifier.size(28.dp), colorFilter = ColorFilter.tint(fixed(0xFF20120A)))
+                        Image(ImageProvider(if (s.now.isPlaying) Ui.drawable.ic_pause_fill else Ui.drawable.ic_play_arrow_fill), if (s.now.isPlaying) context.getString(Ui.string.pause) else context.getString(Ui.string.play), GlanceModifier.size(28.dp), colorFilter = ColorFilter.tint(fixed(0xFF20120A)))
                     }
-                    if (!large) Control(Ui.drawable.ic_skip_next, "Next", "next")
+                    if (!large) Control(Ui.drawable.ic_skip_next, context.getString(Ui.string.next), "next")
                 }
             }
             if (large) {
                 Spacer(GlanceModifier.height(10.dp))
                 LinearProgressIndicator(s.now?.progress ?: 0f, GlanceModifier.fillMaxWidth().height(4.dp), color = Marigold, backgroundColor = fixed(0x33FFFFFF))
-                Text("JUMP BACK IN", GlanceModifier.padding(top = 10.dp, bottom = 6.dp), TextStyle(Grey, 11.sp, FontWeight.Bold))
-                if (s.recent.isEmpty()) Text("What you play shows up here.", style = TextStyle(Grey, 12.sp))
+                Text(context.getString(Ui.string.recently_played), GlanceModifier.padding(top = 10.dp, bottom = 6.dp), TextStyle(Grey, 11.sp, FontWeight.Bold))
+                if (s.recent.isEmpty()) Text(context.getString(Ui.string.what_you_play_shows_up_here), style = TextStyle(Grey, 12.sp))
                 else Row(GlanceModifier.fillMaxWidth()) {
                     s.recent.forEach { h ->
                         Column(GlanceModifier.defaultWeight().clickable(actionRunCallback<ControlAction>(actionParametersOf(COMMAND to "play", TRACK to h.track.id))), horizontalAlignment = Alignment.CenterHorizontally) {

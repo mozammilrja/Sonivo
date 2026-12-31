@@ -6,6 +6,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaConstants
 import com.sonivo.core.model.*
+import com.sonivo.core.ui.R
+import com.sonivo.core.ui.count
 import com.sonivo.core.ui.subtitle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -24,22 +26,24 @@ class BrowseTree @Inject constructor(
         putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
     }
 
+    private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
+
     fun root() = folder(ROOT, "Sonivo")
 
     private fun folder(id: String, title: String, subtitle: String? = null, art: String? = null, type: Int = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED) = MediaItem.Builder().setMediaId(id).setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setSubtitle(subtitle).setArtworkUri(MediaItems.artworkUri(context, art)).setIsBrowsable(true).setIsPlayable(false).setMediaType(type).setExtras(gridHints()).build(),
     ).build()
 
-    private fun AudioSeries.folder() = folder("series/$id", title, subtitle(), artworkUrl, if (kind == SeriesKind.SERIES) MediaMetadata.MEDIA_TYPE_PODCAST else MediaMetadata.MEDIA_TYPE_ALBUM)
+    private fun AudioSeries.folder() = folder("series/$id", title, subtitle(context.resources), artworkUrl, if (kind == SeriesKind.SERIES) MediaMetadata.MEDIA_TYPE_PODCAST else MediaMetadata.MEDIA_TYPE_ALBUM)
 
     /** Null when the folder doesn't exist. */
     suspend fun children(id: String): List<MediaItem>? = when (id) {
-        ROOT -> listOf(folder("home", "Home"), folder("hindi", "Hindi"), folder("english", "English"), folder("library", "Library"))
-        "home" -> listOf(folder("recent", "Jump back in")) + catalog.series().first().take(30).map { it.folder() }
+        ROOT -> listOf(folder("home", text(R.string.home)), folder("hindi", text(R.string.language_hindi)), folder("english", text(R.string.language_english)), folder("library", text(R.string.library)))
+        "home" -> listOf(folder("recent", text(R.string.recently_played))) + catalog.series().first().take(30).map { it.folder() }
         "hindi" -> catalog.seriesInCategory(CategoryIds.HINDI).first().map { it.folder() }
         "english" -> catalog.seriesInCategory(CategoryIds.ENGLISH).first().map { it.folder() }
-        "library" -> listOf(folder("liked", "Liked Audio"), folder("downloads", "Downloaded Audio"), folder("recent", "Listening History")) +
-            playlists.playlists().first().map { folder("playlist/${it.id}", it.name, "Playlist · ${count(it.trackCount, "track")}", it.artworkUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST) } + library.savedSeries().first().map { it.folder() }
+        "library" -> listOf(folder("liked", text(R.string.liked)), folder("downloads", text(R.string.downloads)), folder("recent", text(R.string.history))) +
+            playlists.playlists().first().map { folder("playlist/${it.id}", it.name, text(R.string.playlist, context.resources.count(R.plurals.tracks, it.trackCount)), it.artworkUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST) } + library.savedSeries().first().map { it.folder() }
         else -> tracks(id)?.filter { it.available }?.map { MediaItems.of(context, it, mediaId = "$id~${it.id}") }
     }
 

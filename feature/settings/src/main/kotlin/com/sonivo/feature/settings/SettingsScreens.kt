@@ -1,5 +1,8 @@
 package com.sonivo.feature.settings
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import android.net.Uri
@@ -60,7 +63,7 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
     /** Goes on when the page is closed; then the outcome is told by [failed] instead of on the page. */
     fun addFeed(address: String, failed: (String) -> Unit = {}, done: (String) -> Unit) { lasting.launch {
         adding.value = true; addError.value = null
-        fun fail(e: String?) { if (gone) failed("Podcast not added: $e") else addError.value = e }
+        fun fail(e: String?) { if (gone) failed(context.getString(R.string.podcast_not_added, e.orEmpty())) else addError.value = e }
         try { val id = podcasts.add(address); repo.update { it.copy(providerChoices = it.providerChoices + ("podcast" to true)) }; catalog.refresh(); done(id) }
         catch (e: java.io.IOException) { fail(ProviderManager.describe(e)) } catch (e: CatalogException) { fail(e.message) } finally { adding.value = false }
     } }
@@ -74,7 +77,7 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
     fun clearCache() { lasting.launch { ImageCache.clear(context); measure() } }
     fun removeDownloads() { lasting.launch { downloads.removeAll(); measure() } }
     fun refresh() { lasting.launch { catalog.refresh() } }
-fun clearHistory(done: () -> Unit = {}) { lasting.launch { player.forget(); library.clearHistory(); done() } }
+    fun clearHistory(done: () -> Unit = {}) { lasting.launch { player.forget(); library.clearHistory(); done() } }
     fun clearSearches() { lasting.launch { library.clearSearches() } }
     /** Everything the listener collected. Downloads and podcast addresses have their own switches. */
     fun clearLibrary(done: () -> Unit = {}) { lasting.launch { library.clearCollected(); videos.clearSaved(); done() } }
@@ -90,14 +93,14 @@ private fun Page(title: String, trailing: @Composable RowScope.() -> Unit = {}, 
 private fun Heading(text: String, modifier: Modifier = Modifier) = SText(text, modifier.semantics { heading() }, Type.section)
 
 @Composable
-private fun LinkRow(title: String, subtitle: String? = null, icon: Int = R.drawable.ic_chevron_right, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) { SText(title, style = Type.titleMd); if (subtitle != null) SText(subtitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary) }
-    SIcon(icon, null, size = 20.dp, tint = Sonivo.colors.textSecondary)
+private fun LinkRow(title: String, subtitle: String? = null, icon: Int = R.drawable.ic_chevron_right, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = Sizing.setting).clickable(role = Role.Button, onClick = onClick).padding(vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { SText(title, style = Type.titleMd); if (subtitle != null) SText(subtitle, Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary) }
+    SIcon(icon, null, size = Sizing.icon, tint = Sonivo.colors.textSecondary)
 }
 
 @Composable
-private fun Toggle(title: String, subtitle: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).toggleable(on, enabled, Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f).padding(end = Space.md)) { SText(title, style = Type.titleMd); SText(subtitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary) }
+private fun Toggle(title: String, subtitle: String, on: Boolean, enabled: Boolean = true, status: Pair<String, Color>? = null, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = Sizing.setting).toggleable(on, enabled, Role.Switch, onValueChange = onChange).padding(vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = Space.md)) { SText(title, style = Type.titleMd); SText(subtitle, Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary); status?.let { (text, color) -> SText(text, Modifier.padding(top = Space.xs), Type.label, color) } }
     SSwitch(on, null)
 }
 
@@ -108,18 +111,18 @@ fun SettingsScreen(showDeveloper: Boolean, vm: SettingsViewModel = hiltViewModel
     val sync by vm.sync.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
-    val languages = if (s.languages.isEmpty()) "all languages" else count(s.languages.size, "language")
-    Page("Settings") {
-        SText(when { sync.running -> "Loading the catalogue…"; s.lastSyncAt > 0 -> "Catalog synced"; sources.none { it.enabled } -> "No audio source"; else -> "Not synced yet" }, Modifier.padding(bottom = Space.sm), Type.label, Sonivo.colors.textSecondary)
+    val languages = if (s.languages.isEmpty()) stringResource(R.string.all_languages_2) else count(R.plurals.languages, s.languages.size)
+    Page(stringResource(R.string.settings)) {
+        SText(when { sync.running -> stringResource(R.string.loading_the_catalogue); sources.isNotEmpty() && sources.none { it.enabled } -> stringResource(R.string.no_audio_source); s.lastSyncAt > 0 -> stringResource(R.string.catalogue_synced); else -> stringResource(R.string.not_synced_yet) }, Modifier.padding(bottom = Space.sm), Type.label, Sonivo.colors.textSecondary)
         val youTube by vm.youTube.collectAsStateWithLifecycle()
-        LinkRow("Audio Sources", (sources.filter { it.enabled }.map { it.info.name } + if (youTube == VideoAccess.ON) listOf("YouTube videos") else emptyList()).joinToString().ifEmpty { "None switched on" }) { nav.go(Route.Sources) }; Hairline()
-        LinkRow("Appearance and languages", "${when (s.theme) { ThemeMode.DARK -> "Dark theme"; ThemeMode.LIGHT -> "Light theme"; ThemeMode.SYSTEM -> "System theme" }} · $languages") { nav.go(Route.Appearance) }; Hairline()
-        LinkRow("Sound", "Crossfade ${if (s.crossfadeSec == 0) "off" else "${s.crossfadeSec} s"} · spoken audio ${PlaybackRules.speedLabel(s.discourseSpeed)}") { nav.go(Route.PlaybackSettings) }; Hairline()
-        LinkRow("Equalizer", if (!AudioEffects.equalizerSupported) "Not supported by this device" else if (s.eqEnabled) "${s.eqPreset.label} preset" else "Off") { nav.go(Route.Equalizer) }; Hairline()
-        LinkRow("Privacy", "What is stored and what is sent") { nav.go(Route.Privacy) }; Hairline()
-        LinkRow("Storage and catalogue", "${Sizes.format(bytes)} downloaded") { nav.go(Route.Storage) }; Hairline()
-        LinkRow("About Sonivo", "Sources, credits and licences") { nav.go(Route.About) }
-        if (showDeveloper) LinkRow("Developer tools", "Debug builds only", R.drawable.ic_bug_report) { nav.go(Route.Developer) }
+        LinkRow(stringResource(R.string.audio_sources), (sources.filter { it.enabled }.map { it.info.name } + if (youTube == VideoAccess.ON) listOf(stringResource(R.string.youtube)) else emptyList()).joinToString().ifEmpty { stringResource(R.string.none_switched_on) }) { nav.go(Route.Sources) }; Hairline()
+        LinkRow(stringResource(R.string.appearance_and_languages), "${when (s.theme) { ThemeMode.DARK -> stringResource(R.string.dark_theme); ThemeMode.LIGHT -> stringResource(R.string.light_theme); ThemeMode.SYSTEM -> stringResource(R.string.system_theme) }} · $languages") { nav.go(Route.Appearance) }; Hairline()
+        LinkRow(stringResource(R.string.sound), stringResource(R.string.crossfade_spoken_audio, if (s.crossfadeSec == 0) stringResource(R.string.off_2) else stringResource(R.string.seconds_short, s.crossfadeSec), PlaybackRules.speedLabel(s.discourseSpeed))) { nav.go(Route.PlaybackSettings) }; Hairline()
+        LinkRow(stringResource(R.string.equaliser), if (!AudioEffects.equalizerSupported) stringResource(R.string.not_supported_by_this_device) else if (s.eqEnabled) stringResource(s.eqPreset.label) else stringResource(R.string.off)) { nav.go(Route.Equalizer) }; Hairline()
+        LinkRow(stringResource(R.string.privacy), stringResource(R.string.what_is_stored_and_what_is_sent)) { nav.go(Route.Privacy) }; Hairline()
+        LinkRow(stringResource(R.string.storage_and_catalogue), stringResource(R.string.amount_downloaded, Sizes.format(bytes))) { nav.go(Route.Storage) }; Hairline()
+        LinkRow(stringResource(R.string.about_sonivo), stringResource(R.string.sources_credits_and_licences)) { nav.go(Route.About) }
+        if (showDeveloper) LinkRow(stringResource(R.string.developer_tools), stringResource(R.string.debug_builds_only), R.drawable.ic_bug_report) { nav.go(Route.Developer) }
     }
 }
 
@@ -127,55 +130,53 @@ fun SettingsScreen(showDeveloper: Boolean, vm: SettingsViewModel = hiltViewModel
 fun AppearanceScreen(vm: SettingsViewModel = hiltViewModel()) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val c = Sonivo.colors
-    Page("Appearance and languages") {
-        Heading("Theme", Modifier.padding(vertical = Space.sm))
-        Row(Modifier.padding(top = Space.xs), Arrangement.spacedBy(14.dp)) {
-            listOf(ThemeMode.DARK to "Dark", ThemeMode.LIGHT to "Light", ThemeMode.SYSTEM to "Follow system").forEach { (mode, title) ->
+    Page(stringResource(R.string.appearance_and_languages)) {
+        Heading(stringResource(R.string.theme), Modifier.padding(bottom = Space.sm))
+        Row(Modifier.padding(top = Space.xs), Arrangement.spacedBy(Space.gap)) {
+            listOf(ThemeMode.DARK to stringResource(R.string.dark), ThemeMode.LIGHT to stringResource(R.string.light), ThemeMode.SYSTEM to stringResource(R.string.follow_system)).forEach { (mode, title) ->
                 val on = s.theme == mode
                 Column(Modifier.weight(1f).selectable(on, role = Role.RadioButton) { vm.update { it.copy(theme = mode) } }) {
-                    Row(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(6.dp)).border(if (on) 2.dp else 1.dp, if (on) c.primary else c.selected, RoundedCornerShape(6.dp))) { if (mode != ThemeMode.LIGHT) Preview(DarkColors, Modifier.weight(1f)); if (mode != ThemeMode.DARK) Preview(LightColors, Modifier.weight(1f)) }
+                    Row(Modifier.fillMaxWidth().height(132.dp).clip(ControlShape).border(if (on) 2.dp else 1.dp, if (on) c.primary else c.selected, ControlShape)) { if (mode != ThemeMode.LIGHT) Preview(DarkColors, Modifier.weight(1f)); if (mode != ThemeMode.DARK) Preview(LightColors, Modifier.weight(1f)) }
                     SText(title, Modifier.padding(vertical = Space.sm), Type.label, if (on) c.textPrimary else c.textSecondary, if (on) FontWeight.SemiBold else null, maxLines = 2)
                 }
             }
         }
-        SText("Animations follow Android's setting. Switch them off there and Sonivo stands still too.", Modifier.padding(top = Space.sm), Type.label, c.textSecondary)
-        Heading("Shown first", Modifier.padding(top = Space.xl)); SText("Languages you choose come first on Home.", Modifier.padding(top = Space.xs, bottom = Space.sm), Type.label, c.textSecondary)
-        LanguageFilter.entries.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(Space.page)) {
-            row.forEach { l -> val on = l.name in s.languages; Column(Modifier.weight(1f).toggleable(on, role = Role.Checkbox) { x -> vm.update { it.copy(languages = if (x) it.languages + l.name else it.languages - l.name) } }) { Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { SText(l.label, Modifier.weight(1f), Type.titleMd, if (on) c.textPrimary else c.textSecondary, maxLines = 1); if (on) SIcon(R.drawable.ic_check, null, size = 20.dp, tint = c.primary) }; Hairline() } }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
-        } }
-        Heading("Shown at all", Modifier.padding(top = Space.xl, bottom = Space.xs))
+        SText(stringResource(R.string.animations_follow_androids_setting), Modifier.padding(top = Space.sm), Type.label, c.textSecondary)
+        Heading(stringResource(R.string.preferred_languages), Modifier.padding(top = Space.xl)); SText(stringResource(R.string.languages_you_choose_come_first_on_home), Modifier.padding(top = Space.xs, bottom = Space.sm), Type.label, c.textSecondary)
+        LanguageGrid(s.languages, { l -> vm.update { it.copy(languages = if (l.name in it.languages) it.languages - l.name else it.languages + l.name) } }, Modifier.padding(top = Space.s12))
+        Heading(stringResource(R.string.audio_languages), Modifier.padding(top = Space.xl, bottom = Space.xs))
         // At least one language stays on, otherwise the catalog would look empty.
-        Toggle("Hindi (हिन्दी)", "Hindi titles of your audio sources", s.showHindi, s.showEnglish) { on -> vm.update { it.copy(showHindi = on) } }
+        Toggle(stringResource(R.string.hindi_2), stringResource(R.string.hindi_titles_of_your_audio_sources), s.showHindi, s.showEnglish) { on -> vm.update { it.copy(showHindi = on) } }
         Hairline()
-        Toggle("English", "English titles of your audio sources", s.showEnglish, s.showHindi) { on -> vm.update { it.copy(showEnglish = on) } }
+        Toggle(stringResource(R.string.english), stringResource(R.string.english_titles_of_your_audio_sources), s.showEnglish, s.showHindi) { on -> vm.update { it.copy(showEnglish = on) } }
     }
 }
 
 /** A tiny page of Sonivo in the colours of a theme. */
 @Composable
-private fun Preview(p: SonivoColors, modifier: Modifier) = Column(modifier.fillMaxHeight().background(p.background).padding(Space.sm), Arrangement.spacedBy(6.dp)) {
+private fun Preview(p: SonivoColors, modifier: Modifier) = Column(modifier.fillMaxHeight().background(p.background).padding(Space.sm), Arrangement.spacedBy(Space.s6)) {
     Box(Modifier.fillMaxWidth(.6f).height(7.dp).background(p.textPrimary)); Box(Modifier.fillMaxWidth().weight(1f).background(Tone.LIKED.field(p))); Box(Modifier.fillMaxWidth(.8f).height(4.dp).background(p.textSecondary)); Box(Modifier.size(14.dp).background(p.primary, CircleShape))
 }
 
 /** What is stored and sent, and the ways to delete it, in one place. */
 @Composable
 fun PrivacyScreen(clearPlayer: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+    val res = LocalResources.current
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     val youTube by vm.youTube.collectAsStateWithLifecycle()
     var ask by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
-    Page("Privacy") {
-        SText("Sonivo has no account, no analytics and no advertising of its own. Likes, playlists, history and searches stay on this phone.", color = c.textSecondary)
-        SText("The sources you switch on see your IP address and what you ask them for, like any website.", Modifier.padding(top = Space.sm, bottom = Space.md), color = c.textSecondary)
+    Page(stringResource(R.string.privacy)) {
+        SText(stringResource(R.string.sonivo_has_no_account_no_analytics_and), color = c.textSecondary)
+        SText(stringResource(R.string.the_sources_you_switch_on_see_your), Modifier.padding(top = Space.sm, bottom = Space.md), color = c.textSecondary)
         Hairline()
-        LinkRow("Clear listening history", "Also forgets where you stopped", R.drawable.ic_delete) { ask = Triple("Clear listening history?", "Saved positions and the queue are removed too. What is playing now goes on.") { vm.clearHistory { nav.message("History cleared") } } }; Hairline()
-        LinkRow("Clear searches", "Words you searched for and stored answers", R.drawable.ic_delete) { vm.clearSearches(); nav.message("Searches cleared") }; Hairline()
-        LinkRow("Clear likes and playlists", "Liked tracks, saved titles and videos, followed artists, playlists", R.drawable.ic_delete) { ask = Triple("Clear likes and playlists?", "This can't be undone. Downloads and podcasts stay.") { vm.clearLibrary { nav.message("Library cleared") } } }; Hairline()
-        if (youTube == VideoAccess.ON) { LinkRow("Remove YouTube data and consent", "Switches the videos off and deletes their data and cookies", R.drawable.ic_delete) { ask = Triple("Remove YouTube data?", "Music videos disappear until you agree again.") { vm.setYouTube(false) { clearPlayer(); nav.message("YouTube switched off") } } }; Hairline() }
-        LinkRow("Privacy policy", "What is stored and sent, how to delete it, contact") { nav.go(Route.Terms) }
+        LinkRow(stringResource(R.string.clear_listening_history_2), stringResource(R.string.also_forgets_where_you_stopped), R.drawable.ic_delete) { ask = Triple(res.getString(R.string.clear_listening_history), res.getString(R.string.saved_positions_and_the_queue_are_removed)) { vm.clearHistory { nav.message(res.getString(R.string.history_cleared)) } } }; Hairline()
+        LinkRow(stringResource(R.string.clear_searches), stringResource(R.string.words_you_searched_for_and_stored_answers), R.drawable.ic_delete) { vm.clearSearches(); nav.message(res.getString(R.string.searches_cleared)) }; Hairline()
+        LinkRow(stringResource(R.string.clear_likes_and_playlists), stringResource(R.string.liked_tracks_saved_titles_and_videos_followed), R.drawable.ic_delete) { ask = Triple(res.getString(R.string.clear_likes_and_playlists_2), res.getString(R.string.this_cant_be_undone_downloads_and_podcasts)) { vm.clearLibrary { nav.message(res.getString(R.string.library_cleared)) } } }; Hairline()
+        if (youTube == VideoAccess.ON) { LinkRow(stringResource(R.string.remove_youtube_data_and_consent), stringResource(R.string.switches_the_videos_off_and_deletes_their), R.drawable.ic_delete) { ask = Triple(res.getString(R.string.remove_youtube_data), res.getString(R.string.music_videos_disappear_until_you_agree_again)) { vm.setYouTube(false) { clearPlayer(); nav.message(res.getString(R.string.youtube_switched_off)) } } }; Hairline() }
+        LinkRow(stringResource(R.string.privacy_policy), stringResource(R.string.what_is_stored_and_sent_how_to)) { nav.go(Route.Terms) }
     }
-    ask?.let { (title, body, act) -> androidx.compose.material3.AlertDialog({ ask = null }, containerColor = c.elevated, title = { SText(title, style = Type.section) }, text = { SText(body, color = c.textSecondary) }, confirmButton = { TextAction("Clear", { act(); ask = null }, color = c.primary) }, dismissButton = { TextAction("Cancel", { ask = null }) }) }
+    ask?.let { (title, body, act) -> Confirm(title, body, stringResource(R.string.clear), { ask = null }, act) }
 }
 
 @Composable
@@ -183,16 +184,21 @@ fun PlaybackSettingsScreen(onSpeed: () -> Unit, vm: SettingsViewModel = hiltView
     val s by vm.settings.collectAsStateWithLifecycle()
     val c = Sonivo.colors
     var fade by remember(s.crossfadeSec) { mutableFloatStateOf(s.crossfadeSec.toFloat()) }
-    Page("Sound") {
-        Row(Modifier.padding(top = Space.sm)) { SText("Crossfade (Music)", Modifier.weight(1f), Type.titleMd); SText(if (fade < .5f) "Off" else "${fade.roundToInt()}s", style = Type.label, color = c.primary) }
-        SText("Music tracks overlap while one fades into the next", style = Type.label, color = c.textSecondary)
-        SlimSlider(fade / 12f, "Crossfade seconds", "${fade.roundToInt()} seconds", { fade = it * 12 }) { v -> vm.update { it.copy(crossfadeSec = (v * 12).roundToInt()) } }
-        Row(Modifier.padding(bottom = Space.md)) { SText("Off", Modifier.weight(1f), Type.label, c.textSecondary); SText("12s", style = Type.label, color = c.textSecondary) }
-        LinkRow("Speed of spoken audio", PlaybackRules.speedLabel(s.discourseSpeed), onClick = onSpeed)
-        Toggle("Gapless playback", "Seamless transition between parts", s.gapless) { on -> vm.update { it.copy(gapless = on) } }
-        Toggle("Autoplay next episode", "Continue with the next one in the series", s.autoplayNext) { on -> vm.update { it.copy(autoplayNext = on) } }
-        Toggle("Skip silence", "Trim long pauses in spoken audio", s.skipSilence) { on -> vm.update { it.copy(skipSilence = on) } }
-        Toggle("Normalize volume", if (AudioEffects.levellingSupported) "Keep consistent volume across archive recordings" else "Not supported by this device", s.normalizeVolume && AudioEffects.levellingSupported, AudioEffects.levellingSupported) { on -> vm.update { it.copy(normalizeVolume = on) } }
+    Page(stringResource(R.string.sound)) {
+        Row { SText(stringResource(R.string.crossfade_for_music), Modifier.weight(1f), Type.titleMd); SText(if (fade < .5f) stringResource(R.string.off) else stringResource(R.string.seconds_short, fade.roundToInt()), style = Type.label, color = c.primary) }
+        SText(stringResource(R.string.music_tracks_overlap_while_one_fades_into), style = Type.label, color = c.textSecondary)
+        SlimSlider(fade / 12f, stringResource(R.string.crossfade_seconds), count(R.plurals.seconds, fade.roundToInt()), { fade = it * 12 }) { v -> vm.update { it.copy(crossfadeSec = (v * 12).roundToInt()) } }
+        Row(Modifier.padding(bottom = Space.md)) { SText(stringResource(R.string.off), Modifier.weight(1f), Type.label, c.textSecondary); SText(stringResource(R.string.seconds_short, 12), style = Type.label, color = c.textSecondary) }
+        Hairline()
+        LinkRow(stringResource(R.string.speed_of_spoken_audio), PlaybackRules.speedLabel(s.discourseSpeed), onClick = onSpeed)
+        Hairline()
+        Toggle(stringResource(R.string.gapless_playback), stringResource(R.string.seamless_transition_between_parts), s.gapless) { on -> vm.update { it.copy(gapless = on) } }
+        Hairline()
+        Toggle(stringResource(R.string.autoplay_next_episode), stringResource(R.string.continue_with_the_next_one_in_the), s.autoplayNext) { on -> vm.update { it.copy(autoplayNext = on) } }
+        Hairline()
+        Toggle(stringResource(R.string.skip_silence), stringResource(R.string.trim_long_pauses_in_spoken_audio), s.skipSilence) { on -> vm.update { it.copy(skipSilence = on) } }
+        Hairline()
+        Toggle(stringResource(R.string.normalise_volume), if (AudioEffects.levellingSupported) stringResource(R.string.keeps_recordings_at_a_similar_volume) else stringResource(R.string.not_supported_by_this_device), s.normalizeVolume && AudioEffects.levellingSupported, AudioEffects.levellingSupported) { on -> vm.update { it.copy(normalizeVolume = on) } }
     }
 }
 
@@ -216,31 +222,32 @@ private fun SlimSlider(value: Float, label: String, state: String, onChange: (Fl
 fun EqualizerScreen(vm: SettingsViewModel = hiltViewModel()) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val c = Sonivo.colors
-    if (!AudioEffects.equalizerSupported) { Page("Equalizer") { SText("This device doesn't offer an equalizer to apps, so there is nothing to adjust here.", Modifier.padding(top = Space.md), color = c.textSecondary) }; return }
-    Page("Equalizer", { SSwitch(s.eqEnabled, { on -> vm.update { it.copy(eqEnabled = on) } }, label = "Equalizer") }) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).offset(x = (-6).dp), Arrangement.spacedBy(Space.sm)) {
-            EqPreset.entries.filter { it != EqPreset.CUSTOM || s.eqPreset == EqPreset.CUSTOM }.forEach { p -> Chip(p.label, s.eqPreset == p, { if (p != EqPreset.CUSTOM) vm.update { it.copy(eqPreset = p, eqBands = p.gains, eqEnabled = true) } }) }
+    if (!AudioEffects.equalizerSupported) { Page(stringResource(R.string.equaliser)) { SText(stringResource(R.string.this_device_doesnt_offer_an_equaliser_to), Modifier.padding(top = Space.md), color = c.textSecondary) }; return }
+    Page(stringResource(R.string.equaliser), { SSwitch(s.eqEnabled, { on -> vm.update { it.copy(eqEnabled = on) } }, Modifier.padding(end = Space.s12), label = stringResource(R.string.equaliser)) }) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Space.sm)) {
+            EqPreset.entries.filter { it != EqPreset.CUSTOM || s.eqPreset == EqPreset.CUSTOM }.forEach { p -> Chip(stringResource(p.label), s.eqPreset == p, { if (p != EqPreset.CUSTOM) vm.update { it.copy(eqPreset = p, eqBands = p.gains, eqEnabled = true) } }) }
         }
-        Row(Modifier.padding(top = Space.md).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.surface).padding(horizontal = Space.s12, vertical = Space.lg), Arrangement.SpaceBetween) {
-            listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz").forEachIndexed { i, label ->
-                Band(label, s.eqBands[i], s.eqEnabled) { v -> vm.update { it.copy(eqPreset = EqPreset.CUSTOM, eqEnabled = true, eqBands = it.eqBands.toMutableList().apply { set(i, v) }) } }
+        Row(Modifier.padding(top = Space.md).fillMaxWidth().clip(PanelShape).background(c.surface).padding(horizontal = Space.s12, vertical = Space.lg), Arrangement.SpaceBetween) {
+            listOf(R.string.band_60, R.string.band_230, R.string.band_910, R.string.band_3600, R.string.band_14000).forEachIndexed { i, name -> val label = stringResource(name)
+                Band(label, s.eqBands[i], s.eqEnabled, Modifier.weight(1f)) { v -> vm.update { it.copy(eqPreset = EqPreset.CUSTOM, eqEnabled = true, eqBands = it.eqBands.toMutableList().apply { set(i, v) }) } }
             }
         }
-        SText("Uses your device's own equalizer. Some Bluetooth devices and phones apply their own sound processing on top or don't support it.", Modifier.padding(top = Space.md), Type.label, c.textSecondary)
+        SText(stringResource(R.string.uses_your_devices_own_equaliser_some_bluetooth), Modifier.padding(top = Space.md), Type.label, c.textSecondary)
     }
 }
 
 @Composable
-private fun Band(label: String, value: Float, enabled: Boolean, onChange: (Float) -> Unit) {
+private fun Band(label: String, value: Float, enabled: Boolean, modifier: Modifier, onChange: (Float) -> Unit) {
     val c = Sonivo.colors
+    val res = LocalResources.current
     var drag by remember { mutableStateOf<Float?>(null) }
     val v = drag ?: value
     val change by rememberUpdatedState(onChange)
     val db = ((v - .5f) * 20).roundToInt()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         BoxWithConstraints(
             Modifier.width(Space.touch).height(176.dp).semantics {
-                contentDescription = label; stateDescription = "$db decibels"; progressBarRangeInfo = ProgressBarRangeInfo(v, 0f..1f)
+                contentDescription = label; stateDescription = res.getQuantityString(R.plurals.decibels, db, db); progressBarRangeInfo = ProgressBarRangeInfo(v, 0f..1f)
                 setProgress { change(it.coerceIn(0f, 1f)); true }
             }.pointerInput(Unit) { detectTapGestures { change((1 - it.y / size.height).coerceIn(0f, 1f)) } }
                 .pointerInput(Unit) { detectVerticalDragGestures({ drag = (1 - it.y / size.height).coerceIn(0f, 1f) }, { drag?.let { change(it) }; drag = null }, { drag = null }) { e, _ -> e.consume(); drag = (1 - e.position.y / size.height).coerceIn(0f, 1f) } },
@@ -250,12 +257,13 @@ private fun Band(label: String, value: Float, enabled: Boolean, onChange: (Float
             Box(Modifier.width(6.dp).fillMaxHeight(v).background(if (enabled) c.primary else c.textMuted, CircleShape))
             Box(Modifier.offset(y = -(maxHeight - 16.dp) * v).size(16.dp).background(c.textPrimary, CircleShape))
         }
-        SText(label, style = Type.label, color = c.textSecondary)
+        SText(label, style = Type.label, color = c.textSecondary, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
 @Composable
 fun StorageScreen(vm: SettingsViewModel = hiltViewModel()) {
+    val res = LocalResources.current
     val s by vm.settings.collectAsStateWithLifecycle()
     val downloads by vm.downloaded.collectAsStateWithLifecycle()
     val cache by vm.cache.collectAsStateWithLifecycle()
@@ -265,41 +273,40 @@ fun StorageScreen(vm: SettingsViewModel = hiltViewModel()) {
     val nav = LocalNavigator.current
     val c = Sonivo.colors
     var confirm by remember { mutableStateOf(false) }
-    Page("Storage and catalogue") {
-        Row(Modifier.padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) { Heading("Storage used", Modifier.weight(1f)); SText(Sizes.format(downloads + cache), style = Type.label, color = c.textSecondary) }
+    Page(stringResource(R.string.storage_and_catalogue)) {
+        Row(Modifier.padding(bottom = Space.s12), verticalAlignment = Alignment.CenterVertically) { Heading(stringResource(R.string.storage_used), Modifier.weight(1f)); SText(Sizes.format(downloads + cache), style = Type.label, color = c.textSecondary) }
         val total = (downloads + cache + free).coerceAtLeast(1).toFloat()
         Row(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.divider)) {
             // A used share stays visible even when it is tiny next to the free space.
             fun share(b: Long) = if (b > 0) (b / total).coerceAtLeast(.01f) else 0f
             Box(Modifier.fillMaxHeight().fillMaxWidth(share(downloads)).background(c.primary)); Box(Modifier.fillMaxHeight().fillMaxWidth(share(cache)).background(c.textSecondary))
         }
-        Row(Modifier.padding(vertical = Space.s12), Arrangement.spacedBy(Space.md)) {
-            listOf(c.primary to "Downloads (${Sizes.format(downloads)})", c.textSecondary to "Covers (${Sizes.format(cache)})").forEach { (color, label) -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(10.dp).background(color, CircleShape)); SText(label, style = Type.label, color = c.textSecondary) } }
+        FlowRow(Modifier.padding(vertical = Space.s12), Arrangement.spacedBy(Space.md)) {
+            listOf(c.primary to stringResource(R.string.downloads_2, Sizes.format(downloads)), c.textSecondary to stringResource(R.string.covers, Sizes.format(cache))).forEach { (color, label) -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s6)) { Box(Modifier.size(10.dp).background(color, CircleShape)); SText(label, style = Type.label, color = c.textSecondary) } }
         }
-        Pill("Clear cache (${Sizes.format(cache)})", { vm.clearCache(); nav.message("Cache cleared") }, Modifier.fillMaxWidth(), PillStyle.OUTLINE, enabled = cache > 0)
-        if (downloads > 0) Pill("Remove all downloads", { confirm = true }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
-        Box(Modifier.padding(vertical = Space.lg).fillMaxWidth().height(1.dp).background(c.divider))
-        if (sync.running) SyncCard(sync, "catalog") else {
-            Heading("Audio catalog sync")
-            if (sources.none { it.enabled }) { SText("No audio source is connected.", Modifier.padding(top = Space.xs), color = c.textSecondary); return@Page }
-            SText("Receives titles and covers from ${sources.filter { it.enabled }.joinToString { it.info.name }}. Audio itself is only streamed, never stored.", Modifier.padding(top = Space.xs), color = c.textSecondary)
-            Row(Modifier.padding(vertical = Space.s12)) { SText("Last synced", Modifier.weight(1f), Type.label, c.textSecondary); SText(if (s.lastSyncAt == 0L) "Never" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.lastSyncAt)), style = Type.label, color = c.primary) }
+        Pill(stringResource(R.string.clear_cache, Sizes.format(cache)), { vm.clearCache(); nav.message(res.getString(R.string.cache_cleared)) }, Modifier.fillMaxWidth(), PillStyle.OUTLINE, enabled = cache > 0)
+        if (downloads > 0) Pill(stringResource(R.string.remove_all_downloads), { confirm = true }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
+        Spacer(Modifier.height(Space.xl))
+        if (sync.running) SyncCard(sync) else {
+            Heading(stringResource(R.string.catalogue))
+            if (sources.none { it.enabled }) { SText(stringResource(R.string.no_audio_source_is_connected), Modifier.padding(top = Space.xs), color = c.textSecondary); return@Page }
+            SText(stringResource(R.string.receives_titles_and_covers_from_audio_is, sources.filter { it.enabled }.joinToString { it.info.name }), Modifier.padding(top = Space.xs), color = c.textSecondary)
+            Row(Modifier.padding(vertical = Space.s12)) { SText(stringResource(R.string.last_synced), Modifier.weight(1f), Type.label, c.textSecondary); SText(if (s.lastSyncAt == 0L) stringResource(R.string.never) else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(s.lastSyncAt)), style = Type.label, color = c.primary) }
             sync.error?.let { SText(it, Modifier.padding(bottom = Space.sm), Type.label, c.error) }
-            Pill("Refresh catalog now", vm::refresh, Modifier.fillMaxWidth())
-            Pill("Clear catalog data", { vm.clearCatalog { nav.message("Catalog data cleared. Your library stays.") } }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
+            Pill(stringResource(R.string.refresh_catalogue), vm::refresh, Modifier.fillMaxWidth())
+            Pill(stringResource(R.string.clear_catalogue), { vm.clearCatalog { nav.message(res.getString(R.string.catalogue_cleared_your_library_stays)) } }, Modifier.padding(top = Space.sm).fillMaxWidth(), PillStyle.OUTLINE)
         }
     }
-    if (confirm) androidx.compose.material3.AlertDialog({ confirm = false }, containerColor = c.elevated, title = { SText("Remove all downloads?", style = Type.titleLg) }, text = { SText("This frees ${Sizes.format(downloads)}. You can download the tracks again.", color = c.textSecondary) },
-        confirmButton = { TextAction("Remove", { confirm = false; vm.removeDownloads() }, color = c.primary) }, dismissButton = { TextAction("Cancel", { confirm = false }) })
+    if (confirm) Confirm(stringResource(R.string.remove_all_downloads_2), stringResource(R.string.this_frees_you_can_download_the_tracks, Sizes.format(downloads)), stringResource(R.string.remove), { confirm = false }) { vm.removeDownloads() }
 }
 
 @Composable
-fun SyncCard(sync: SyncState, provider: String) {
+fun SyncCard(sync: SyncState) {
     val c = Sonivo.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.elevated).padding(Space.md), Arrangement.spacedBy(Space.s12)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s12), verticalAlignment = Alignment.CenterVertically) { SIcon(R.drawable.ic_sync, null, tint = c.primary); Column { SText("Syncing $provider…", weight = FontWeight.SemiBold); SText("Fetching titles and covers", style = Type.label, color = c.textSecondary) } }
+    Column(Modifier.fillMaxWidth().clip(PanelShape).background(c.elevated).padding(Space.md), Arrangement.spacedBy(Space.s12)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s12), verticalAlignment = Alignment.CenterVertically) { SIcon(R.drawable.ic_sync, null, tint = c.primary); Column { SText(stringResource(R.string.updating_the_catalogue), weight = FontWeight.SemiBold); SText(stringResource(R.string.fetching_titles_and_covers), style = Type.label, color = c.textSecondary) } }
         ProgressLine(if (sync.total > 0) sync.done.toFloat() / sync.total else 0f, height = 6.dp)
-        SText(if (sync.total > sync.done) "${sync.done} of ${sync.total} series indexed" else "${sync.done} titles loaded", style = Type.label, color = c.textSecondary)
+        SText(if (sync.total > sync.done) stringResource(R.string.of_series_loaded, sync.done, sync.total) else stringResource(R.string.titles_loaded, sync.done), style = Type.label, color = c.textSecondary)
     }
 }
 
@@ -307,80 +314,81 @@ fun SyncCard(sync: SyncState, provider: String) {
 fun AboutScreen(version: String, vm: SettingsViewModel = hiltViewModel()) {
     val c = Sonivo.colors
     val nav = LocalNavigator.current
-    Page("About Sonivo") {
-        Logo(96.dp); SText("Sound Without Limits. Version $version", Modifier.padding(top = Space.s12, bottom = Space.xl), color = c.textSecondary)
-        Heading("Content attribution")
+    Page(stringResource(R.string.about_sonivo)) {
+        Logo(96.dp); SText(stringResource(R.string.sound_without_limits_version, version), Modifier.padding(top = Space.s12, bottom = Space.xl), color = c.textSecondary)
+        Heading(stringResource(R.string.where_the_audio_comes_from))
         val sources by vm.sources.collectAsStateWithLifecycle()
         val open = rememberOpenWeb()
-        SText("Sonivo is an independent player (com.sonivo.audio). It stores no audio itself: recordings come directly from these sources and belong to their rights holders. Each title shows its own licence.", Modifier.padding(top = Space.sm, bottom = Space.sm), color = c.textSecondary)
+        SText(stringResource(R.string.sonivo_is_an_independent_player_com_sonivo), Modifier.padding(top = Space.sm, bottom = Space.sm), color = c.textSecondary)
         sources.filter { it.enabled }.forEach { p ->
             SText(p.info.name, Modifier.padding(top = Space.sm), weight = FontWeight.SemiBold); SText(p.info.attribution, style = Type.label, color = c.textSecondary)
             p.info.website?.let { site -> TextAction(Uri.parse(site).host.orEmpty(), { open(site) }, Modifier.offset(x = -Space.sm), c.primary) }
         }
-        if (sources.none { it.enabled }) SText("No audio source is connected.", color = c.textSecondary)
+        if (sources.none { it.enabled }) SText(stringResource(R.string.no_audio_source_is_connected), color = c.textSecondary)
         val youTube by vm.youTube.collectAsStateWithLifecycle()
         if (youTube != VideoAccess.MISSING) {
-            SText("YouTube", Modifier.padding(top = Space.sm), weight = FontWeight.SemiBold); SText("Music videos are found with YouTube API Services and play in YouTube's own player. Sonivo is not affiliated with YouTube or Google.", style = Type.label, color = c.textSecondary)
-            TextAction("YouTube Terms of Service", { open(YouTubeLinks.TERMS) }, Modifier.offset(x = -Space.sm), c.primary)
+            SText(stringResource(R.string.youtube), Modifier.padding(top = Space.sm), weight = FontWeight.SemiBold); SText(stringResource(R.string.music_videos_are_found_with_youtube_api), style = Type.label, color = c.textSecondary)
+            TextAction(stringResource(R.string.youtube_terms_of_service), { open(YouTubeLinks.TERMS) }, Modifier.offset(x = -Space.sm), c.primary)
         }
-        Hairline(Modifier.padding(top = Space.md)); LinkRow("Open-source licenses") { nav.go(Route.Licenses) }
-        Hairline(); LinkRow("Privacy policy") { nav.go(Route.Terms) }
+        Hairline(Modifier.padding(top = Space.md)); LinkRow(stringResource(R.string.open_source_licences)) { nav.go(Route.Licenses) }
+        Hairline(); LinkRow(stringResource(R.string.privacy_policy)) { nav.go(Route.Terms) }
     }
 }
 
 @Composable
-fun LicensesScreen() = Page("Open-source licenses") {
+fun LicensesScreen() = Page(stringResource(R.string.open_source_licences)) {
     val resources = androidx.compose.ui.platform.LocalResources.current
     var open by remember { mutableStateOf<String?>(null) }
     @Composable fun row(name: String, text: String, full: Int? = null) {
-        Column(Modifier.fillMaxWidth().then(if (full != null) Modifier.clickable(onClickLabel = "Show the licence") { open = if (open == name) null else name } else Modifier).padding(vertical = Space.sm)) {
-            SText(name, weight = FontWeight.SemiBold); SText(text + if (full != null) " Tap for the full text." else "", Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary)
+        Column(Modifier.fillMaxWidth().then(if (full != null) Modifier.clickable(onClickLabel = stringResource(R.string.show_the_licence)) { open = if (open == name) null else name } else Modifier).padding(vertical = Space.sm)) {
+            SText(name, weight = FontWeight.SemiBold); SText(text + if (full != null) stringResource(R.string.tap_for_the_full_text) else "", Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary)
             if (full != null && open == name) SText(remember(full) { resources.openRawResource(full).bufferedReader().readText() }, Modifier.padding(top = Space.sm), Type.label, Sonivo.colors.textSecondary)
         }
     }
     val apache = com.sonivo.feature.settings.R.raw.licence_apache
-    row("Sonivo", "Copyright 2026 mozammilraja. MIT License: the code is free to use, change and share. Source: github.com/mozammilrja/Sonivo")
-    row("AndroidX, Jetpack Compose, Media3, Room, Glance", "Copyright The Android Open Source Project. Apache License 2.0.", apache)
-    row("Compose Multiplatform and AndroidX ports", "Copyright JetBrains s.r.o. and contributors. Apache License 2.0.", apache)
-    row("Kotlin, Coroutines, Serialization", "Copyright JetBrains s.r.o. and contributors. Apache License 2.0.", apache)
-    row("Dagger & Hilt, Guava, Error Prone, J2ObjC", "Copyright Google LLC and contributors. Apache License 2.0.", apache)
-    row("OkHttp and Okio", "Copyright Square, Inc. Apache License 2.0.", apache)
-    row("Coil", "Copyright Coil Contributors. Apache License 2.0.", apache)
-    row("Accompanist, JSpecify, JSR-305, Inject annotations", "Copyright their authors. Apache License 2.0.", apache)
-    row("Protocol Buffers (in DataStore and Glance)", "Copyright Google Inc. BSD 3-Clause License.", com.sonivo.feature.settings.R.raw.licence_protobuf)
-    row("Public Suffix List (in OkHttp)", "Mozilla Public License 2.0, mozilla.org/MPL/2.0. Source: publicsuffix.org/list/public_suffix_list.dat")
-    row("Material Symbols", "Copyright Google LLC. Apache License 2.0.", apache)
-    row("Newsreader", "Copyright 2020 The Newsreader Project Authors.", com.sonivo.feature.settings.R.raw.licence_newsreader)
-    row("Hanken Grotesk", "Copyright 2021 The Hanken Grotesk Project Authors.", com.sonivo.feature.settings.R.raw.licence_hanken)
-    row("Noto Sans and Noto Serif Devanagari", "Copyright The Noto Project Authors.", com.sonivo.feature.settings.R.raw.licence_noto)
+    row(stringResource(R.string.sonivo), stringResource(R.string.copyright_2026_mozammilraja_mit_license_the_code))
+    row(stringResource(R.string.androidx_jetpack_compose_media3_room_glance), stringResource(R.string.copyright_the_android_open_source_project_apache), apache)
+    row(stringResource(R.string.compose_multiplatform_and_androidx_ports), stringResource(R.string.copyright_jetbrains_s_r_o_and_contributors), apache)
+    row(stringResource(R.string.kotlin_coroutines_serialization), stringResource(R.string.copyright_jetbrains_s_r_o_and_contributors), apache)
+    row(stringResource(R.string.dagger_hilt_guava_error_prone_j2objc), stringResource(R.string.copyright_google_llc_and_contributors_apache_license), apache)
+    row(stringResource(R.string.okhttp_and_okio), stringResource(R.string.copyright_square_inc_apache_license_2_0), apache)
+    row(stringResource(R.string.coil), stringResource(R.string.copyright_coil_contributors_apache_license_2_0), apache)
+    row(stringResource(R.string.accompanist_jspecify_jsr_305_inject_annotations), stringResource(R.string.copyright_their_authors_apache_license_2_0), apache)
+    row(stringResource(R.string.protocol_buffers_in_datastore_and_glance), stringResource(R.string.copyright_google_inc_bsd_3_clause_license), com.sonivo.feature.settings.R.raw.licence_protobuf)
+    row(stringResource(R.string.public_suffix_list_in_okhttp), stringResource(R.string.mozilla_public_license_2_0_mozilla_org))
+    row(stringResource(R.string.material_symbols), stringResource(R.string.copyright_google_llc_apache_license_2_0), apache)
+    row(stringResource(R.string.newsreader), stringResource(R.string.copyright_2020_the_newsreader_project_authors), com.sonivo.feature.settings.R.raw.licence_newsreader)
+    row(stringResource(R.string.hanken_grotesk), stringResource(R.string.copyright_2021_the_hanken_grotesk_project_authors), com.sonivo.feature.settings.R.raw.licence_hanken)
+    row(stringResource(R.string.noto_sans_and_noto_serif_devanagari), stringResource(R.string.copyright_the_noto_project_authors), com.sonivo.feature.settings.R.raw.licence_noto)
 }
 
 @Composable
-fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page("Privacy policy") {
+fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page(stringResource(R.string.privacy_policy)) {
     val youTube by vm.youTube.collectAsStateWithLifecycle()
     val open = rememberOpenWeb()
-    @Composable fun part(title: String, body: String) { Heading(title, Modifier.padding(top = Space.md)); SText(body, Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary) }
-    part("What stays on your device", "Likes, playlists, history, searches, podcast addresses, followed artists, the queue, settings and covers are stored on this device. If Android's backup is switched on, all of this except covers is included in your encrypted device backup. Android Auto, the Google app, Wear OS and apps that came with the phone can browse your library, so that you can control Sonivo from them; apps with notification access see what is playing. Sonivo has no account, no analytics and no advertising.")
-    part("What is sent", (if ("archive" in LocalProviders.current) "The Internet Archive is switched on from the start and is contacted when you open the app; you can switch it off under Audio Sources. " else "") + "Sonivo contacts the sources that are switched on, the servers they stream from, and the servers that hold their covers. Those can belong to third parties and are contacted as soon as a cover is shown, also for titles in your library. All of them see your IP address and what is requested, like any website does. A private podcast address can contain a personal key; it goes to that podcast's server. Podcast publishers may count plays." + (if (LocalProviders.current.keys.any { it in setOf("archive", "radio", "jamendo") }) " Search words are sent to the sources that are switched on, except for podcasts." else " Your searches stay on the phone" + (if (youTube != VideoAccess.MISSING) ", unless you switch on YouTube videos." else ".")) + (if ("radio" in LocalProviders.current) " For radio, the directory radio-browser.info is told which station starts." else ""))
+    @Composable fun part(title: String, body: String, first: Boolean = false) { Heading(title, Modifier.padding(top = if (first) 0.dp else Space.xl)); SText(body, Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary) }
+    part(stringResource(R.string.what_stays_on_your_device), stringResource(R.string.likes_playlists_history_searches_podcast_addresses_f), first = true)
+    part(stringResource(R.string.what_is_sent), (if ("archive" in LocalProviders.current) stringResource(R.string.the_internet_archive_is_switched_on_from) else "") + stringResource(R.string.sonivo_contacts_the_sources_that_are_switched) + (if (LocalProviders.current.keys.any { it in setOf("archive", "radio", "jamendo") }) stringResource(R.string.search_words_are_sent_to_the_sources) else stringResource(R.string.your_searches_stay_on_the_phone) + (if (youTube != VideoAccess.MISSING) stringResource(R.string.unless_you_switch_on_youtube_videos) else ".")) + (if ("radio" in LocalProviders.current) stringResource(R.string.for_radio_the_directory_radio_browser_info) else ""))
     if (youTube != VideoAccess.MISSING) {
-        part("Music videos from YouTube", "Sonivo uses YouTube API Services. By switching the videos on you agree to be bound by the YouTube Terms of Service. Only after you agree does Sonivo contact YouTube: Google then receives your IP address, your country setting, the app's name and signature, and the words you search for. Watching a video opens YouTube's own player, which shows advertising, learns what you watch, and can store cookies and similar data inside this app; Google's privacy policy applies to that. Sonivo itself doesn't record which videos you watch. Titles, pictures and channel names are kept on this device for at most 30 days (pictures only while they are shown), saved videos only as their number until you remove them. Switching YouTube off under Audio Sources withdraws your agreement and deletes this data and the player's cookies. Data Google already has is managed in your Google account.")
-        FlowRow(Modifier.offset(x = -Space.sm)) { TextAction("YouTube Terms of Service", { open(YouTubeLinks.TERMS) }, color = Sonivo.colors.primary); TextAction("Google Privacy Policy", { open(YouTubeLinks.GOOGLE_PRIVACY) }, color = Sonivo.colors.primary) }
+        part(stringResource(R.string.music_videos_from_youtube), stringResource(R.string.sonivo_uses_youtube_api_services_by_switching))
+        FlowRow(Modifier.offset(x = -Space.sm)) { TextAction(stringResource(R.string.youtube_terms_of_service), { open(YouTubeLinks.TERMS) }, color = Sonivo.colors.primary); TextAction(stringResource(R.string.google_privacy_policy), { open(YouTubeLinks.GOOGLE_PRIVACY) }, color = Sonivo.colors.primary) }
     }
-    part("Security and storage time", "Connections use HTTPS only. Your library stays until you delete it under Settings, Privacy, or uninstall Sonivo. When you move to a new phone, Android can copy the same data directly to it.")
-    part("Contact", "Sonivo is an open-source project by mozammilraja. Questions about privacy: github.com/mozammilrja/Sonivo/issues. Issues are public, so please leave out personal data.")
-    TextAction("Ask a question", { open("https://github.com/mozammilrja/Sonivo/issues") }, Modifier.offset(x = -Space.sm), Sonivo.colors.primary)
-    part("Audio rights", "Recordings belong to their rights holders. Every title shows its source and, where stated, its licence. Many Creative Commons licences forbid commercial use or changes. Public-domain status follows US law and can differ in your country. Radio stations are responsible for their own programmes.")
+    part(stringResource(R.string.security_and_storage_time), stringResource(R.string.connections_use_https_only_your_library_stays))
+    part(stringResource(R.string.contact), stringResource(R.string.sonivo_is_an_open_source_project_by))
+    TextAction(stringResource(R.string.ask_a_question), { open("https://github.com/mozammilrja/Sonivo/issues") }, Modifier.offset(x = -Space.sm), Sonivo.colors.primary)
+    part(stringResource(R.string.audio_rights), stringResource(R.string.recordings_belong_to_their_rights_holders_every))
 }
 
 @Composable
 fun SourcesScreen(clearPlayer: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+    val res = LocalResources.current
     val youTube by vm.youTube.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val feeds by vm.feeds.collectAsStateWithLifecycle()
     val adding by vm.adding.collectAsStateWithLifecycle()
     val error by vm.addError.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
-    SourcesContent(sources, feeds, adding, error, vm::enable, { a, done -> vm.addFeed(a, nav::message) { id -> done(); nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, { url -> vm.removeFeed(url) { nav.message("Podcast removed. Episodes you liked or played stay listed, but need the podcast to play.") } }, youTube, { on -> vm.setYouTube(on, clearPlayer) })
+    SourcesContent(sources, feeds, adding, error, vm::enable, { a, done -> vm.addFeed(a, nav::message) { id -> done(); nav.message(res.getString(R.string.podcast_added), res.getString(R.string.open)) { nav.go(Route.Series(id)) } } }, { url -> vm.removeFeed(url) { nav.message(res.getString(R.string.podcast_removed_episodes_you_liked_or_played)) } }, youTube, { on -> vm.setYouTube(on, clearPlayer) })
 }
 
 @Composable
@@ -394,43 +402,40 @@ fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, addin
     val keyboard = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
     LaunchedEffect(typing, keyboard, error) { if (typing) entry.bringIntoView() }
     fun add() { val sent = address; onAdd(sent) { if (address == sent) address = "" } }
-    Page("Audio Sources") {
-        SText("Sonivo plays audio directly from these sources. Each one works on its own.", Modifier.padding(vertical = Space.sm), color = c.textSecondary)
+    Page(stringResource(R.string.audio_sources)) {
+        SText(stringResource(R.string.sonivo_plays_audio_directly_from_these_sources), Modifier.padding(bottom = Space.sm), color = c.textSecondary)
         sources.filter { it.health != ProviderHealth.BLOCKED || sources.any { s -> s.info.isSample } }.forEach { p ->
             val blocked = p.health == ProviderHealth.BLOCKED
-            Toggle(p.info.name, p.info.description, p.enabled, !blocked) { on -> if (on && p.info.notice.isNotEmpty()) asking = p.info else onEnable(p.info.id, on) }
-            val (text, color) = when (p.health) {
-                ProviderHealth.CONNECTED -> "Connected · ${p.detail}" to c.primary
-                ProviderHealth.LOADING -> "Loading…" to c.textSecondary
-                ProviderHealth.FAILED -> "Not reachable: ${p.detail}" to c.error
+            val status = when (p.health) {
+                ProviderHealth.CONNECTED -> stringResource(R.string.connected, p.detail) to c.primary
+                ProviderHealth.LOADING -> stringResource(R.string.loading_2) to c.textSecondary
+                ProviderHealth.FAILED -> stringResource(R.string.not_reachable, p.detail) to c.error
                 ProviderHealth.BLOCKED -> p.detail to c.textSecondary
-                ProviderHealth.NOT_LOADED -> p.detail.ifEmpty { "Switched on" } to c.textSecondary
-                ProviderHealth.OFF -> "Off" to c.textSecondary
+                ProviderHealth.NOT_LOADED -> p.detail.ifEmpty { stringResource(R.string.on) } to c.textSecondary
+                ProviderHealth.OFF -> stringResource(R.string.off) to c.textSecondary
             }
-            SText(text, Modifier.padding(bottom = Space.md), Type.label, color)
+            Toggle(p.info.name, p.info.description, p.enabled, !blocked, status) { on -> if (on && p.info.notice.isNotEmpty()) asking = p.info else onEnable(p.info.id, on) }
+            Hairline()
         }
         if (youTube != VideoAccess.MISSING) {
-            Heading("Videos", Modifier.padding(top = Space.sm))
-            Toggle("YouTube music videos", "Official search and player of YouTube. Videos only play while you see them", youTube == VideoAccess.ON) { on -> if (on) terms = true else onYouTube(false) }
-            SText(if (youTube == VideoAccess.ON) "Switched on" else "Off", Modifier.padding(bottom = Space.md), Type.label, if (youTube == VideoAccess.ON) c.primary else c.textSecondary)
+            Heading(stringResource(R.string.videos), Modifier.padding(top = Space.xl))
+            Toggle(stringResource(R.string.youtube_music_videos), stringResource(R.string.youtubes_own_search_and_player_videos_only), youTube == VideoAccess.ON, status = if (youTube == VideoAccess.ON) stringResource(R.string.on) to c.textSecondary else stringResource(R.string.off) to c.textSecondary) { on -> if (on) terms = true else onYouTube(false) }
         }
-        Heading("Add a podcast", Modifier.padding(top = Space.lg))
-        SText("Paste the RSS address from the publisher's website.", Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
+        Heading(stringResource(R.string.add_a_podcast), Modifier.padding(top = Space.xl))
+        SText(stringResource(R.string.paste_the_rss_address_from_the_publishers), Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
         Column(Modifier.bringIntoViewRequester(entry)) {
         Row(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).heightIn(min = Space.touch).onFocusChanged { typing = it.hasFocus }.clip(RoundedCornerShape(6.dp)).background(c.elevated).padding(horizontal = Space.s12), Alignment.CenterStart) {
+            FieldBox(Modifier.weight(1f).onFocusChanged { typing = it.hasFocus }) { Box(Modifier.weight(1f).padding(end = Space.md), Alignment.CenterStart) {
                 if (address.isEmpty()) SText("https://…", color = c.textMuted)
-                androidx.compose.foundation.text.BasicTextField(address, { address = it.take(2_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Podcast address" }, singleLine = true, textStyle = Type.body.copy(color = c.textPrimary), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.primary),
+                androidx.compose.foundation.text.BasicTextField(address, { address = it.take(2_000) }, Modifier.fillMaxWidth().described(stringResource(R.string.podcast_address)), singleLine = true, textStyle = Type.body.copy(color = c.textPrimary), cursorBrush = androidx.compose.ui.graphics.SolidColor(c.primary),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Done), keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (address.isNotBlank() && !adding) add() }))
-            }
-            Pill(if (adding) "Checking…" else "Add", { add() }, enabled = address.isNotBlank() && !adding, padding = Space.md)
+            } }
+            Pill(if (adding) stringResource(R.string.checking) else stringResource(R.string.add), { add() }, enabled = address.isNotBlank() && !adding, padding = Space.md)
         }
         error?.let { SText(it, Modifier.padding(top = Space.sm).semantics { liveRegion = LiveRegionMode.Polite }, Type.label, c.error) }
         }
-        feeds.forEach { f -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText(f.title, weight = FontWeight.Medium, maxLines = 1); SText(Uri.parse(f.url).host.orEmpty(), style = Type.label, color = c.textSecondary, maxLines = 1) }; IconBtn(R.drawable.ic_close, "Remove ${f.title}", { onRemove(f.url) }, size = 20.dp, tint = c.textSecondary) } }
+        feeds.forEach { f -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText(f.title, weight = FontWeight.Medium, maxLines = 1); SText(Uri.parse(f.url).host.orEmpty(), style = Type.label, color = c.textSecondary, maxLines = 1) }; IconBtn(R.drawable.ic_close, stringResource(R.string.remove_2, f.title), { onRemove(f.url) }, size = Sizing.icon, tint = c.textSecondary) } }
     }
-    if (terms) androidx.compose.material3.AlertDialog({ terms = false }, containerColor = c.elevated, title = { SText("Add music videos from YouTube?", style = Type.titleLg) }, text = { YouTubeTerms(Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = { TextAction("Agree and continue", { onYouTube(true); terms = false }, color = c.primary) }, dismissButton = { TextAction("Cancel", { terms = false }) })
-    asking?.let { p -> androidx.compose.material3.AlertDialog({ asking = null }, containerColor = c.elevated, title = { SText("Switch on ${p.name}?", style = Type.titleLg) }, text = { SText(p.notice, color = c.textSecondary) },
-        confirmButton = { TextAction("Switch on", { onEnable(p.id, true); asking = null }, color = c.primary) }, dismissButton = { TextAction("Cancel", { asking = null }) }) }
+    if (terms) Dialog(stringResource(R.string.add_music_videos_from_youtube), stringResource(R.string.agree_and_continue), { terms = false }, { onYouTube(true); terms = false }) { YouTubeTerms(Modifier.verticalScroll(rememberScrollState())) }
+    asking?.let { p -> Confirm(stringResource(R.string.switch_on, p.name), p.notice, stringResource(R.string.switch_on_2), { asking = null }) { onEnable(p.id, true) } }
 }

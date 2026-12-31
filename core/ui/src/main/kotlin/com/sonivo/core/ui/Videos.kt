@@ -1,5 +1,6 @@
 package com.sonivo.core.ui
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -31,29 +32,30 @@ object YouTubeLinks {
     fun playlist(id: String) = "https://www.youtube.com/playlist?list=$id"
 }
 
-fun Video.length() = if (live) "Live" else if (durationMs > 0) Durations.clock(durationMs) else ""
+@Composable
+fun Video.length() = if (live) stringResource(R.string.live) else if (durationMs > 0) Durations.clock(durationMs) else ""
 fun Video.date(): String = if (publishedAt > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(publishedAt)) else ""
 
 /** Wide picture with the length in its corner. YouTube asks for at least 120 x 70 dp when a tap starts playback. */
 @Composable
 fun VideoPicture(video: Video, modifier: Modifier = Modifier) = Box(modifier.aspectRatio(16 / 9f)) {
     Artwork(video.thumbnailUrl, Modifier.matchParentSize(), VideoShape)
-    video.length().takeIf { it.isNotEmpty() }?.let { SText(it, Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.Black.copy(alpha = .8f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp), Type.small, Color.White) }
+    video.length().takeIf { it.isNotEmpty() }?.let { SText(it, Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Shade.label, ControlShape).padding(horizontal = 5.dp, vertical = 2.dp), Type.small, DarkColors.textPrimary) }
 }
 
 @Composable
-fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier.width(224.dp)) = Column(modifier.clip(VideoShape).clickable(onClickLabel = "Open video", role = Role.Button, onClick = onClick)) {
+fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier.width(Sizing.video)) = Column(modifier.clip(VideoShape).clickable(onClickLabel = stringResource(R.string.open_video), role = Role.Button, onClick = onClick)) {
     VideoPicture(video, Modifier.fillMaxWidth())
     SText(video.title, Modifier.padding(top = Space.sm), Type.body, weight = FontWeight.Medium, maxLines = 2)
-    SText(video.channelTitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1)
+    SText(video.channelTitle, Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary, maxLines = 1)
 }
 
 @Composable
-fun VideoRow(video: Video, onClick: () -> Unit, region: String = "", trailing: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open video", role = Role.Button, onClick = onClick).padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
+fun VideoRow(video: Video, onClick: () -> Unit, region: String = "", trailing: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.open_video), role = Role.Button, onClick = onClick).padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.gap), Alignment.CenterVertically) {
     VideoPicture(video, Modifier.width(136.dp))
     Column(Modifier.weight(1f)) {
         SText(video.title, style = Type.body, weight = FontWeight.Medium, maxLines = 2)
-        SText(listOfNotNull(video.obstacle(region)?.title, video.channelTitle, video.date().ifEmpty { null }).joinToString(" · "), Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 2)
+        SText(listOfNotNull(video.obstacle(region)?.let { stringResource(it.title) }, video.channelTitle, video.date().ifEmpty { null }).joinToString(" · "), Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary, maxLines = 2)
     }
     trailing()
 }
@@ -66,19 +68,19 @@ fun ChannelCard(channel: VideoChannel, onClick: () -> Unit, modifier: Modifier =
 
 /** One place in a chart. Only for lists that are ranked by their source. */
 @Composable
-fun ChartRow(place: Int, video: Video, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open video", role = Role.Button, onClick = onClick).padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.sm), Alignment.CenterVertically) {
+fun ChartRow(place: Int, video: Video, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.open_video), role = Role.Button, onClick = onClick).padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.gap), Alignment.CenterVertically) {
     SText("$place", Modifier.width(40.dp), Type.numeral, maxLines = 1)
     VideoPicture(video, Modifier.width(120.dp))
-    Column(Modifier.weight(1f)) { SText(video.title, style = Type.body, weight = FontWeight.Medium, maxLines = 2); SText(video.channelTitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1) }
+    Column(Modifier.weight(1f)) { SText(video.title, style = Type.body, weight = FontWeight.Medium, maxLines = 2); SText(video.channelTitle, Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary, maxLines = 1) }
 }
 
 /** The first place, large; its number stands in the same column as those below. */
 @Composable
-fun ChartLead(video: Video, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open video", role = Role.Button, onClick = onClick).padding(horizontal = Space.page).padding(bottom = Space.s12)) {
+fun ChartLead(video: Video, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.open_video), role = Role.Button, onClick = onClick).padding(horizontal = Space.page).padding(bottom = Space.s12)) {
     VideoPicture(video, Modifier.fillMaxWidth())
-    Row(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.sm)) {
+    Row(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.gap)) {
         SText("1", Modifier.width(40.dp), Type.numeral, maxLines = 1)
-        Column(Modifier.weight(1f).padding(top = Space.xs)) { SText(video.title, style = Type.section, maxLines = 2); SText(video.channelTitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1) }
+        Column(Modifier.weight(1f).padding(top = Space.xs)) { SText(video.title, style = Type.section, maxLines = 2); SText(video.channelTitle, Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary, maxLines = 1) }
     }
 }
 
@@ -86,28 +88,22 @@ fun ChartLead(video: Video, onClick: () -> Unit) = Column(Modifier.fillMaxWidth(
 fun VideoListCard(list: VideoPlaylist, onClick: () -> Unit, modifier: Modifier = Modifier.width(200.dp)) = Column(modifier.clickable(role = Role.Button, onClick = onClick)) {
     Stack(Modifier.fillMaxWidth().aspectRatio(16 / 9.6f)) { Artwork(list.thumbnailUrl, Modifier.matchParentSize(), VideoShape, name = list.title) }
     SText(list.title, Modifier.padding(top = Space.sm), weight = FontWeight.Medium, maxLines = 2)
-    SText(listOf(list.channelTitle, count(list.size, "video")).filter { it.isNotBlank() }.joinToString(" · "), Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1)
+    SText(listOf(list.channelTitle, if (list.size > 0) count(R.plurals.videos, list.size) else "").filter { it.isNotBlank() }.joinToString(" · "), Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary, maxLines = 1)
 }
 
 /** Heading of everything that comes from YouTube, so it is never mistaken for another source. */
 @Composable
-fun YouTubeTitle(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) = Row(modifier.fillMaxWidth().padding(horizontal = Space.page), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-        SText(title, Modifier.semantics { heading() }, Type.section, maxLines = 2)
-        SText("Videos from YouTube", Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textMuted)
-    }
-    if (action != null) TextAction(action, onAction, Modifier.semantics { contentDescription = "$action: $title" })
-}
+fun YouTubeTitle(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) = SectionTitle(title, modifier, action = action, note = stringResource(R.string.videos_from_youtube), onAction = onAction)
 
 /** A shelf that couldn't be loaded. The rest of the page isn't affected. */
 @Composable
-fun ShelfProblem(problem: VideoProblem, onRetry: () -> Unit) = Row(Modifier.padding(horizontal = Space.page).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Sonivo.colors.surface).padding(start = Space.page, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-    SText(problem.message, Modifier.weight(1f), Type.label, Sonivo.colors.textSecondary)
-    if (problem != VideoProblem.QUOTA && problem != VideoProblem.KEY_REJECTED && problem != VideoProblem.NOT_CONFIGURED) TextAction("Try again", onRetry, color = Sonivo.colors.primary)
+fun ShelfProblem(problem: VideoProblem, onRetry: () -> Unit) = Row(Modifier.padding(horizontal = Space.page).fillMaxWidth().clip(PanelShape).background(Sonivo.colors.surface).padding(start = Space.page, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+    SText(stringResource(problem.message), Modifier.weight(1f), Type.label, Sonivo.colors.textSecondary)
+    if (problem != VideoProblem.QUOTA && problem != VideoProblem.KEY_REJECTED && problem != VideoProblem.NOT_CONFIGURED) TextAction(stringResource(R.string.try_again), onRetry, color = Sonivo.colors.primary)
 }
 
 @Composable
-fun VideoShelfSkeleton() = Row(Modifier.padding(start = Space.page).wrapContentWidth(Alignment.Start, unbounded = true).semantics { contentDescription = "Loading" }, Arrangement.spacedBy(Space.s12)) {
+fun VideoShelfSkeleton() = Row(Modifier.padding(start = Space.page).wrapContentWidth(Alignment.Start, unbounded = true).described(stringResource(R.string.loading)), Arrangement.spacedBy(Space.s12)) {
     repeat(3) { Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) { Bone(Modifier.width(224.dp).aspectRatio(16 / 9f), 6.dp); Bone(Modifier.size(190.dp, 14.dp)); Bone(Modifier.size(110.dp, 12.dp)) } }
 }
 
@@ -118,19 +114,19 @@ fun YouTubeTerms(modifier: Modifier = Modifier) {
     val open = rememberOpenWeb()
     val c = Sonivo.colors
     Column(modifier) {
-        SText("Music videos come from YouTube and play in YouTube's own player, with its advertising. YouTube then receives your IP address, what you search for and what you watch, and may store cookies in this app.", style = Type.body, color = c.textSecondary)
-        SText("By continuing you agree to the YouTube Terms of Service and to Sonivo's privacy policy. Google's privacy policy applies to YouTube.", Modifier.padding(top = Space.sm), Type.body, c.textSecondary)
+        SText(stringResource(R.string.music_videos_come_from_youtube_and_play), style = Type.body, color = c.textSecondary)
+        SText(stringResource(R.string.by_continuing_you_agree_to_the_youtube), Modifier.padding(top = Space.sm), Type.body, c.textSecondary)
         FlowRow(Modifier.offset(x = -Space.sm)) {
-            TextAction("YouTube Terms", { open(YouTubeLinks.TERMS) }, color = c.primary)
-            TextAction("Sonivo privacy", { nav.go(Route.Terms) }, color = c.primary)
-            TextAction("Google privacy", { open(YouTubeLinks.GOOGLE_PRIVACY) }, color = c.primary)
+            TextAction(stringResource(R.string.youtube_terms), { open(YouTubeLinks.TERMS) }, color = c.primary)
+            TextAction(stringResource(R.string.sonivo_privacy), { nav.go(Route.Terms) }, color = c.primary)
+            TextAction(stringResource(R.string.google_privacy), { open(YouTubeLinks.GOOGLE_PRIVACY) }, color = c.primary)
         }
     }
 }
 
 @Composable
-fun YouTubeConsent(onAgree: () -> Unit, onDecline: () -> Unit, modifier: Modifier = Modifier) = Column(modifier.padding(horizontal = Space.page).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Sonivo.colors.elevated).padding(Space.page)) {
-    SText("Add music videos from YouTube?", Modifier.semantics { heading() }, Type.titleLg)
+fun YouTubeConsent(onAgree: () -> Unit, onDecline: () -> Unit, modifier: Modifier = Modifier) = Column(modifier.padding(horizontal = Space.page).fillMaxWidth().clip(PanelShape).background(Sonivo.colors.elevated).padding(Space.page)) {
+    SText(stringResource(R.string.add_music_videos_from_youtube), Modifier.semantics { heading() }, Type.titleLg)
     YouTubeTerms(Modifier.padding(top = Space.sm))
-    FlowRow(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.sm), Arrangement.spacedBy(Space.sm)) { Pill("Agree and continue", onAgree, padding = Space.lg); Pill("No thanks", onDecline, style = PillStyle.OUTLINE, padding = Space.lg) }
+    FlowRow(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.sm), Arrangement.spacedBy(Space.sm)) { Pill(stringResource(R.string.agree_and_continue), onAgree, padding = Space.lg); Pill(stringResource(R.string.no_thanks), onDecline, style = PillStyle.OUTLINE, padding = Space.lg) }
 }

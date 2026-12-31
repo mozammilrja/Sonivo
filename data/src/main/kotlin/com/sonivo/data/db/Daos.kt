@@ -132,6 +132,9 @@ interface LibraryDao {
     @Transaction suspend fun clearCollected() { unlikeAll(); unsaveAll(); unfollowAll(); unsaveVideos(); emptyPlaylists(); deletePlaylists() }
     @Query("SELECT `query` FROM recent_search ORDER BY searchedAt DESC LIMIT 10") fun recentSearches(): Flow<List<String>>
     @Upsert suspend fun putSearch(e: RecentSearchEntity)
+    @Query("DELETE FROM recent_search WHERE `query` = :query COLLATE NOCASE") suspend fun dropSearch(query: String)
+    /** "Kabir" and "kabir" are the same search; the last spelling stays. */
+    @Transaction suspend fun addSearch(e: RecentSearchEntity) { dropSearch(e.query); putSearch(e) }
     @Query("DELETE FROM recent_search") suspend fun clearRecentSearches()
     @Query("DELETE FROM video_page WHERE `key` LIKE 'search:%'") suspend fun clearVideoSearches()
     /** Stored answers of YouTube contain the search words too. */

@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.sonivo.core.model.*
 import com.sonivo.core.ui.Route
+import com.sonivo.core.ui.message
 import com.sonivo.feature.video.PlayerReport
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -68,14 +69,14 @@ class VideoTest {
         rule.go(Route.Home); home("Add music videos from YouTube?"); Thread.sleep(800); assertTrue("asked before agreeing: ${source.asked}", source.asked.isEmpty()); shot("v01_consent")
         rule.onNodeWithTag("home").performScrollToNode(hasText("Agree and continue")); rule.onNodeWithText("Agree and continue").performClick(); home("Popular music videos in India"); rule.waitFor(hasText("Player sample POPULAR")); shot("v02_home")
         // Home shows a few languages; the others wait in the Videos section.
-        assertFalse("MARATHI" in source.asked); rule.onNodeWithTag("home").performScrollToIndex(0); rule.section("Videos"); rule.waitFor(hasText("Player sample POPULAR")); shot("v03_videos"); home("Hindi music"); rule.waitFor(hasText(VideoProblem.QUOTA.message)); home("Punjabi music"); rule.waitFor(hasText("Player sample PUNJABI"))
+        assertFalse("MARATHI" in source.asked); rule.onNodeWithTag("home").performScrollToIndex(0); rule.section("Videos"); rule.waitFor(hasText("Player sample POPULAR")); shot("v03_videos"); home("Hindi music"); rule.waitFor(hasText(rule.activity.getString(VideoProblem.QUOTA.message))); home("Punjabi music"); rule.waitFor(hasText("Player sample PUNJABI"))
         rule.onNodeWithTag("home").performScrollToIndex(0); rule.section("Tamil"); rule.waitFor(hasText("Player sample TAMIL")); rule.onNodeWithText("Player sample POPULAR").assertDoesNotExist(); shot("v04_tamil")
         val before = source.asked.size; rule.section("Punjabi"); rule.waitFor(hasText("Player sample PUNJABI")); assertEquals("filtering costs nothing", before, source.asked.size)
     }
 
     @Test fun searchKeepsYouTubeApart() {
         agree(); rule.go(Route.SearchQuery()); rule.onNodeWithTag("search_field").performTextInput("ashtavakra"); rule.waitFor(hasText("ashtavakra mahageeta")); assertTrue("typing must not search YouTube", source.asked.none { it.startsWith("search") })
-        rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("YouTube videos")); rule.waitFor(hasText("Found ashtavakra 1")); rule.onNodeWithTag("search_results").performScrollToNode(hasText("Top result")); shot("v05_search")
+        rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("Videos")); rule.waitFor(hasText("Found ashtavakra 1")); rule.onNodeWithTag("search_results").performScrollToNode(hasText("Top result")); shot("v05_search")
         rule.onNode(hasText("Artists") and isSelectable()).performScrollTo().performClick(); assertTrue("channels cost a search, so nobody asked yet", source.asked.none { it.startsWith("channels") }); rule.onNodeWithTag("search_results").performScrollToNode(hasText("Search YouTube for channels")); rule.onNodeWithText("Search YouTube for channels").performClick(); rule.waitFor(hasText("Test channel"))
         rule.onNode(hasText("Videos") and isSelectable()).performScrollTo().performClick(); rule.onNodeWithText("Show more").performClick(); rule.waitFor(hasText("Found ashtavakra 2")); assertEquals(listOf("search ashtavakra 1", "search ashtavakra 2"), source.asked.filter { it.startsWith("search") })
         rule.onNodeWithTag("search_field").performTextReplacement("xyz123"); rule.onNodeWithTag("search_field").performImeAction(); rule.waitFor(hasText("Found xyz123 1")); rule.waitFor(hasText("Nothing found in your audio sources."))
@@ -84,7 +85,7 @@ class VideoTest {
     @Test fun pagesAndSavedVideos() {
         agree(); rule.go(Route.Channel("UCtest")); rule.waitFor(hasText("Upload")); rule.waitFor(hasText("Best of")); shot("v06_channel"); rule.onNodeWithText("Best of").performClick(); rule.waitFor(hasText("In the playlist"))
         rule.go(Route.Video("blockedaaaa")); rule.waitFor(hasText("The owner doesn't allow this video in other apps.")); assertNull(onUi { web() }); rule.onNodeWithText("Save video").performClick(); rule.waitFor(hasText("Saved"))
-        rule.go(Route.Library); rule.waitFor(hasText("Saved videos") or hasText("Saved Videos")); rule.onAllNodes(hasText("Saved videos") or hasText("Saved Videos")).onFirst().performClick(); rule.waitFor(hasText("Blocked")); rule.onNodeWithContentDescription("Remove Blocked").performClick(); rule.waitFor(hasText("No saved videos"))
+        rule.go(Route.Library); rule.waitFor(hasText("Saved videos") or hasText("Saved videos")); rule.onAllNodes(hasText("Saved videos") or hasText("Saved videos")).onFirst().performClick(); rule.waitFor(hasText("Blocked")); rule.onNodeWithContentDescription("Remove Blocked").performClick(); rule.waitFor(hasText("No saved videos"))
         rule.go(Route.Sources); rule.waitFor(hasText("YouTube music videos")); rule.onNodeWithText("YouTube music videos").performScrollTo(); shot("v07_sources")
         // Withdrawing the agreement removes the player's data as well.
         rule.onNodeWithText("YouTube music videos").performClick(); until("switched off") { runBlocking { app.videos().access.first() } == VideoAccess.OFF }; val cache = java.io.File(rule.activity.cacheDir, "WebView/Default/HTTP Cache/Cache_Data"); until("player cache cleared", 10_000) { cache.walk().filter { it.isFile }.sumOf { it.length() } < 300_000 }

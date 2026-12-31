@@ -1,11 +1,8 @@
 package com.sonivo.core.model
 
-enum class ContentLanguage(val label: String) { HINDI("Hindi"), ENGLISH("English"), NONE("") }
+enum class ContentLanguage { HINDI, ENGLISH, NONE }
 
-enum class SeriesKind(val label: String, val itemNoun: String) {
-    SERIES("Series", "Episodes"), ALBUM("Album", "Tracks"), KEERTAN("Keertans", "Tracks"), MEDITATION("Meditation", "Stages"),
-    AUDIOBOOK("Audiobook", "Chapters"), PODCAST("Podcast", "Episodes"), STATION("Radio station", "Live"),
-}
+enum class SeriesKind { SERIES, ALBUM, KEERTAN, MEDITATION, AUDIOBOOK, PODCAST, STATION }
 
 /** DISCOURSE covers everything spoken: talks, audiobooks and podcasts. RADIO is live and cannot be seeked. */
 enum class TrackKind { DISCOURSE, MUSIC, MEDITATION, RADIO }

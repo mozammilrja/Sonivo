@@ -62,19 +62,18 @@ class SystemTest {
     @Test fun lockScreenButtons() {
         playSeries("bamboo-silence"); val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
         device.sleep(); Thread.sleep(1_500); device.wakeUp(); until("locked", 5_000) { keyguard.isKeyguardLocked }
+        fun playing() = app.bridge().nowPlaying.value!!
         // Android 10 shows the notification's own labels ("Seek to next item").
-        fun button(name: String) = device.wait(Until.findObject(By.desc(java.util.regex.Pattern.compile("(?i)($name|seek to $name item)"))), 8_000) ?: throw AssertionError("No $name button on the lock screen")
-        val pause = button("Pause"); shot("s13_lock_screen"); pause.click(); until("paused") { app.bridge().nowPlaying.value?.isPlaying == false }
-        button("Play").click(); until("plays") { app.bridge().nowPlaying.value?.isPlaying == true }
-        val first = app.bridge().nowPlaying.value!!.track.id; button("Next( track)?|seek to next item").click(); until("next") { app.bridge().nowPlaying.value!!.track.id != first }
-        assertTrue("still locked", keyguard.isKeyguardLocked); button("Pause").click(); device.executeShellCommand("wm dismiss-keyguard")
+        device.wait(Until.hasObject(By.desc("Pause")), 8_000); shot("s13_lock_screen"); tapSystem("Pause") { !playing().isPlaying }; tapSystem("Play") { playing().isPlaying }
+        val first = playing().track.id; tapSystem("Next( track)?|seek to next item") { playing().track.id != first }
+        assertTrue("still locked", keyguard.isKeyguardLocked); tapSystem("Pause") { !playing().isPlaying }; device.executeShellCommand("wm dismiss-keyguard")
     }
 
     /** What anyone with log access could read. */
     /** Unlike the test with the lock screen, this one can also run on somebody's phone. */
     @Test fun notificationControls() {
-        playSeries("ashtavakra"); device.pressHome(); device.openNotification(); fun button(d: String) = device.wait(Until.findObject(By.desc(d)), 10_000) ?: throw AssertionError("no button \"$d\" in the notification")
-        try { button("Pause").click(); until("paused") { app.bridge().nowPlaying.value?.isPlaying == false }; button("Play").click(); until("plays") { app.bridge().nowPlaying.value?.isPlaying == true } } finally { device.pressBack(); device.pressHome() }
+        playSeries("ashtavakra"); device.pressHome(); device.openNotification()
+        try { tapSystem("Pause") { app.bridge().nowPlaying.value?.isPlaying == false }; tapSystem("Play") { app.bridge().nowPlaying.value?.isPlaying == true } } finally { device.pressBack(); device.pressHome() }
     }
 
     @Test fun logsContainNoTitles() {
@@ -110,9 +109,9 @@ class SystemTest {
         }
         device.pressHome(); device.waitForIdle(); 
         // The launcher may have put them on its second page.
-        if (!device.wait(Until.hasObject(By.text("NOW PLAYING")), 3_000)) device.swipe(device.displayWidth * 9 / 10, device.displayHeight / 2, device.displayWidth / 10, device.displayHeight / 2, 20)
-        assertTrue(device.wait(Until.hasObject(By.text("NOW PLAYING")), 10_000)); Thread.sleep(1500); shot("s14_s15_widgets")
+        if (!device.wait(Until.hasObject(By.text("Now playing")), 3_000)) device.swipe(device.displayWidth * 9 / 10, device.displayHeight / 2, device.displayWidth / 10, device.displayHeight / 2, 20)
+        assertTrue(device.wait(Until.hasObject(By.text("Now playing")), 10_000)); Thread.sleep(1500); shot("s14_s15_widgets")
         device.findObject(By.desc("Pause")).click(); until("paused by the widget") { app.bridge().nowPlaying.value?.isPlaying == false }
-        assertTrue(device.wait(Until.hasObject(By.text("SONIVO")), 8_000))
+        assertTrue(device.wait(Until.hasObject(By.text("Sonivo")), 8_000))
     }
 }

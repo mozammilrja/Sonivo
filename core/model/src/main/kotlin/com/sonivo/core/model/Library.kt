@@ -21,13 +21,13 @@ data class DownloadItem(
 
 enum class ThemeMode { DARK, LIGHT, SYSTEM }
 
-enum class EqPreset(val label: String, val gains: List<Float>) {
+enum class EqPreset(val gains: List<Float>) {
     // Heights of the five bands (60 Hz, 230 Hz, 910 Hz, 3.6 kHz, 14 kHz) in the frozen design; 0.5 is flat.
-    SPOKEN_WORD("Spoken Word", listOf(.40f, .60f, .80f, .75f, .50f)),
-    ACOUSTIC("Acoustic", listOf(.62f, .56f, .50f, .60f, .66f)),
-    DEEP_MEDITATION("Deep Meditation", listOf(.75f, .65f, .50f, .42f, .35f)),
-    FLAT("Flat", List(5) { .5f }),
-    CUSTOM("Custom", List(5) { .5f }),
+    SPOKEN_WORD(listOf(.40f, .60f, .80f, .75f, .50f)),
+    ACOUSTIC(listOf(.62f, .56f, .50f, .60f, .66f)),
+    DEEP_MEDITATION(listOf(.75f, .65f, .50f, .42f, .35f)),
+    FLAT(List(5) { .5f }),
+    CUSTOM(List(5) { .5f }),
 }
 
 data class UserSettings(

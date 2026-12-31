@@ -7,7 +7,7 @@ class ModelTest {
     @Test fun `durations are formatted and parsed`() {
         assertEquals("0:05", Durations.clock(5_000)); assertEquals("58:20", Durations.clock(3_500_000)); assertEquals("1:04:12", Durations.clock(3_852_000)); assertEquals("0:00", Durations.clock(-5))
         assertEquals(6_977_000, Durations.parse("01:56:17")); assertEquals(0, Durations.parse("abc")); assertEquals(0, Durations.parse(null)); assertEquals(0, Durations.parse("1:2:3:4"))
-        assertEquals("94h 12m", Durations.long((94 * 60 + 12) * 60_000L)); assertEquals("58 min", Durations.long(58 * 60_000L))
+        assertEquals("94 h 12 min", Durations.long((94 * 60 + 12) * 60_000L)); assertEquals("58 min", Durations.long(58 * 60_000L))
     }
 
     @Test fun `hindi titles are found by latin spelling`() {

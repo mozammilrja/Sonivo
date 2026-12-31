@@ -33,7 +33,7 @@ class DownloadStatesTest {
     @Test fun `progress, pause and cancel`() { show(d("a", DownloadStatus.RUNNING, 44_000_000), d("b", DownloadStatus.QUEUED)); rule.onNodeWithText("64% · 44 MB / 68 MB").assertExists(); rule.onNodeWithText("Pause all").performClick(); rule.onAllNodesWithContentDescription("Cancel download").onFirst().performClick(); assertEquals(listOf("pauseAll", "remove a"), calls) }
     @Test fun `failures explain themselves`() {
         show(d("a", DownloadStatus.FAILED, 28_560_000, DownloadError.NETWORK), d("b", DownloadStatus.FAILED, 0, DownloadError.STORAGE_FULL)); rule.onNodeWithText("2 downloads failed").assertExists(); rule.onNodeWithText("Failed at 42% · Connection lost").assertExists(); rule.onNodeWithText("Failed · Storage full (85 MB free)").assertExists()
-        rule.onNodeWithText("Retry").performClick(); rule.onNodeWithText("Free Space").performClick(); rule.onNodeWithText("Retry All").performClick(); assertEquals(listOf("resume a", "retryAll"), calls); assertEquals(listOf<Route>(Route.Storage), nav.went)
+        rule.onNodeWithText("Try again").performClick(); rule.onNodeWithText("Free up space").performClick(); rule.onNodeWithText("Try all again").performClick(); assertEquals(listOf("resume a", "retryAll"), calls); assertEquals(listOf<Route>(Route.Storage), nav.went)
     }
     @Test fun `offline queue says so`() { show(d("a", DownloadStatus.QUEUED), online = false); rule.onNodeWithText("Waiting for a connection").assertExists() }
 }

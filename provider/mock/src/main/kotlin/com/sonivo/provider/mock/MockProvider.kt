@@ -11,7 +11,7 @@ import kotlinx.coroutines.delay
  * [latencyMs] makes loading states visible.
  */
 class MockProvider(private val context: Context, private val latencyMs: Long = 250) : AudioProvider {
-    override val info = ProviderInfo("mock", "Sample catalog", "Test tones for development", "Development sample catalog: titles from the design, synthesised test tones as audio. It contains no Osho World recordings.", null, isSample = true)
+    override val info = ProviderInfo("mock", "Sample catalogue", "Test tones for development", "Development sample catalogue: titles from the design, synthesised test tones as audio. It contains no Osho World recordings.", null, isSample = true)
 
     private data class S(
         val id: String, val title: String, val alt: String, val desc: String, val art: String, val kind: SeriesKind, val lang: ContentLanguage, val count: Int,
@@ -63,11 +63,11 @@ class MockProvider(private val context: Context, private val latencyMs: Long = 2
         delay(latencyMs)
         fun c(id: String, t: String, d: String, color: Long, a: String) = AudioCategory(id, t, d, color, art(a))
         return listOf(
-            c(CategoryIds.HINDI, "Hindi Discourses", "Original Hindi discourse series by Osho", 0xFF8D67AB, "ripple"),
-            c(CategoryIds.ENGLISH, "English Discourses", "Original English discourse series by Osho", 0xFF1E3264, "light_ray"),
+            c(CategoryIds.HINDI, "Hindi discourses", "Original Hindi discourse series by Osho", 0xFF8D67AB, "ripple"),
+            c(CategoryIds.ENGLISH, "English discourses", "Original English discourse series by Osho", 0xFF1E3264, "light_ray"),
             c(CategoryIds.MUSIC, "Music", "Instrumental albums and celebration music", 0xFFE8115B, "flute"),
             c(CategoryIds.MEDITATION, "Meditation", "Guided stages and music for meditation", 0xFF148A08, "lake"),
-            c(CategoryIds.SONGS, "Spiritual Songs", "Songs of the mystics", 0xFFBC5900, "forest"),
+            c(CategoryIds.SONGS, "Spiritual songs", "Songs of the mystics", 0xFFBC5900, "forest"),
             c(CategoryIds.KEERTANS, "Keertans", "Celebration and singing", 0xFFD84000, "silk"),
             c("buddha", "Buddha", "On the sutras of Gautama the Buddha", 0xFF503750, "lotus"),
             c("krishna", "Krishna", "On the Bhagavad Gita", 0xFF0D73EC, "mountains"),
@@ -79,7 +79,7 @@ class MockProvider(private val context: Context, private val latencyMs: Long = 2
     }
 
     override suspend fun artists() = listOf(
-        Artist("osho", "Osho", "Speaker", art("osho"), "Hindi & English"),
+        Artist("osho", "Osho", "Speaker", art("osho"), "Hindi and English"),
         Artist("ensemble", "Osho Music Ensemble", "Artist", art("flute"), "Instrumental music"),
         Artist("commune", "Osho Commune Music", "Artist", art("silk"), "Celebration music"),
         Artist("meditations", "Osho Meditation", "Artist", art("lake"), "Music for meditation"),

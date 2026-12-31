@@ -73,7 +73,7 @@ class HomeVideosTest {
         rule.setContent { SonivoTheme { androidx.compose.foundation.layout.Column { ChartRow(1, v("a")) {}; ChartRow(10, v("b")) {} } } }
         assertEquals(rule.onNodeWithText("Video a", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x, rule.onNodeWithText("Video b", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x, .5f)
     }
-    @Test fun `every language can be chosen and All is chosen first`() { show(HomeVideos(VideoAccess.ON)); chip("All").assertIsSelected(); LanguageFilter.entries.forEach { chip(it.label).assertExists() } }
+    @Test fun `every language can be chosen and All is chosen first`() { show(HomeVideos(VideoAccess.ON)); chip("All").assertIsSelected(); LanguageFilter.entries.forEach { chip(org.robolectric.RuntimeEnvironment.getApplication().getString(it.label)).assertExists() } }
     @Test fun `a language shows its own videos from the top`() {
         show(HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.HINDI, v("h")), section(HomeSectionType.TAMIL, *Array(20) { v("t$it") })))); chip("Tamil").performScrollTo().performClick(); rule.onNodeWithText("Video t0").assertExists(); rule.onNodeWithText("Video h").assertDoesNotExist(); rule.onNodeWithTag("home").performScrollToNode(hasText("Video t19"))
         rule.onNodeWithTag("home").performScrollToIndex(0); chip("Hindi").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("Video h").assertIsDisplayed(); assertTrue("nothing new to load", needed.none { it == HomeSectionType.HINDI || it == HomeSectionType.TAMIL })
@@ -86,5 +86,5 @@ class HomeVideosTest {
     @Test fun `old shelves are renewed when Home comes back`() = runTest(UnconfinedTestDispatcher()) { var now = 0L; val r = Shelves(); val s = HomeSections(r, backgroundScope) { now }; s.need(HomeSectionType.HINDI); s.renew(); assertEquals(1, r.asked.size); now = 13 * 3_600_000L; s.renew(); assertEquals(2, r.asked.size) }
     @Test fun `hidden languages stay hidden`() { val h = HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.HINDI, v("h", 5)), section(HomeSectionType.TAMIL, v("t", 3))), hidden = setOf(LanguageFilter.HINDI)); assertEquals(listOf("t"), h.latest!!.videos.map { it.id }); assertFalse(h.shown(HomeSectionType.HINDI)) }
     @Test fun `latest is the newest of what is loaded`() = assertEquals(listOf("b", "c", "a"), HomeVideos(VideoAccess.ON, mapOf(section(HomeSectionType.HINDI, v("a", 1), v("b", 9)), section(HomeSectionType.TAMIL, v("c", 5)), section(HomeSectionType.POPULAR, v("x", 99)))).latest!!.videos.map { it.id })
-    @Test fun greetings() = assertEquals(listOf("Good evening", "Good morning", "Good afternoon", "Good evening"), listOf(3, 8, 14, 20).map(::greeting))
+    @Test fun greetings() = assertEquals(listOf("Good evening", "Good morning", "Good afternoon", "Good evening"), listOf(3, 8, 14, 20).map { org.robolectric.RuntimeEnvironment.getApplication().getString(greeting(it)) })
 }

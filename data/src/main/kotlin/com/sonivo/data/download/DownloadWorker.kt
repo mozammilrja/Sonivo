@@ -38,23 +38,23 @@ class DownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         if (dao.next() == null) return Result.success()
         foreground(getForegroundInfo())
-        DownloadRunner(dao, files, catalog::stream, source.direct).run { foreground(info(catalog.track(it.trackId)?.title ?: "Audio", it)) }
+        DownloadRunner(dao, files, catalog::stream, source.direct).run { foreground(info(catalog.track(it.trackId)?.title ?: applicationContext.getString(R.string.downloads_channel), it)) }
         return Result.success()
     }
 
     /** Android may refuse a foreground start from the background; the work then simply runs without the notification. */
     private suspend fun foreground(info: ForegroundInfo) = try { setForeground(info) } catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { }
 
-    override suspend fun getForegroundInfo() = info("Preparing downloads", null)
+    override suspend fun getForegroundInfo() = info(applicationContext.getString(R.string.downloads_preparing), null)
 
     private fun info(title: String, item: DownloadEntity?): ForegroundInfo {
         applicationContext.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel(CHANNEL, applicationContext.getString(R.string.downloads_channel), NotificationManager.IMPORTANCE_LOW))
         val open = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)
             ?.let { android.app.PendingIntent.getActivity(applicationContext, 0, it, android.app.PendingIntent.FLAG_IMMUTABLE) }
         val percent = item?.takeIf { it.bytesTotal > 0 }?.let { (it.bytesDone * 100 / it.bytesTotal).toInt() }
         val n = NotificationCompat.Builder(applicationContext, CHANNEL).setSmallIcon(R.drawable.ic_stat_download).setContentTitle(title)
-            .setContentText("Downloading for offline listening").setProgress(100, percent ?: 0, percent == null)
+            .setContentText(applicationContext.getString(R.string.downloads_running)).setProgress(100, percent ?: 0, percent == null)
             .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).build()
         return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(ID, n)
     }

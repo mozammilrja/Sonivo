@@ -34,11 +34,7 @@ data class Video(
     }
 }
 
-enum class VideoObstacle(val title: String, val message: String) {
-    EMBEDDING_OFF("Only on YouTube", "The owner doesn't allow this video in other apps."),
-    AGE_RESTRICTED("Age-restricted", "YouTube only plays this video in its own app, after checking your age."),
-    REGION("Not in your country", "The owner hasn't released this video in your country."),
-}
+enum class VideoObstacle { EMBEDDING_OFF, AGE_RESTRICTED, REGION }
 
 data class VideoChannel(val id: String, val title: String, val thumbnailUrl: String? = null, val description: String = "", /** The playlist with everything the channel uploaded. */ val uploads: String = "")
 data class VideoPlaylist(val id: String, val title: String, val channelTitle: String, val thumbnailUrl: String? = null, val size: Int = 0)
@@ -46,35 +42,26 @@ data class VideoPlaylist(val id: String, val title: String, val channelTitle: St
 /** [next] asks for the following page. [stale] means that newer data couldn't be had, because of [problem]. */
 data class VideoPage(val videos: List<Video> = emptyList(), val next: String? = null, val stale: Boolean = false, val problem: VideoProblem? = null)
 
-enum class VideoProblem(val message: String) {
-    NOT_CONFIGURED("YouTube isn't set up in this version of Sonivo."),
-    KEY_REJECTED("YouTube doesn't accept this version of Sonivo at the moment."),
-    QUOTA("Sonivo's daily limit at YouTube is used up. It starts again at midnight Pacific Time."),
-    BUSY("YouTube is busy. Please try again in a moment."),
-    NETWORK("YouTube couldn't be reached. Check your connection."),
-    NOT_FOUND("This is no longer available on YouTube."),
-    UNEXPECTED("YouTube sent an unexpected answer."),
-    OFF("YouTube videos are switched off."),
-}
+enum class VideoProblem { NOT_CONFIGURED, KEY_REJECTED, QUOTA, BUSY, NETWORK, NOT_FOUND, UNEXPECTED, OFF }
 
-class VideoException(val problem: VideoProblem, cause: Throwable? = null) : CatalogException(problem.message, cause)
+class VideoException(val problem: VideoProblem, cause: Throwable? = null) : CatalogException(problem.name, cause)
 
 /** The languages of Home. Adding one here and in YouTubeHomeDataSource is all it takes. */
-enum class LanguageFilter(val label: String, val code: String, val audio: ContentLanguage? = null) {
-    HINDI("Hindi", "hi", ContentLanguage.HINDI), PUNJABI("Punjabi", "pa"), ENGLISH("English", "en", ContentLanguage.ENGLISH), TAMIL("Tamil", "ta"), TELUGU("Telugu", "te"),
-    MALAYALAM("Malayalam", "ml"), KANNADA("Kannada", "kn"), BENGALI("Bengali", "bn"), MARATHI("Marathi", "mr"), BHOJPURI("Bhojpuri", "bho"), INTERNATIONAL("International", ""),
+enum class LanguageFilter(val code: String, val audio: ContentLanguage? = null) {
+    HINDI("hi", ContentLanguage.HINDI), PUNJABI("pa"), ENGLISH("en", ContentLanguage.ENGLISH), TAMIL("ta"), TELUGU("te"),
+    MALAYALAM("ml"), KANNADA("kn"), BENGALI("bn"), MARATHI("mr"), BHOJPURI("bho"), INTERNATIONAL(""),
 }
 
 /** The video shelves of Home, in their order. */
-enum class HomeSectionType(val title: String, val language: LanguageFilter? = null) {
-    POPULAR("Popular music videos in India"),
-    HINDI("Hindi music", LanguageFilter.HINDI), PUNJABI("Punjabi music", LanguageFilter.PUNJABI), ENGLISH("English music", LanguageFilter.ENGLISH), TAMIL("Tamil music", LanguageFilter.TAMIL),
-    TELUGU("Telugu music", LanguageFilter.TELUGU), MALAYALAM("Malayalam music", LanguageFilter.MALAYALAM), KANNADA("Kannada music", LanguageFilter.KANNADA), BENGALI("Bengali music", LanguageFilter.BENGALI),
-    MARATHI("Marathi music", LanguageFilter.MARATHI), BHOJPURI("Bhojpuri music", LanguageFilter.BHOJPURI), INTERNATIONAL("International music", LanguageFilter.INTERNATIONAL),
-    ARTISTS("Artists to discover"),
-    PLAYLISTS("Playlists of the labels"),
-    DISCOVERY("Discover music videos"),
-    LATEST("Latest releases");
+enum class HomeSectionType(val language: LanguageFilter? = null) {
+    POPULAR,
+    HINDI(LanguageFilter.HINDI), PUNJABI(LanguageFilter.PUNJABI), ENGLISH(LanguageFilter.ENGLISH), TAMIL(LanguageFilter.TAMIL),
+    TELUGU(LanguageFilter.TELUGU), MALAYALAM(LanguageFilter.MALAYALAM), KANNADA(LanguageFilter.KANNADA), BENGALI(LanguageFilter.BENGALI),
+    MARATHI(LanguageFilter.MARATHI), BHOJPURI(LanguageFilter.BHOJPURI), INTERNATIONAL(LanguageFilter.INTERNATIONAL),
+    ARTISTS,
+    PLAYLISTS,
+    DISCOVERY,
+    LATEST;
 
     companion object { fun of(l: LanguageFilter) = entries.first { it.language == l } }
 }

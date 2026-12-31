@@ -25,7 +25,7 @@ private class FakeNavigator : Navigator {
 @Config(sdk = [35], application = android.app.Application::class, qualifiers = "w393dp-h851dp")
 class SyncCardTest {
     @get:Rule val rule = createComposeRule()
-    @Test fun `sync shows its progress`() { rule.setContent { SonivoTheme { SyncCard(SyncState(true, 312, 410), "Osho World") } }; rule.onNodeWithText("Syncing Osho World…").assertExists(); rule.onNodeWithText("312 of 410 series indexed").assertExists(); assertTrue(FakeNavigator().went.isEmpty()) }
+    @Test fun `sync shows its progress`() { rule.setContent { SonivoTheme { SyncCard(SyncState(true, 312, 410)) } }; rule.onNodeWithText("Updating the catalogue…").assertExists(); rule.onNodeWithText("312 of 410 series loaded").assertExists(); assertTrue(FakeNavigator().went.isEmpty()) }
 
     @Test fun `sources show their real state and radio asks first`() {
         val nav = FakeNavigator(); val calls = mutableListOf<String>()

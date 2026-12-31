@@ -27,11 +27,13 @@ fun Rule.waitFor(m: SemanticsMatcher, ms: Long = 15_000) = try { waitUntil(ms) {
 fun Rule.texts(): String = onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }.joinToString(" | ")
 fun Rule.go(r: Route) { activity.requested.value = r; waitForIdle(); Thread.sleep(250); waitForIdle() }
 fun shot(name: String): Bitmap { Thread.sleep(450); val f = File(ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir("shots"), "$name.png"); device.takeScreenshot(f, .4f, 90); return android.graphics.BitmapFactory.decodeFile(f.path) }
+/** Runs any test in the light theme: `-e theme light`. */
+private val light get() = InstrumentationRegistry.getArguments().getString("theme") == "light"
 fun reset() = runBlocking {
     onMain { app.player().cancelSleepTimer() }
     app.provider().failStreams = false; app.provider().failCatalog = false; app.provider().streams.clear(); app.videoSource().fake = null
     app.downloads().removeAll(); app.videos().clearSaved(); app.library().clearHistory(); app.library().clearSearches(); app.playlists().let { p -> p.playlists().first().forEach { p.delete(it.id) } }
-    val real = app.settings().settings.first().providerChoices.isNotEmpty(); app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt, welcomed = true) }; if (real) app.catalog().refresh()
+    val real = app.settings().settings.first().providerChoices.isNotEmpty(); app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt, welcomed = true).let { s -> if (light) s.copy(theme = ThemeMode.LIGHT) else s } }; if (real) app.catalog().refresh()
 }
 
 /** What the app was doing when a test waited in vain. */
@@ -43,6 +45,16 @@ private fun snapshot() {
 
 /** A new installation asks for the languages first and holds every other page until then. */
 fun Rule.answerWelcome() { waitFor(hasTestTag("home") or hasText("Continue")); if (onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()) { onNodeWithText("Continue").performClick(); waitFor(hasTestTag("home")) } }
+
+/** Taps something in Android's own panels, which may redraw it at that very moment, until [done]. A widget behind the panel has the same buttons. */
+fun tapSystem(description: String, done: () -> Boolean) {
+    val end = System.currentTimeMillis() + 15_000
+    while (!done()) {
+        if (System.currentTimeMillis() > end) throw AssertionError("\"$description\" isn't there, or did nothing")
+        try { device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.pkg("com.android.systemui").desc(java.util.regex.Pattern.compile("(?i)($description)"))), 5_000)?.click() } catch (_: androidx.test.uiautomator.StaleObjectException) { }
+        val wait = System.currentTimeMillis() + 2_500; while (!done() && System.currentTimeMillis() < wait) Thread.sleep(50)
+    }
+}
 
 /** Home shows its content: the cover story of the sample catalog. */
 fun Rule.home() { go(Route.Home); waitFor(hasTestTag("home")); waitFor(hasTestTag("cover")) }

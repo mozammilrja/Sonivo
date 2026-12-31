@@ -162,6 +162,7 @@ class DataTest {
         catalog.ensureTracks("s2").getOrThrow(); catalog.forget("s2"); assertNull(catalog.seriesById("s2").first()); assertTrue(catalog.tracks("s2").first().isEmpty())
         db.catalog().replaceTracks("s2", provider.tracks("s2").map { it.toEntity() }); assertTrue("a late answer brings nothing back", catalog.tracks("s2").first().isEmpty())
     }
+    @Test fun `the same search in another spelling is kept once`() = runBlocking { listOf("Kabir", "zen", "kabir").forEach { library.addSearch(it); Thread.sleep(3) }; assertEquals(listOf("kabir", "zen"), library.recentSearches().first()) }
     @Test fun `queue survives`() = runBlocking {
         assertNull(library.loadPlayback()); val s = PlaybackSnapshot(listOf("a", "b", "a"), 2, 1234, "Ctx", true, RepeatSetting.ONE); library.savePlayback(s); assertEquals(s, library.loadPlayback())
         library.savePlayback(s.copy(index = 0, positionMs = 9), queueChanged = false); assertEquals(s.copy(index = 0, positionMs = 9), library.loadPlayback())

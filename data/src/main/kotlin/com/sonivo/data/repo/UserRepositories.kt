@@ -31,7 +31,7 @@ class LibraryRepositoryImpl @Inject constructor(private val dao: LibraryDao) : L
     override suspend fun clearHistory() = dao.clearHistory()
     override suspend fun clearCollected() = dao.clearCollected()
     override fun recentSearches() = dao.recentSearches()
-    override suspend fun addSearch(query: String) { query.trim().takeIf { it.isNotEmpty() }?.let { dao.putSearch(RecentSearchEntity(it, now)) } }
+    override suspend fun addSearch(query: String) { query.trim().takeIf { it.isNotEmpty() }?.let { dao.addSearch(RecentSearchEntity(it, now)) } }
     override suspend fun clearSearches() = dao.clearSearches()
     override suspend fun savePlayback(snapshot: PlaybackSnapshot, queueChanged: Boolean) {
         val state = QueueStateEntity(0, snapshot.index, snapshot.positionMs, snapshot.contextTitle, snapshot.shuffle, snapshot.repeat)

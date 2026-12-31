@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.sonivo.core.model.*
+import com.sonivo.core.ui.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -60,7 +61,7 @@ class PlayerControllerImpl @Inject constructor(
         val first = connection()
         val job = scope.launch {
             val c = await(first) ?: run { if (controller === first) controller = null; await(connection()) }
-            if (c == null) { controller = null; mutable.update { it.copy(error = "Playback couldn't be started. Please try again.", known = true) } } else block(c)
+            if (c == null) { controller = null; mutable.update { it.copy(error = context.getString(R.string.playback_couldnt_be_started), known = true) } } else block(c)
         }
         commands += job
         job.invokeOnCompletion { commands -= job }
@@ -98,9 +99,9 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun describe(e: PlaybackException): String = when {
-        bridge.unavailable -> "This audio is currently unavailable from its source."
-        e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED -> "This audio format can't be played on your device."
-        else -> "Stream interrupted due to a temporary server or network error."
+        bridge.unavailable -> context.getString(R.string.the_source_doesnt_offer_this_audio)
+        e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED -> context.getString(R.string.this_audio_format_cant_be_played)
+        else -> context.getString(R.string.the_connection_was_interrupted)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -190,7 +191,7 @@ class PlayerControllerImpl @Inject constructor(
                 AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_DOCK -> OutputKind.OTHER
                 else -> return@mapNotNull null
             }
-            val name = when (kind) { OutputKind.PHONE -> "This phone"; OutputKind.WIRED -> "Wired headphones"; else -> d.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Audio device" }
+            val name = when (kind) { OutputKind.PHONE -> context.getString(R.string.this_phone); OutputKind.WIRED -> context.getString(R.string.wired_headphones); else -> d.productName?.toString()?.takeIf { it.isNotBlank() } ?: context.getString(R.string.audio_device) }
             OutputDevice(d.id, name, kind, false)
         }.distinctBy { it.kind to it.name }
         // Without a choice Android prefers external devices to the speaker.

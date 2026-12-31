@@ -1,5 +1,7 @@
 package com.sonivo.core.ui
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -58,11 +60,12 @@ fun rememberReorder(list: LazyListState, onMove: (Int, Int) -> Unit, onDrop: (In
 /** Grip at the end of a row. Screen readers get "Move up" and "Move down" instead of dragging. */
 @Composable
 fun DragHandle(state: ReorderState, key: Any, position: Int, count: Int, onStep: (Int) -> Unit) {
+    val res = LocalResources.current
     val index by rememberUpdatedState(position)
     Box(
         Modifier.size(Space.touch).semantics {
-            customActions = listOfNotNull(if (position > 0) CustomAccessibilityAction("Move up") { onStep(position - 1); true } else null, if (position < count - 1) CustomAccessibilityAction("Move down") { onStep(position + 1); true } else null)
+            customActions = listOfNotNull(if (position > 0) CustomAccessibilityAction(res.getString(R.string.move_up)) { onStep(position - 1); true } else null, if (position < count - 1) CustomAccessibilityAction(res.getString(R.string.move_down)) { onStep(position + 1); true } else null)
         }.pointerInput(key) { detectDragGestures({ state.start(key, index) }, state::end, state::end) { c, d -> c.consume(); state.drag(d.y) } },
         Alignment.Center,
-    ) { SIcon(R.drawable.ic_drag_handle, "Reorder", size = 20.dp, tint = Sonivo.colors.textSecondary) }
+    ) { SIcon(R.drawable.ic_drag_handle, stringResource(R.string.reorder), size = Sizing.icon, tint = Sonivo.colors.textSecondary) }
 }

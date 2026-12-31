@@ -52,7 +52,7 @@ class VideoUiTest {
         val u = mutableStateOf(VideoUi(video, VideoObstacle.EMBEDDING_OFF, loading = false)); rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { VideoContent(id, u.value, false, { retried++ }, {}, { true }) { _, _, _, m -> Box(m.testTag("youtube")) } } } }
         rule.onNodeWithText("The owner doesn't allow this video in other apps.").assertExists(); rule.onNodeWithTag("youtube").assertDoesNotExist()
         u.value = VideoUi(video, VideoObstacle.REGION, loading = false); rule.onNodeWithText("Not in your country").assertExists(); u.value = VideoUi(video, VideoObstacle.AGE_RESTRICTED, loading = false); rule.onNodeWithText("Age-restricted").assertExists()
-        u.value = VideoUi(problem = VideoProblem.QUOTA, loading = false); rule.onNodeWithText(VideoProblem.QUOTA.message).assertExists(); rule.onNodeWithText("Try again").performClick(); assertEquals(1, retried); rule.onNodeWithTag("youtube").assertDoesNotExist()
+        u.value = VideoUi(problem = VideoProblem.QUOTA, loading = false); rule.onNodeWithText(org.robolectric.RuntimeEnvironment.getApplication().getString(VideoProblem.QUOTA.message)).assertExists(); rule.onNodeWithText("Try again").performClick(); assertEquals(1, retried); rule.onNodeWithTag("youtube").assertDoesNotExist()
     }
     @Test fun `errors of the player replace it and it goes on where it was`() {
         show(VideoUi(video, loading = false)); rule.runOnIdle { report(PlayerReport(true, 1, 0, 42)) }; rule.waitForIdle(); rule.runOnIdle { report(PlayerReport(true, -1, 150, 42)) }

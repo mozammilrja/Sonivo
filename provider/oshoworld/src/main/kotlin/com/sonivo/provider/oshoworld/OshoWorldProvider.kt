@@ -49,8 +49,8 @@ class OshoWorldProvider(private val client: OkHttpClient, private val config: Co
     override val access get() = if (feed == null) ProviderAccess.Blocked("Waiting for written permission from the rights holder") else ProviderAccess.Ready
 
     override suspend fun categories() = listOf(
-        AudioCategory(CategoryIds.HINDI, "Hindi Discourses", "Original Hindi discourse series by Osho", 0xFF8D67AB),
-        AudioCategory(CategoryIds.ENGLISH, "English Discourses", "Original English discourse series by Osho", 0xFF1E3264),
+        AudioCategory(CategoryIds.HINDI, "Hindi discourses", "Original Hindi discourse series by Osho", 0xFF8D67AB),
+        AudioCategory(CategoryIds.ENGLISH, "English discourses", "Original English discourse series by Osho", 0xFF1E3264),
     )
 
     override suspend fun artists() = listOf(Artist(ARTIST_ID, "Osho", "Speaker", summary = "Discourses in Hindi and English"))
@@ -85,7 +85,7 @@ class OshoWorldProvider(private val client: OkHttpClient, private val config: Co
         val out = LinkedHashMap<String, AudioTrack>()
         var page = 1
         while (true) {
-            val d = detail(seriesId, page++) ?: throw CatalogException("This series is no longer in the catalog")
+            val d = detail(seriesId, page++) ?: throw CatalogException("This series is no longer in the catalogue")
             val before = out.size
             d.listData.forEach { t ->
                 val url = t.file?.let(::mediaUrl)

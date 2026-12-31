@@ -1,5 +1,6 @@
 package com.sonivo.core.ui
 
+import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,6 +27,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,25 +36,29 @@ import androidx.compose.ui.unit.sp
 import com.sonivo.core.model.*
 
 /** Sources often don't tell the number of tracks before the series is opened. */
-fun AudioSeries.size() = if (trackCount > 0 && kind != SeriesKind.STATION) "$trackCount ${kind.itemNoun}" else null
-fun AudioSeries.subtitle() = when (kind) {
-    SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST -> listOfNotNull(artistName, size())
-    SeriesKind.STATION -> listOf("Live", artistName)
-    else -> listOfNotNull(kind.label, size() ?: artistName)
+fun AudioSeries.size(res: Resources) = if (trackCount > 0 && kind != SeriesKind.STATION) res.count(kind.parts, trackCount) else null
+fun AudioSeries.subtitle(res: Resources) = when (kind) {
+    SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST -> listOfNotNull(artistName, size(res))
+    SeriesKind.STATION -> listOf(res.getString(R.string.live), artistName)
+    else -> listOfNotNull(res.getString(kind.label), size(res) ?: artistName)
 }.joinToString(" · ")
-fun AudioTrack.subtitle() = when {
-    kind == TrackKind.RADIO -> "Live · $artistName"
+fun AudioTrack.subtitle(res: Resources) = when {
+    kind == TrackKind.RADIO -> res.getString(R.string.live) + " · $artistName"
     publishedAt > 1 -> listOfNotNull(java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(publishedAt)), Durations.clock(durationMs).takeIf { durationMs > 0 }).joinToString(" · ")
     durationMs > 0 -> "$artistName · ${Durations.clock(durationMs)}"
     else -> artistName
 }
+@Composable fun AudioSeries.size() = size(LocalResources.current)
+@Composable fun AudioSeries.subtitle() = subtitle(LocalResources.current)
+@Composable fun AudioTrack.subtitle() = subtitle(LocalResources.current)
 fun AudioTrack.numbered() = if (kind == TrackKind.DISCOURSE && publishedAt == 0L) "%02d. %s".format(number, title) else title
 /** For lists that mix series. */
 fun AudioTrack.shortTitle() = if (kind == TrackKind.DISCOURSE && publishedAt == 0L) "$seriesTitle #%02d".format(number) else title
+@Composable
 fun HistoryItem.left() = when {
-    track.kind == TrackKind.RADIO -> "Live radio"
-    completed -> "Completed"
-    track.durationMs > 0 -> "${((track.durationMs - positionMs) / 60_000).coerceAtLeast(1)} min left"
+    track.kind == TrackKind.RADIO -> stringResource(R.string.live_radio)
+    completed -> stringResource(R.string.completed)
+    track.durationMs > 0 -> stringResource(R.string.min_left, ((track.durationMs - positionMs) / 60_000).coerceAtLeast(1))
     else -> track.artistName
 }
 
@@ -64,34 +71,35 @@ fun TrackRow(
 ) {
     val c = Sonivo.colors
     val nav = LocalNavigator.current
+    val lines = if (largeText()) 2 else 1
     Row(
-        modifier.fillMaxWidth().heightIn(min = 60.dp).combinedClickable(onLongClick = { nav.trackOptions(track) }, onLongClickLabel = "Track options", role = Role.Button, onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = Sizing.row).combinedClickable(onLongClick = { nav.trackOptions(track) }, onLongClickLabel = stringResource(R.string.track_options), role = Role.Button, onClick = onClick)
             .padding(start = Space.page, end = Space.sm, top = Space.sm, bottom = Space.sm).alpha(if (track.available) 1f else .5f),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.gap),
     ) {
         leading?.invoke()
         if (number != null) Box(Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { 34.sp.toDp() })) { if (active) PlayingBars() else SText("$number", style = Type.time, color = c.textMuted, maxLines = 1) }
         if (showArt) Box(Modifier.size(artSize)) { Artwork(track.artworkUrl, Modifier.fillMaxSize(), if (track.kind == TrackKind.DISCOURSE) PodcastShape else AlbumShape, name = track.title, tone = track.tone()) }
         Column(Modifier.weight(1f)) {
-            SText(title, style = Type.body, weight = FontWeight.Medium, color = if (active) c.primary else c.textPrimary, maxLines = 1)
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (active && number == null) PlayingBars() else if (downloaded) SIcon(R.drawable.ic_arrow_circle_down, "Downloaded", size = 14.dp, tint = c.primary)
-                SText(if (track.available) subtitle else "Unavailable in catalog", style = Type.label, color = c.textSecondary, maxLines = 1)
+            SText(title, style = Type.body, weight = FontWeight.Medium, color = if (active) c.primary else c.textPrimary, maxLines = lines)
+            Row(Modifier.padding(top = Space.line), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s6)) {
+                if (active && number == null) PlayingBars() else if (downloaded) SIcon(R.drawable.ic_arrow_circle_down, stringResource(R.string.downloaded), size = 14.dp, tint = c.primary)
+                SText(if (track.available) subtitle else stringResource(R.string.not_available_from_the_source), style = Type.label, color = c.textSecondary, maxLines = lines)
             }
         }
-        if (track.available) trailing() else Box(Modifier.size(Space.touch), Alignment.Center) { SIcon(R.drawable.ic_do_not_disturb_on, "Unavailable", size = 20.dp) }
+        if (track.available) trailing() else Box(Modifier.size(Space.touch), Alignment.Center) { SIcon(R.drawable.ic_do_not_disturb_on, stringResource(R.string.not_available), size = Sizing.icon) }
     }
 }
 
 @Composable
-fun MoreButton(track: AudioTrack) { val nav = LocalNavigator.current; IconBtn(R.drawable.ic_more_vert, "Options for ${track.title}", { nav.trackOptions(track) }, size = 20.dp, tint = Sonivo.colors.textSecondary) }
+fun MoreButton(track: AudioTrack) { val nav = LocalNavigator.current; IconBtn(R.drawable.ic_more_vert, stringResource(R.string.options_for, track.title), { nav.trackOptions(track) }, size = Sizing.icon, tint = Sonivo.colors.textSecondary) }
 
 @Composable
 fun MediaCard(title: String, subtitle: String, artworkUrl: String?, onClick: () -> Unit, modifier: Modifier = Modifier.width(144.dp)) =
-    Column(modifier.clip(RoundedCornerShape(4.dp)).clickable(onClick = onClick)) {
+    Column(modifier.clip(ControlShape).clickable(onClick = onClick)) {
         Artwork(artworkUrl, Modifier.fillMaxWidth().aspectRatio(1f))
         SText(title, Modifier.padding(top = Space.sm), Type.body, weight = FontWeight.Medium, maxLines = 1)
-        SText(subtitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1)
+        SText(subtitle, Modifier.padding(top = Space.line), Type.label, Sonivo.colors.textSecondary, maxLines = 1)
     }
 
 private val categoryArt = mapOf(
@@ -106,7 +114,7 @@ private val categoryTone = listOf(Tone.HINDI, Tone.ENGLISH, Tone.MUSIC, Tone.LAK
 @Composable
 fun TopicTile(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: Tone = tileTone(title.hashCode() and 0xffff), artworkUrl: String? = null) =
     Row(modifier.heightIn(min = 72.dp).height(IntrinsicSize.Min).clip(AlbumShape).background(tone.field(Sonivo.colors)).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        SText(title, Modifier.weight(1f).padding(start = Space.s12, end = Space.xs, top = Space.s12, bottom = Space.s12), Type.titleLg.copy(fontFamily = Display, fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-.3).sp), maxLines = 2)
+        SText(title, Modifier.weight(1f).padding(start = Space.s12, end = Space.xs, top = Space.s12, bottom = Space.s12), Type.tile, maxLines = 2)
         if (artworkUrl != null) Artwork(artworkUrl, Modifier.width(48.dp).fillMaxHeight(), androidx.compose.ui.graphics.RectangleShape)
     }
 
@@ -118,20 +126,20 @@ fun CategoryTile(category: AudioCategory, onClick: () -> Unit, modifier: Modifie
 fun LibraryRow(
     title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier, artworkUrl: String? = null, round: Boolean = false, size: Dp = 56.dp, pinned: Boolean = false,
     cover: (@Composable () -> Unit)? = null, trailing: @Composable () -> Unit = {},
-) = Row(modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.page, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+) = Row(modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.page, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
     if (cover != null) cover() else if (round) PersonThumb(title, artworkUrl, size) else Artwork(artworkUrl, Modifier.size(size), name = title)
     Column(Modifier.weight(1f)) {
-        SText(title, style = Type.body, weight = FontWeight.Medium, maxLines = 1)
-        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            if (pinned) SIcon(R.drawable.ic_push_pin, "Pinned", size = 12.dp, tint = Sonivo.colors.primary)
-            SText(subtitle, style = Type.label, color = Sonivo.colors.textSecondary, maxLines = 1)
+        SText(title, style = Type.body, weight = FontWeight.Medium, maxLines = if (largeText()) 2 else 1)
+        Row(Modifier.padding(top = Space.line), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            if (pinned) SIcon(R.drawable.ic_push_pin, stringResource(R.string.pinned), size = 12.dp, tint = Sonivo.colors.primary)
+            SText(subtitle, style = Type.label, color = Sonivo.colors.textSecondary, maxLines = if (largeText()) 2 else 1)
         }
     }
     trailing()
 }
 
 @Composable
-fun Chevron() = SIcon(R.drawable.ic_chevron_right, null, size = 20.dp, tint = Sonivo.colors.textSecondary)
+fun Chevron() = SIcon(R.drawable.ic_chevron_right, null, size = Sizing.icon, tint = Sonivo.colors.textSecondary)
 
 @Composable
 fun ProgressLine(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = Sonivo.colors.primary, track: Color = Sonivo.colors.divider) =
@@ -156,8 +164,8 @@ fun Notice(title: String, body: String, @DrawableRes icon: Int? = null, modifier
     Column(modifier.padding(horizontal = Space.page).fillMaxWidth()) {
         Hairline()
         Row(Modifier.padding(vertical = Space.s12), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
-            if (icon != null) SIcon(icon, null, size = 20.dp, tint = c.highlight)
-            Column(Modifier.weight(1f)) { SText(title, style = Type.body, weight = FontWeight.SemiBold); if (body.isNotEmpty()) SText(body, Modifier.padding(top = 2.dp), Type.label, c.textSecondary) }
+            if (icon != null) SIcon(icon, null, size = Sizing.icon, tint = c.highlight)
+            Column(Modifier.weight(1f)) { SText(title, style = Type.body, weight = FontWeight.SemiBold); if (body.isNotEmpty()) SText(body, Modifier.padding(top = Space.line), Type.label, c.textSecondary) }
             if (action != null) TextAction(action, onAction, color = c.primary)
         }
         Hairline()
@@ -170,7 +178,7 @@ internal fun Bone(modifier: Modifier, radius: Dp = 4.dp) = Box(modifier.clip(Rou
 @Composable
 fun HomeSkeleton(modifier: Modifier = Modifier) {
     val a = if (animationsOn()) rememberInfiniteTransition(label = "loading").animateFloat(1f, .6f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "loading").value else 1f
-    Column(modifier.fillMaxWidth().clipToBounds().alpha(a).semantics { contentDescription = "Loading" }, Arrangement.spacedBy(Space.xl)) {
+    Column(modifier.fillMaxWidth().clipToBounds().alpha(a).described(stringResource(R.string.loading)), Arrangement.spacedBy(Space.xl)) {
         Bone(Modifier.fillMaxWidth().aspectRatio(.92f), 0.dp)
         Column(Modifier.padding(horizontal = Space.page), Arrangement.spacedBy(Space.md)) { Bone(Modifier.size(170.dp, 24.dp)); Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), Arrangement.spacedBy(Space.s12)) { repeat(4) { Box(Modifier.size(120.dp, 160.dp).clip(ArchShape).background(Sonivo.colors.surface)) } } }
         Column(Modifier.padding(horizontal = Space.page), Arrangement.spacedBy(Space.md)) { Bone(Modifier.size(140.dp, 24.dp)); Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), Arrangement.spacedBy(Space.s12)) { repeat(4) { Box(Modifier.size(116.dp, 174.dp).clip(BookShape).background(Sonivo.colors.surface)) } } }
@@ -178,15 +186,16 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ListSkeleton(rows: Int = 6) = Column { repeat(rows) { Row(Modifier.padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Bone(Modifier.size(48.dp)); Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Bone(Modifier.size(180.dp, 14.dp)); Bone(Modifier.size(110.dp, 12.dp)) } } } }
+fun ListSkeleton(rows: Int = 6) = Column { repeat(rows) { Row(Modifier.padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.gap), Alignment.CenterVertically) { Bone(Modifier.size(48.dp)); Column(verticalArrangement = Arrangement.spacedBy(Space.s6)) { Bone(Modifier.size(180.dp, 14.dp)); Bone(Modifier.size(110.dp, 12.dp)) } } } }
 
 /** Version-safe text sharing. */
 @Composable
 fun rememberShare(): (String) -> Unit {
+    val res = LocalResources.current
     val context = LocalContext.current
     return { text ->
         val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
-        context.startActivity(android.content.Intent.createChooser(send, "Share"))
+        context.startActivity(android.content.Intent.createChooser(send, res.getString(R.string.share)))
     }
 }
 
@@ -195,7 +204,7 @@ fun rememberShare(): (String) -> Unit {
 fun PendingPage(failed: Boolean, onRetry: (() -> Unit)?) {
     val nav = LocalNavigator.current
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(Space.sm))
-        if (failed) MessageState("Couldn't load this page", "The audio source didn't answer, or no longer offers this title.", icon = R.drawable.ic_error, action = if (onRetry != null) "Try Again" else null, onAction = onRetry ?: {}) else ListSkeleton()
+        IconBtn(R.drawable.ic_arrow_back, stringResource(R.string.back), nav::back, Modifier.padding(Space.sm))
+        if (failed) MessageState(stringResource(R.string.couldnt_load_this_page), stringResource(R.string.the_audio_source_didnt_answer_or_no), icon = R.drawable.ic_error, action = if (onRetry != null) stringResource(R.string.try_again) else null, onAction = onRetry ?: {}) else ListSkeleton()
     }
 }

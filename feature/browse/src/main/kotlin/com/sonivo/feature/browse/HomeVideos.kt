@@ -1,5 +1,6 @@
 package com.sonivo.feature.browse
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -10,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sonivo.core.model.*
 import com.sonivo.core.ui.*
+import com.sonivo.core.ui.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -76,17 +78,18 @@ class HomeSections(private val repository: HomeRepository, private val scope: Co
 }
 
 /** A shelf that starts loading once it has been in view for a moment; flinging past costs nothing. */
-internal fun LazyListScope.videoShelf(type: HomeSectionType, v: HomeVideos, a: HomeVideoActions, nav: Navigator, title: String = type.title) {
+internal fun LazyListScope.videoShelf(type: HomeSectionType, v: HomeVideos, a: HomeVideoActions, nav: Navigator, @androidx.annotation.StringRes name: Int = type.title) {
     if (!v.on || !v.shown(type)) return
     val s = if (type == HomeSectionType.LATEST) v.latest ?: return else v.sections[type]
     // Loaded, but nothing in it can be shown here: no empty heading.
     if (s != null && s.isEmpty && !s.loading && s.problem == null) return
     item(key = "video-$type") {
         if (s == null) LaunchedEffect(type) { delay(250); a.need(type) }
+        val title = stringResource(name)
         Column(Modifier.padding(top = Space.xl)) {
             val all = type.language != null || type == HomeSectionType.POPULAR || type == HomeSectionType.DISCOVERY || type == HomeSectionType.ARTISTS
-            YouTubeTitle(title, Modifier.padding(bottom = Space.s12), if (all && s?.isEmpty == false) "All" else null) { nav.go(if (type == HomeSectionType.ARTISTS) Route.Artists else Route.Videos(title, section = type.name)) }
-            val gap = Arrangement.spacedBy(14.dp); val edge = PaddingValues(horizontal = Space.page)
+            YouTubeTitle(title, Modifier.padding(bottom = Space.s12), if (all && s?.isEmpty == false) stringResource(R.string.all) else null) { nav.go(if (type == HomeSectionType.ARTISTS) Route.Artists else Route.Videos(title, section = type.name)) }
+            val gap = Arrangement.spacedBy(Space.gap); val edge = PaddingValues(horizontal = Space.page)
             when {
                 s == null || s.loading && s.isEmpty -> VideoShelfSkeleton()
                 s.isEmpty -> ShelfProblem(s.problem ?: VideoProblem.UNEXPECTED) { a.retry(type) }
@@ -94,10 +97,10 @@ internal fun LazyListScope.videoShelf(type: HomeSectionType, v: HomeVideos, a: H
                 s.playlists.isNotEmpty() -> LazyRow(contentPadding = edge, horizontalArrangement = gap) { items(s.playlists, { it.id }) { p -> VideoListCard(p, { nav.go(Route.VideoPlaylist(p.id, p.title)) }) } }
                 else -> LazyRow(contentPadding = edge, horizontalArrangement = gap) {
                     items(s.videos, { it.id }) { x -> VideoCard(x, { nav.go(Route.Video(x.id)) }) }
-                    if (s.next != null) item(key = "more") { Box(Modifier.width(120.dp).height(126.dp), Alignment.Center) { TextAction(if (s.loadingMore) "Loading…" else if (s.problem != null) "Try again" else "Show more", { a.more(type) }, color = Sonivo.colors.primary) } }
+                    if (s.next != null) item(key = "more") { Box(Modifier.width(120.dp).height(126.dp), Alignment.Center) { TextAction(if (s.loadingMore) stringResource(R.string.loading_2) else if (s.problem != null) stringResource(R.string.try_again) else stringResource(R.string.show_more), { a.more(type) }, color = Sonivo.colors.primary) } }
                 }
             }
-            if (s?.stale == true) SText("Couldn't be updated just now.", Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textMuted)
+            if (s?.stale == true) SText(stringResource(R.string.couldnt_be_updated_just_now), Modifier.padding(horizontal = Space.page, vertical = Space.xs), Type.label, Sonivo.colors.textMuted)
         }
     }
 }

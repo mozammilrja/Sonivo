@@ -52,7 +52,7 @@ class StreamTest {
         serve("f", "gone"); answer = { _, _ -> MockResponse(403) }; play(track("f")); until("gives up", 10_000) { state.error != null }; assertEquals(2, asked["gone"])
     }
 
-    @Test fun webPageInsteadOfAudioIsRefusedAtOnce() { answer = { p, _ -> file(p, "text/html", "<html>login</html>".toByteArray()) }; serve("w", "page"); play(track("w")); until("error", 6_000) { state.error != null }; assertEquals(1, asked["page"]); assertTrue("unavailable" in state.error!!) }
+    @Test fun webPageInsteadOfAudioIsRefusedAtOnce() { answer = { p, _ -> file(p, "text/html", "<html>login</html>".toByteArray()) }; serve("w", "page"); play(track("w")); until("error", 6_000) { state.error != null }; assertEquals(1, asked["page"]); assertTrue(state.error, "doesn't offer" in state.error!!) }
 
     /** Nobody with access to the log may learn from an error where the audio came from. */
     @Test fun failedConnectionsNameNoServer() {

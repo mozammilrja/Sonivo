@@ -14,7 +14,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  */
 class RadioBrowserProvider(private val http: ProviderHttp, private val policy: UrlPolicy, private val servers: List<String> = SERVERS) : AudioProvider {
     override val info = ProviderInfo(
-        "radio", "Internet Radio", "Live stations from the community directory Radio Browser", "Station directory: radio-browser.info. Programmes belong to their broadcasters.", "https://www.radio-browser.info",
+        "radio", "Internet radio", "Live stations from the community directory Radio Browser", "Station directory: radio-browser.info. Programmes belong to their broadcasters.", "https://www.radio-browser.info",
         onByDefault = false, notice = "Stations are run by independent broadcasters. Sonivo can't check whether each one may be heard in your country.",
     )
     private var server = 0
@@ -23,7 +23,7 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
     private val shelves = listOf(
         Shelf(CategoryIds.RADIO, "Radio", "Popular live stations", 0xFF1E3264, 20), Shelf(CategoryIds.HINDI, "Hindi", "Hindi stations", 0xFF8D67AB, 12, "language" to "hindi"),
         Shelf(CategoryIds.ENGLISH, "English", "English stations", 0xFF1E3264, 0, "language" to "english"), Shelf(CategoryIds.MEDITATION, "Meditation", "Calm stations", 0xFF148A08, 6, "tag" to "meditation"),
-        Shelf("radio-news", "News Radio", "News stations", 0xFF777777, 0, "tag" to "news"), Shelf("jazz", "Jazz", "Jazz stations", 0xFF0D73EC, 0, "tag" to "jazz"), Shelf("classical", "Classical & Piano", "Classical stations", 0xFF27856A, 0, "tag" to "classical"),
+        Shelf("radio-news", "News radio", "News stations", 0xFF777777, 0, "tag" to "news"), Shelf("jazz", "Jazz", "Jazz stations", 0xFF0D73EC, 0, "tag" to "jazz"), Shelf("classical", "Classical and piano", "Classical stations", 0xFF27856A, 0, "tag" to "classical"),
         Shelf("radio-india", "Radio from India", "Stations from India", 0xFFBC5900, 0, "countrycode" to "IN"),
     )
 

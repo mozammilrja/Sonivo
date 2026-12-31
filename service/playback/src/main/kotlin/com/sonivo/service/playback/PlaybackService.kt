@@ -1,5 +1,6 @@
 package com.sonivo.service.playback
 
+import com.sonivo.core.ui.R as Ui
 import android.app.PendingIntent
 import android.media.AudioManager
 import android.os.Bundle
@@ -319,10 +320,10 @@ class PlaybackService : MediaLibraryService() {
 
     private fun updateButtons() {
         val heart = CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-            .setDisplayName(if (liked) "Remove from Liked Audio" else "Save to Liked Audio").setSessionCommand(LIKE).setSlots(CommandButton.SLOT_OVERFLOW).build()
+            .setDisplayName(if (liked) getString(Ui.string.remove_from_liked_2) else getString(Ui.string.add_to_liked)).setSessionCommand(LIKE).setSlots(CommandButton.SLOT_OVERFLOW).build()
         val skips = if (current?.kind != TrackKind.DISCOURSE) emptyList() else listOf(
-            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15).setDisplayName("Rewind 15 seconds").setPlayerCommand(Player.COMMAND_SEEK_BACK).setSlots(CommandButton.SLOT_OVERFLOW).build(),
-            CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30).setDisplayName("Forward 30 seconds").setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setSlots(CommandButton.SLOT_OVERFLOW).build(),
+            CommandButton.Builder(CommandButton.ICON_SKIP_BACK_15).setDisplayName(getString(Ui.string.back_15_seconds)).setPlayerCommand(Player.COMMAND_SEEK_BACK).setSlots(CommandButton.SLOT_OVERFLOW).build(),
+            CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30).setDisplayName(getString(Ui.string.forward_30_seconds)).setPlayerCommand(Player.COMMAND_SEEK_FORWARD).setSlots(CommandButton.SLOT_OVERFLOW).build(),
         )
         session.setMediaButtonPreferences(listOf(heart) + skips)
     }

@@ -34,8 +34,8 @@ class JourneyTest {
 
     /** The critical journey of the specification, including the lock screen. */
     @Test fun criticalJourney() {
-        rule.onNodeWithText("Search").performClick(); rule.waitFor(hasText("Browse all")); rule.onNodeWithText("Hindi Discourses").performClick()
-        rule.waitFor(hasText("Popular series")); rule.onAllNodesWithText("अष्टावक्र महागीता").onFirst().performClick()
+        rule.onNodeWithText("Search").performClick(); rule.waitFor(hasText("Categories")); rule.onNodeWithText("Hindi discourses").performClick()
+        rule.waitFor(hasText("To discover")); rule.onAllNodesWithText("अष्टावक्र महागीता").onFirst().performClick()
         rule.waitFor(hasText("साक्षी भाव ही धर्म है")); rule.onAllNodesWithText("साक्षी भाव ही धर्म है").onFirst().performClick()
         until("playback") { state.isPlaying && state.current?.id == "ashtavakra-2" }
         rule.onNode(hasText("Home") and isSelectable()).performClick(); rule.waitFor(hasTestTag("home")); rule.onNodeWithTag("home").performScrollToNode(hasText("Recently played"))
@@ -88,9 +88,9 @@ class JourneyTest {
     }
 
     @Test fun catalogLanguagesCanBeSwitched() {
-        rule.go(Route.Appearance); rule.onNodeWithText("Hindi (हिन्दी)").performScrollTo().performClick(); rule.go(Route.Home); rule.section("Podcasts"); rule.waitUntil(5_000) { rule.onAllNodesWithText("Popular in Hindi").fetchSemanticsNodes().isEmpty() }; assertTrue(runBlocking { app.catalog().search("गीता", 5) }.getOrThrow().series.isEmpty())
+        rule.go(Route.Appearance); rule.onNodeWithText("Hindi (हिन्दी)").performScrollTo().performClick(); rule.go(Route.Home); rule.section("Podcasts"); rule.waitUntil(5_000) { rule.onAllNodesWithText("In Hindi").fetchSemanticsNodes().isEmpty() }; assertTrue(runBlocking { app.catalog().search("गीता", 5) }.getOrThrow().series.isEmpty())
         rule.go(Route.Appearance); rule.onNodeWithText("English titles of your audio sources").performScrollTo().performClick(); assertTrue("one language always stays on", runBlocking { app.settings().settings.first() }.showEnglish)
-        rule.onNodeWithText("Hindi (हिन्दी)").performScrollTo().performClick(); rule.go(Route.Home); rule.waitFor(hasText("Popular in Hindi"))
+        rule.onNodeWithText("Hindi (हिन्दी)").performScrollTo().performClick(); rule.go(Route.Home); rule.waitFor(hasText("In Hindi"))
     }
 
     @Test fun sleepTimers() {
@@ -102,13 +102,13 @@ class JourneyTest {
 
     @Test fun brokenStreamShowsErrorAndRecovers() {
         app.provider().failStreams = true; val t = series("zen-manifesto"); onMain { player.play(t, 0, "Zen") }; rule.go(Route.NowPlaying)
-        until("buffering while retrying") { state.isBuffering }; rule.waitFor(hasText("Buffering", substring = true)); shot("s05_buffering"); until("error", 40_000) { state.error != null }; rule.waitFor(hasText("Couldn't play this track")); shot("s06_error")
-        app.provider().failStreams = false; rule.onNodeWithText("Retry Playback").performClick(); until("recovered") { state.isPlaying }
+        until("buffering while retrying") { state.isBuffering }; rule.waitFor(hasText("Buffering", substring = true)); rule.onNodeWithTag("play_pause").assert(hasContentDescription("Buffering")); shot("s05_buffering"); until("error", 40_000) { state.error != null }; rule.waitFor(hasText("Couldn't play this track")); shot("s06_error")
+        app.provider().failStreams = false; rule.onNodeWithText("Try again").performClick(); until("recovered") { state.isPlaying }
     }
 
     @Test fun downloadsPlayWithoutTheProvider() {
         val t = series("kundalini").first(); runBlocking { app.downloads().enqueue(listOf(t.id)) }; until("downloaded", 40_000) { runBlocking { app.downloads().status(t.id).first() }?.status == DownloadStatus.COMPLETED }
-        rule.waitFor(hasText("is ready for offline listening", substring = true)); shot("s08_download_completed")
+        rule.waitFor(hasText("is downloaded", substring = true)); shot("s08_download_completed")
         assertTrue(File(runBlocking { app.downloads().localPath(t.id) }!!).length() > 100_000); app.provider().failStreams = true; play("kundalini"); Thread.sleep(1_500); assertNull(state.error); assertTrue(position() > 500)
     }
 

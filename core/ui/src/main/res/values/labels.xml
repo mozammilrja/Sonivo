@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words for the kinds, languages and states the model knows, see Labels.kt. -->
+<resources>
+    <string name="kind_series">Series</string>
+    <string name="kind_album">Album</string>
+    <string name="kind_keertan">Keertans</string>
+    <string name="kind_meditation">Meditation</string>
+    <string name="kind_audiobook">Audiobook</string>
+    <string name="kind_podcast">Podcast</string>
+    <string name="kind_station">Radio station</string>
+    <string name="language_hindi">Hindi</string>
+    <string name="language_punjabi">Punjabi</string>
+    <string name="language_english">English</string>
+    <string name="language_tamil">Tamil</string>
+    <string name="language_telugu">Telugu</string>
+    <string name="language_malayalam">Malayalam</string>
+    <string name="language_kannada">Kannada</string>
+    <string name="language_bengali">Bengali</string>
+    <string name="language_marathi">Marathi</string>
+    <string name="language_bhojpuri">Bhojpuri</string>
+    <string name="language_international">International</string>
+    <string name="preset_spoken">Spoken word</string>
+    <string name="preset_acoustic">Acoustic</string>
+    <string name="preset_meditation">Deep meditation</string>
+    <string name="preset_flat">Flat</string>
+    <string name="preset_custom">Custom</string>
+    <string name="videos_popular">Popular music videos in India</string>
+    <string name="videos_hindi">Hindi music</string>
+    <string name="videos_punjabi">Punjabi music</string>
+    <string name="videos_english">English music</string>
+    <string name="videos_tamil">Tamil music</string>
+    <string name="videos_telugu">Telugu music</string>
+    <string name="videos_malayalam">Malayalam music</string>
+    <string name="videos_kannada">Kannada music</string>
+    <string name="videos_bengali">Bengali music</string>
+    <string name="videos_marathi">Marathi music</string>
+    <string name="videos_bhojpuri">Bhojpuri music</string>
+    <string name="videos_international">International music</string>
+    <string name="videos_artists">Artists to discover</string>
+    <string name="videos_playlists">Playlists of the labels</string>
+    <string name="videos_discovery">Discover music videos</string>
+    <string name="videos_latest">Latest releases</string>
+    <string name="obstacle_embedding">Only on YouTube</string>
+    <string name="obstacle_embedding_why">The owner doesn\'t allow this video in other apps.</string>
+    <string name="obstacle_age">Age-restricted</string>
+    <string name="obstacle_age_why">YouTube only plays this video in its own app, after checking your age.</string>
+    <string name="obstacle_region">Not in your country</string>
+    <string name="obstacle_region_why">The owner hasn\'t released this video in your country.</string>
+    <string name="youtube_not_configured">YouTube isn\'t set up in this version of Sonivo.</string>
+    <string name="youtube_key_rejected">YouTube doesn\'t accept this version of Sonivo at the moment.</string>
+    <string name="youtube_quota">Sonivo\'s daily limit at YouTube is used up. It starts again at midnight Pacific Time.</string>
+    <string name="youtube_busy">YouTube is busy. Please try again in a moment.</string>
+    <string name="youtube_network">YouTube couldn\'t be reached. Check your connection.</string>
+    <string name="youtube_not_found">This is no longer available on YouTube.</string>
+    <string name="youtube_unexpected">YouTube sent an unexpected answer.</string>
+    <string name="youtube_off">YouTube videos are switched off.</string>
+    <plurals name="decibels"><item quantity="one">%d decibel</item><item quantity="other">%d decibels</item></plurals>
+    <plurals name="tracks"><item quantity="one">%d track</item><item quantity="other">%d tracks</item></plurals>
+    <plurals name="episodes"><item quantity="one">%d episode</item><item quantity="other">%d episodes</item></plurals>
+    <plurals name="chapters"><item quantity="one">%d chapter</item><item quantity="other">%d chapters</item></plurals>
+    <plurals name="stages"><item quantity="one">%d stage</item><item quantity="other">%d stages</item></plurals>
+    <plurals name="discourses"><item quantity="one">%d discourse</item><item quantity="other">%d discourses</item></plurals>
+    <plurals name="videos"><item quantity="one">%d video</item><item quantity="other">%d videos</item></plurals>
+    <plurals name="languages"><item quantity="one">%d language</item><item quantity="other">%d languages</item></plurals>
+    <plurals name="active_downloads"><item quantity="one">%d active download</item><item quantity="other">%d active downloads</item></plurals>
+    <plurals name="failed_downloads"><item quantity="one">%d download failed</item><item quantity="other">%d downloads failed</item></plurals>
+    <plurals name="on_their_way"><item quantity="one">%d download is on its way.</item><item quantity="other">%d downloads are on their way.</item></plurals>
+    <plurals name="minutes"><item quantity="one">%d minute</item><item quantity="other">%d minutes</item></plurals>
+    <plurals name="seconds"><item quantity="one">%d second</item><item quantity="other">%d seconds</item></plurals>
+</resources>

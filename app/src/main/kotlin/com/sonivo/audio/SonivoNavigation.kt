@@ -1,5 +1,6 @@
 package com.sonivo.audio
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -46,7 +47,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 private data class Message(val text: String, val action: String?, val onAction: () -> Unit)
-private enum class Tab(val label: String, val route: Route, val icon: Int) { HOME("Home", Route.Home, R.drawable.ic_home), SEARCH("Search", Route.Search, R.drawable.ic_search), LIBRARY("Library", Route.Library, R.drawable.ic_library_music) }
+private enum class Tab(val label: Int, val route: Route, val icon: Int) { HOME(R.string.home, Route.Home, R.drawable.ic_home), SEARCH(R.string.search, Route.Search, R.drawable.ic_search), LIBRARY(R.string.library, Route.Library, R.drawable.ic_library_music) }
 
 /** Screens without bottom navigation, as in the design. */
 private val fullScreen = listOf(Route.Splash::class, Route.Welcome::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class, Route.Video::class)
@@ -92,7 +93,8 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
     // Wait for the splash screen to be gone, so "back" leads to Home.
     LaunchedEffect(wanted, destination) { val r = wanted; if (r != null && destination != null && !destination.hasRoute(Route.Splash::class) && !destination.hasRoute(Route.Welcome::class)) { requested.value = null; if (r != Route.NowPlaying || !destination.hasRoute(Route.NowPlaying::class)) navigator.go(r) } }
 
-    LaunchedEffect(finishedDownloads) { finishedDownloads.collect { navigator.message("$it is ready for offline listening", "Open") { navigator.go(Route.Downloads) } } }
+    val res = androidx.compose.ui.platform.LocalResources.current
+    LaunchedEffect(finishedDownloads) { finishedDownloads.collect { navigator.message(res.getString(R.string.is_downloaded, it), res.getString(R.string.open)) { navigator.go(Route.Downloads) } } }
 
     CompositionLocalProvider(LocalNavigator provides navigator, LocalProviders provides providers) {
         val c = Sonivo.colors
@@ -116,7 +118,7 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
                 }
             }
             // Nothing may be drawn over YouTube's player, which can reach the bottom of a low window.
-            if (!(has(listOf(Route.Video::class)) && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560)) Toast(message, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (full) 24.dp else 140.dp)) { message = null }
+            if (!(has(listOf(Route.Video::class)) && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560)) Toast(message, Modifier.align(Alignment.BottomCenter).then(if (full) Modifier.navigationBarsPadding().padding(bottom = Space.lg) else Modifier.padding(bottom = covered + Space.s12))) { message = null }
         }
         options?.let { TrackOptionsSheet(it, { options = null }) }
         if (output) OutputSheet({ output = false })
@@ -184,8 +186,8 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
             Column(Modifier.weight(1f).heightIn(min = 64.dp).selectable(on, role = Role.Tab) { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 // The bar of the logo marks where you are.
                 Box(Modifier.size(28.dp, 3.dp).background(if (on) c.primary else androidx.compose.ui.graphics.Color.Transparent)); Spacer(Modifier.height(8.dp))
-                SIcon(if (on) when (t) { Tab.HOME -> R.drawable.ic_home_fill; Tab.SEARCH -> R.drawable.ic_search_fill; Tab.LIBRARY -> R.drawable.ic_library_music_fill } else t.icon, null, size = 23.dp, tint = if (on) c.textPrimary else c.textSecondary)
-                SText(t.label, Modifier.padding(top = Space.xs, bottom = Space.xs), Type.label, if (on) c.textPrimary else c.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                SIcon(if (on) when (t) { Tab.HOME -> R.drawable.ic_home_fill; Tab.SEARCH -> R.drawable.ic_search_fill; Tab.LIBRARY -> R.drawable.ic_library_music_fill } else t.icon, null, size = Sizing.iconLarge, tint = if (on) c.textPrimary else c.textSecondary)
+                SText(stringResource(t.label), Modifier.padding(top = Space.xs, bottom = Space.xs), Type.label, if (on) c.textPrimary else c.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
             }
         }
     }
@@ -199,7 +201,7 @@ private fun Toast(message: Message?, modifier: Modifier, onDone: () -> Unit) {
     AnimatedVisibility(message != null, modifier.padding(horizontal = Space.page).widthIn(max = 560.dp), fadeIn(tween(100)), fadeOut(tween(100))) {
         val m = shown ?: return@AnimatedVisibility
         val c = Sonivo.colors
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(c.selected).padding(start = Space.md, end = Space.sm).heightIn(min = 52.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(ControlShape).background(c.selected).padding(start = Space.md, end = Space.sm).heightIn(min = Sizing.field).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
             SText(m.text, Modifier.weight(1f), Type.label, weight = FontWeight.SemiBold, maxLines = 2)
             if (m.action != null) TextAction(m.action, { m.onAction(); onDone() }, color = c.primary)
         }

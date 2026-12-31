@@ -174,8 +174,8 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
         fun typeOf(k: TrackKind) = when (k) { TrackKind.RADIO -> AudioType.RADIO; TrackKind.DISCOURSE -> AudioType.SPOKEN; else -> AudioType.MUSIC }
         fun describe(e: Throwable) = when (e) {
             is IOException -> "Couldn't reach the audio sources. Check your connection."
-            is CatalogException -> e.message ?: "Catalog error"
-            else -> "Something went wrong while loading the catalog."
+            is CatalogException -> e.message ?: "Catalogue error"
+            else -> "Something went wrong while loading the catalogue."
         }
         /** `runCatching` that lets coroutine cancellation through. */
         suspend fun <T> attempt(block: suspend () -> T): Result<T> = try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }

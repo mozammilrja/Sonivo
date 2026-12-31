@@ -1,5 +1,6 @@
 package com.sonivo.core.ui
 
+import androidx.compose.ui.res.stringResource
 import android.provider.Settings
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -42,9 +43,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sonivo.core.model.*
 
+// Fields, tags, messages; then boxes that hold several things; then sheets.
+val ControlShape = RoundedCornerShape(4.dp)
+val PanelShape = RoundedCornerShape(8.dp)
+val SheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 // The shape tells what something is.
 val AlbumShape = RoundedCornerShape(2.dp)
 val PodcastShape = RoundedCornerShape(20)
+/** The same podcast corner at the size of the player, where a fifth of the side would be far too round. */
+val PlayerCoverShape = RoundedCornerShape(20.dp)
 val VideoShape = RoundedCornerShape(4.dp)
 val BookShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 6.dp, bottomEnd = 6.dp)
 /** A round arch over straight sides, like a window of a haveli. For people. */
@@ -61,7 +68,7 @@ private fun DrawScope.bar(x: Float, w: Float, h: Float, color: Color) = drawRoun
 
 /** The engraving of the logo as a small moving mark beside what is playing. */
 @Composable
-fun PlayingBars(modifier: Modifier = Modifier, playing: Boolean = true, color: Color = Sonivo.colors.primary, description: String? = "Playing now") {
+fun PlayingBars(modifier: Modifier = Modifier, playing: Boolean = true, color: Color = Sonivo.colors.primary, description: String? = stringResource(R.string.playing_now)) {
     val move = if (playing && animationsOn()) rememberInfiniteTransition(label = "bars").animateFloat(0f, 1f, infiniteRepeatable(tween(1_400, easing = LinearEasing), RepeatMode.Restart), label = "bars").value else .2f
     Canvas(modifier.size(16.dp, 14.dp).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
         repeat(4) { i -> bar(i * size.width / 4 + 1.dp.toPx(), 2.dp.toPx(), size.height * (.45f + .5f * kotlin.math.abs(kotlin.math.sin((move + i * .23f) * 2 * Math.PI)).toFloat()), color) }
@@ -112,20 +119,20 @@ private fun StationTile(id: String, modifier: Modifier) = Box(modifier.clip(Albu
 
 /** The same inside a square of [size], for lists that mix kinds. */
 @Composable
-fun SeriesThumb(s: AudioSeries, size: Dp = 56.dp) = Box(Modifier.size(size), Alignment.Center) { if (s.kind == SeriesKind.AUDIOBOOK) Artwork(s.artworkUrl, Modifier.fillMaxHeight().aspectRatio(2 / 3f), BookShape, name = s.title, tone = s.tone(), whole = true) else SeriesCover(s, Modifier.fillMaxSize()) }
+fun SeriesThumb(s: AudioSeries, size: Dp = Sizing.thumb) = Box(Modifier.size(size), Alignment.Center) { if (s.kind == SeriesKind.AUDIOBOOK) Artwork(s.artworkUrl, Modifier.fillMaxHeight().aspectRatio(2 / 3f), BookShape, name = s.title, tone = s.tone(), whole = true) else SeriesCover(s, Modifier.fillMaxSize()) }
 
 @Composable
-fun PersonThumb(name: String, url: String?, size: Dp = 56.dp) = Box(Modifier.size(size), Alignment.Center) { Artwork(url, Modifier.fillMaxHeight().aspectRatio(3 / 4f), ArchShape, name = name, alignment = Alignment.TopCenter) }
+fun PersonThumb(name: String, url: String?, size: Dp = Sizing.thumb) = Box(Modifier.size(size), Alignment.Center) { Artwork(url, Modifier.fillMaxHeight().aspectRatio(3 / 4f), ArchShape, name = name, alignment = Alignment.TopCenter) }
 
 /** A series on a shelf. Books are tall, stations wide. */
 @Composable
 fun SeriesCard(s: AudioSeries, onClick: () -> Unit, modifier: Modifier = Modifier, wide: Boolean = false) {
     val c = Sonivo.colors
-    if (s.kind == SeriesKind.STATION) return StationCard(s, onClick, if (wide) modifier.fillMaxWidth() else modifier.width(232.dp))
-    Column((if (wide) modifier.fillMaxWidth() else modifier.width(if (s.kind == SeriesKind.AUDIOBOOK) 116.dp else 152.dp)).clickable(role = Role.Button, onClick = onClick)) {
+    if (s.kind == SeriesKind.STATION) return StationCard(s, onClick, if (wide) modifier.fillMaxWidth() else modifier.width(Sizing.station))
+    Column((if (wide) modifier.fillMaxWidth() else modifier.width(if (s.kind == SeriesKind.AUDIOBOOK) Sizing.book else Sizing.card)).clickable(role = Role.Button, onClick = onClick)) {
         SeriesCover(s, Modifier.fillMaxWidth())
         SText(s.title, Modifier.padding(top = Space.sm), Type.body, weight = FontWeight.Medium, maxLines = 2)
-        SText(s.subtitle(), Modifier.padding(top = 2.dp), Type.label, c.textSecondary, maxLines = 1)
+        SText(s.subtitle(), Modifier.padding(top = Space.line), Type.label, c.textSecondary, maxLines = if (largeText()) 2 else 1)
     }
 }
 
@@ -135,17 +142,17 @@ fun StationCard(s: AudioSeries, onClick: () -> Unit, modifier: Modifier = Modifi
     Column(modifier.clip(AlbumShape).background(Tone.LAKE.field(c)).clickable(role = Role.Button, onClick = onClick).padding(Space.md)) {
         Dial(s.id, Modifier.fillMaxWidth().height(34.dp))
         SText(s.title, Modifier.padding(top = Space.s12), Type.titleMd, maxLines = 1)
-        SText(s.subtitle(), Modifier.padding(top = 2.dp), Type.label, c.textSecondary, maxLines = 1)
+        SText(s.subtitle(), Modifier.padding(top = Space.line), Type.label, c.textSecondary, maxLines = 1)
     }
 }
 
 @Composable
-fun PersonCard(name: String, url: String?, onClick: () -> Unit, modifier: Modifier = Modifier.width(120.dp)) = Column(modifier.clickable(role = Role.Button, onClick = onClick)) {
+fun PersonCard(name: String, url: String?, onClick: () -> Unit, modifier: Modifier = Modifier.width(Sizing.person)) = Column(modifier.clickable(role = Role.Button, onClick = onClick)) {
     Artwork(url, Modifier.fillMaxWidth().aspectRatio(3 / 4f), ArchShape, name = name, alignment = Alignment.TopCenter)
     SText(name, Modifier.padding(top = Space.sm), Type.body, weight = FontWeight.Medium, maxLines = 2)
 }
 
-/** The sections of Home, set like the head of a magazine. */
+/** The sections of Home: the main tabs, the chosen one in the accent. */
 @Composable
 fun <T> Masthead(sections: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = Sonivo.colors
@@ -154,12 +161,13 @@ fun <T> Masthead(sections: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Un
     val margin = with(androidx.compose.ui.platform.LocalDensity.current) { Space.page.roundToPx() }
     // The chosen section stands at the left margin, like everything below it.
     androidx.compose.runtime.LaunchedEffect(chosen, sections.size) { androidx.compose.runtime.withFrameNanos { }; places[chosen]?.let { scroll.animateScrollTo((it - margin).coerceAtLeast(0)) } }
-    Row(modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = Space.page), Arrangement.spacedBy(22.dp)) {
+    Row(modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = Space.page).padding(bottom = Space.xs), Arrangement.spacedBy(Space.sm)) {
         sections.forEach { (value, label) ->
             val on = value == chosen
-            Box(Modifier.heightIn(min = Space.touch).onPlaced { places[value] = it.positionInParent().x.toInt() }.selectable(on, role = Role.Tab) { onChoose(value) }, Alignment.Center) {
-                SText(label, style = Type.section, color = if (on) c.textPrimary else c.textMuted, maxLines = 1)
-                if (on) Box(Modifier.align(Alignment.BottomStart).padding(bottom = 3.dp).size(24.dp, 3.dp).background(c.primary))
+            Box(Modifier.heightIn(min = Space.touch).onPlaced { places[value] = it.positionInParent().x.toInt() }.selectable(on, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Tab) { onChoose(value) }, Alignment.Center) {
+                Box(Modifier.heightIn(min = Sizing.tab).clip(CircleShape).background(if (on) c.primary else c.elevated).padding(horizontal = 18.dp, vertical = Space.sm), Alignment.Center) {
+                    SText(label, style = Type.body, weight = FontWeight.SemiBold, color = if (on) c.onPrimary else c.textPrimary, maxLines = 1)
+                }
             }
         }
     }
@@ -168,21 +176,21 @@ fun <T> Masthead(sections: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Un
 /** The opening of a page: a picture across the full width with the title over its lower edge. */
 @Composable
 fun CoverStory(title: String, line: String, artworkUrl: String?, tone: Tone, playing: Boolean, onOpen: () -> Unit, onPlay: (() -> Unit)?, modifier: Modifier = Modifier) {
-    // Never taller than two thirds of the window, so the page below shows that it goes on: also in landscape and on tablets.
+    // Leaves room for the head of the page, the mini player and the tabs, so that title and line are never under them on a small phone.
     val window = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val height = minOf(maxWidth / .92f, 440.dp, (window * .66f).coerceAtLeast(260.dp))
-        Box(Modifier.fillMaxWidth().heightIn(min = height).clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpen), Alignment.BottomStart) {
+        val height = minOf(maxWidth / .92f, 440.dp, (window - 330.dp).coerceAtLeast(260.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min = height).clickable(role = Role.Button, onClickLabel = stringResource(R.string.open), onClick = onOpen), Alignment.BottomStart) {
             Artwork(artworkUrl, Modifier.matchParentSize(), RoundedCornerShape(0.dp), name = title, tone = tone)
             // The only shade in the app. It belongs to the text, so that every line stays readable on a white cover too.
             Column(Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().height(72.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA80E0912)))))
-                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xA80E0912), Color(0xE60E0912)))).padding(horizontal = Space.page).padding(bottom = Space.page), Arrangement.spacedBy(Space.md), Alignment.Bottom) {
+                Box(Modifier.fillMaxWidth().height(72.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Shade.soft))))
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Shade.soft, Shade.deep))).padding(horizontal = Space.page).padding(bottom = Space.page), Arrangement.spacedBy(Space.md), Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
-                        SText(title, Modifier.semantics { heading() }, Type.cover, Color(0xFFF6EFF5), maxLines = 3)
-                        SText(line, Modifier.padding(top = Space.sm), Type.body, Color(0xFFDDD2E0), maxLines = 2)
+                        SText(title, Modifier.semantics { heading() }, Type.cover, DarkColors.textPrimary, maxLines = 3)
+                        SText(line, Modifier.padding(top = Space.sm), Type.body, DarkColors.textPrimary, maxLines = 2)
                     }
-                    if (onPlay != null) Box(Modifier.size(56.dp).clip(CircleShape).background(DarkColors.primary).clickable(role = Role.Button, onClick = onPlay), Alignment.Center) { SIcon(if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (playing) "Pause $title" else "Play $title", size = 28.dp, tint = DarkColors.onPrimary) }
+                    if (onPlay != null) Box(Modifier.size(Sizing.play).clip(CircleShape).background(DarkColors.primary).clickable(role = Role.Button, onClick = onPlay), Alignment.Center) { SIcon(if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (playing) stringResource(R.string.pause_2, title) else stringResource(R.string.play_2, title), size = Sizing.iconHead, tint = DarkColors.onPrimary) }
                 }
             }
         }
@@ -196,7 +204,7 @@ fun ToneField(tone: Tone, modifier: Modifier = Modifier, content: @Composable Co
 /** Head of an album, playlist or book: cover, title, what it is, actions. Everything starts at the same left edge. */
 @Composable
 fun DetailHead(tone: Tone, title: String, onBack: () -> Unit, cover: (@Composable () -> Unit)?, about: @Composable ColumnScope.() -> Unit, actions: @Composable RowScope.() -> Unit) = ToneField(tone) {
-    IconBtn(R.drawable.ic_arrow_back, "Back", onBack, Modifier.padding(start = Space.sm, top = Space.xs))
+    IconBtn(R.drawable.ic_arrow_back, stringResource(R.string.back), onBack, Modifier.padding(start = Space.sm, top = Space.xs))
     Column(Modifier.padding(horizontal = Space.page).padding(top = Space.sm)) {
         if (cover != null) { cover(); Spacer(Modifier.height(Space.page)) }
         SText(title, Modifier.semantics { heading() }, Type.headline, maxLines = 4)

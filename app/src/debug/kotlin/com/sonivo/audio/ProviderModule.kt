@@ -61,7 +61,7 @@ object ProviderModule {
     @Provides @Singleton fun policy() = UrlPolicy("127.0.0.1")
     @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy, pauseMs = 50, parallel = 4), policy, feeds)
     @Provides fun subscriptions(p: PodcastProvider): PodcastSubscriptions = p
-    /** Debug builds start with the sample catalog; the real sources can be switched on under Audio Sources. */
+    /** Debug builds start with the sample catalog; the real sources can be switched on under Audio sources. */
     @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider, sample: SampleProvider) =
         (listOf<AudioProvider>(sample) + onlineProviders(client, policy, podcasts, all = true).map(::OffByDefault)).let { l -> ProviderRegistry { l } }
     @Provides @Singleton fun testableVideos(client: OkHttpClient, @ApplicationContext context: Context) = TestableVideos(youTube(client, context))

@@ -33,7 +33,7 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         Shelf("history", "History", "Accounts of other times", 0xFF777777, "$LIBRIVOX AND subject:history", 0, false),
         Shelf("jazz", "Jazz", "Jazz from netlabels", 0xFF0D73EC, "$NETLABELS AND subject:jazz", 0, true),
         Shelf("electronic", "Electronic", "Electronic music", 0xFFB02897, "$NETLABELS AND subject:electronic", 0, true),
-        Shelf("classical", "Classical & Piano", "Classical and piano music", 0xFF27856A, "$NETLABELS AND subject:(classical OR piano)", 0, true),
+        Shelf("classical", "Classical and piano", "Classical and piano music", 0xFF27856A, "$NETLABELS AND subject:(classical OR piano)", 0, true),
     )
 
     override suspend fun categories() = shelves.map { AudioCategory(it.id, it.title, it.description, it.color) }

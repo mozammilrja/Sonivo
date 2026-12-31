@@ -1,0 +1,5 @@
+<resources>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_preparing">Preparing downloads</string>
+    <string name="downloads_running">Downloading</string>
+</resources>

@@ -54,6 +54,9 @@ val Devanagari = FontFamily(
     Font(R.font.noto_sans_devanagari_600, FontWeight.SemiBold), Font(R.font.noto_sans_devanagari_700, FontWeight.Bold),
 )
 
+/** The only transparent colours: under words on a picture. Always dark, because the words are light in both themes. */
+object Shade { private val ink = Color(0xFF0E0912); val soft = ink.copy(alpha = .66f); val deep = ink.copy(alpha = .9f); val cover = ink.copy(alpha = .92f); val label = ink.copy(alpha = .8f) }
+
 object Type {
     private fun s(size: Int, line: Int, w: FontWeight, spacing: Double = 0.0, family: FontFamily = Sans) = TextStyle(
         fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = w, letterSpacing = spacing.sp, platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -66,12 +69,37 @@ object Type {
     val time = s(17, 20, FontWeight.Medium, 0.0, Display).copy(fontFeatureSettings = "lnum, tnum")
     val titleLg = s(18, 23, FontWeight.SemiBold)
     val titleMd = s(16, 21, FontWeight.SemiBold)
+    /** Words on a coloured tile. */
+    val tile = s(17, 21, FontWeight.SemiBold, -.3, Display)
+    /** A figure that stands where a cover would. */
+    val figure = s(88, 88, FontWeight.Medium, -1.0, Display)
     val body = s(15, 21, FontWeight.Normal)
     val label = s(13, 17, FontWeight.Medium).copy(fontFeatureSettings = "tnum")
     val small = s(11, 14, FontWeight.Medium).copy(fontFeatureSettings = "tnum")
+    /** The number inside an icon. */
+    val glyph = s(8, 10, FontWeight.SemiBold)
 }
 
-object Space { val xs = 4.dp; val sm = 8.dp; val s12 = 12.dp; val md = 16.dp; /** Margin of every page. */ val page = 20.dp; val lg = 24.dp; val xl = 32.dp; val touch = 48.dp }
+object Space {
+    /** Between the two lines of a row. */
+    val line = 2.dp; val xs = 4.dp; val s6 = 6.dp; val sm = 8.dp; val s12 = 12.dp
+    /** Between cards on a shelf, and between a picture and its text. */
+    val gap = 14.dp; val md = 16.dp
+    /** Margin of every page. */
+    val page = 20.dp; val lg = 24.dp
+    /** Above a new section. */
+    val xl = 32.dp
+    val touch = 48.dp
+}
+
+/** Sizes that occur on more than one page. */
+object Sizing {
+    val iconSmall = 16.dp; val icon = 20.dp; val iconLarge = 24.dp; /** Closing a player page, playing in a row. */ val iconHead = 28.dp; val iconSkip = 32.dp
+    /** Covers: in a track row, in a list of titles, on a shelf, at the head of a page. */
+    val mini = 44.dp; val track = 48.dp; val thumb = 56.dp; val card = 152.dp; val book = 116.dp; val person = 120.dp; val video = 224.dp; val station = 232.dp; val head = 200.dp; val headBook = 150.dp
+    /** Fields and buttons across the page. */
+    val chip = 34.dp; val tab = 40.dp; val field = 52.dp; val row = 60.dp; /** A setting with its second line. */ val setting = 68.dp; val play = 56.dp; val playLarge = 64.dp
+}
 
 val LocalColors = staticCompositionLocalOf { DarkColors }
 object Sonivo { val colors: SonivoColors @Composable get() = LocalColors.current }
