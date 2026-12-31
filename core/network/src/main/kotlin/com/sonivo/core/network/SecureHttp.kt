@@ -94,8 +94,10 @@ class ProviderHttp(client: OkHttpClient, private val policy: UrlPolicy, private 
         repeat(2) { attempt ->
             val r = slots.withPermit {
                 pacing.withLock { delay((last + pauseMs - System.nanoTime() / 1_000_000).coerceIn(0, pauseMs)); last = System.nanoTime() / 1_000_000 }
-                client.newCall(request).read(maxBytes)
+                // The first request after a while often dies with a lost name lookup; the second one then finds the name.
+                try { client.newCall(request).read(maxBytes) } catch (e: Unanswered) { if (attempt == 0) null else throw e.reason }
             }
+            if (r == null) return@repeat
             when (r.code) {
                 in 200..299 -> return Answer(r.body, r.charset)
                 401, 403 -> throw CatalogException("Access was refused")
@@ -109,8 +111,11 @@ class ProviderHttp(client: OkHttpClient, private val policy: UrlPolicy, private 
     }
 }
 
+/** Nothing at all came back, unlike a transfer that broke off. */
+private class Unanswered(val reason: IOException) : IOException(reason)
+
 /** One JSON request whose error answers matter too. Returns status and text; an answer over [maxBytes] is refused. */
-suspend fun OkHttpClient.ask(request: Request, maxBytes: Long = 4_000_000): Pair<Int, String> = newCall(request).read(maxBytes, keepErrors = true).let { it.code to String(it.body, Charsets.UTF_8) }
+suspend fun OkHttpClient.ask(request: Request, maxBytes: Long = 4_000_000): Pair<Int, String> = try { newCall(request).read(maxBytes, keepErrors = true).let { it.code to String(it.body, Charsets.UTF_8) } } catch (e: Unanswered) { throw e.reason }
 
 private class Reply(val code: Int, val body: ByteArray, val charset: Charset?, val retryAfter: Long)
 
@@ -118,7 +123,7 @@ private class Reply(val code: Int, val body: ByteArray, val charset: Charset?, v
 private suspend fun Call.read(maxBytes: Long, keepErrors: Boolean = false): Reply = suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) { if (c.isActive) c.resumeWith(Result.failure(e)) }
+        override fun onFailure(call: Call, e: IOException) { if (c.isActive) c.resumeWith(Result.failure(if (e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.io.InterruptedIOException) Unanswered(e) else e)) }
         override fun onResponse(call: Call, response: Response) {
             val result = runCatching {
                 response.use { r ->

@@ -134,7 +134,7 @@ fun AddToPlaylistScreen(trackId: String, vm: PlaylistEditorViewModel = hiltViewM
     Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()) {
         TopBar(stringResource(R.string.add_to_playlist), nav::back)
         Pill(stringResource(R.string.new_playlist), { nav.go(Route.CreatePlaylist(trackId)) }, Modifier.padding(horizontal = Space.page), PillStyle.OUTLINE)
-        if (all.isNotEmpty()) FieldBox(Modifier.padding(horizontal = Space.page, vertical = Space.md).fillMaxWidth()) { SIcon(R.drawable.ic_search, null, size = Sizing.icon, tint = c.textSecondary); Field(query, { query = it }, stringResource(R.string.find_a_playlist), Modifier.weight(1f)) }
+        if (all.isNotEmpty()) FieldBox(Modifier.padding(horizontal = Space.page, vertical = Space.md).fillMaxWidth(), icon = R.drawable.ic_search) { Field(query, { query = it }, stringResource(R.string.find_a_playlist), Modifier.weight(1f)) }
         LazyColumn(Modifier.weight(1f)) {
             if (all.isEmpty()) item { SText(stringResource(R.string.you_have_no_playlists_yet), Modifier.padding(Space.page), color = c.textSecondary) }
             items(all.filter { SearchText.fold(query) in SearchText.key(it.name) }, { it.id }) { p ->

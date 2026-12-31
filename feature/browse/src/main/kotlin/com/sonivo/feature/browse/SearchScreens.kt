@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -66,7 +67,7 @@ fun SearchLandingScreen(vm: SearchLandingViewModel = hiltViewModel()) {
     LazyColumn(Modifier.fillMaxSize().testTag("search"), contentPadding = PaddingValues(bottom = Space.xl)) {
         item {
             Row(Modifier.padding(start = Space.page, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) { SText(stringResource(R.string.search), Modifier.weight(1f).semantics { heading() }, Type.headline); HeaderBadge { nav.go(Route.Settings) } }
-            FieldBox(Modifier.padding(horizontal = Space.page, vertical = Space.s12).fillMaxWidth().clickable(role = Role.Button) { nav.go(Route.SearchQuery()) }) { SIcon(R.drawable.ic_search, null, size = Sizing.icon, tint = c.textSecondary); SText(stringResource(R.string.songs_artists_videos_podcasts), color = c.textSecondary, maxLines = 1) }
+            FieldBox(Modifier.padding(horizontal = Space.page, vertical = Space.s12).fillMaxWidth().clip(CircleShape).clickable(role = Role.Button) { nav.go(Route.SearchQuery()) }, icon = R.drawable.ic_search) { SText(stringResource(R.string.songs_artists_videos_podcasts), color = c.textSecondary, maxLines = 1) }
         }
         if (recent.isNotEmpty()) {
             item(key = "recent") { SectionTitle(stringResource(R.string.recent_searches), Modifier.padding(top = Space.s12), action = stringResource(R.string.clear), onAction = vm::clear) }
@@ -243,7 +244,8 @@ fun SearchScreen(initial: String, vm: SearchViewModel = hiltViewModel()) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.page, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_arrow_back, stringResource(R.string.back), nav::back)
-            FieldBox(Modifier.weight(1f)) {
+            var typing by remember { mutableStateOf(false) }
+            FieldBox(Modifier.weight(1f).onFocusChanged { typing = it.hasFocus }, typing, R.drawable.ic_search) {
             Box(Modifier.weight(1f), Alignment.CenterStart) {
                 if (field.text.isEmpty()) SText(stringResource(R.string.songs_artists_videos_podcasts), color = c.textSecondary, maxLines = 1)
                 BasicTextField(

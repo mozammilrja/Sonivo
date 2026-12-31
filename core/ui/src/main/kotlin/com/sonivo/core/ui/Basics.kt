@@ -262,9 +262,15 @@ private fun LanguageTile(l: LanguageFilter, on: Boolean, onClick: () -> Unit, mo
     }
 }
 
-/** The field to type into, or to tap for a page where one can. */
+/** The field to type into, or to tap for a page where one can. Round like the tabs; its edge lights up while typing. A search field starts with [icon]. */
 @Composable
-fun FieldBox(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(modifier.heightIn(min = Sizing.field).clip(ControlShape).background(Sonivo.colors.elevated).padding(start = Space.md), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically, content)
+fun FieldBox(modifier: Modifier = Modifier, active: Boolean = false, @DrawableRes icon: Int? = null, content: @Composable RowScope.() -> Unit) {
+    val c = Sonivo.colors
+    Row(modifier.heightIn(min = Sizing.field).clip(CircleShape).background(c.elevated).border(if (active) 2.dp else 1.dp, if (active) c.primary else c.divider, CircleShape).padding(start = if (icon != null) 18.dp else Space.page), Arrangement.spacedBy(Space.s12), Alignment.CenterVertically) {
+        if (icon != null) SIcon(icon, null, size = 22.dp, tint = c.primary)
+        content()
+    }
+}
 
 /** The one kind of question the app asks: title, consequence, what happens, way out. */
 @Composable

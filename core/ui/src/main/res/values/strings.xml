@@ -394,7 +394,7 @@
     <string name="search_for_titles_and_people_in_hindi">Search for titles and people in Hindi, English or transliterated spelling.</string>
     <string name="search_results">Search results</string>
     <string name="search_transcript">Search transcript</string>
-    <string name="search_words_are_sent_to_the_sources">" Search words are sent to the sources that are switched on, except for podcasts."</string>
+    <string name="search_words_are_sent_to_the_sources">" Search words are sent to the sources that are switched on. Podcasts you added are searched on the phone."</string>
     <string name="search_youtube_for_channels">Search YouTube for channels</string>
     <string name="search_youtube_for_more">Search YouTube for more</string>
     <string name="search_youtube_for_playlists">Search YouTube for playlists</string>
@@ -422,7 +422,7 @@
     <string name="sleep_timer_on">Sleep timer on</string>
     <string name="some_tracks_are_no_longer_available_at">Some tracks are no longer available at the source.</string>
     <string name="some_tracks_arent_available">Some tracks aren\'t available</string>
-    <string name="songs_artists_videos_podcasts">Titles and people</string>
+    <string name="songs_artists_videos_podcasts">Songs, artists, podcasts</string>
     <string name="sonivo">Sonivo</string>
     <string name="sonivo_contacts_the_sources_that_are_switched">Sonivo contacts the sources that are switched on, the servers they stream from, and the servers that hold their covers. Those can belong to third parties and are contacted as soon as a cover is shown, also for titles in your library. All of them see your IP address and what is requested, like any website does. A private podcast address can contain a personal key; it goes to that podcast\'s server. Podcast publishers may count plays.</string>
     <string name="sonivo_has_no_account_and_no_tracking">Sonivo has no account and no tracking. What you play stays on this phone.</string>

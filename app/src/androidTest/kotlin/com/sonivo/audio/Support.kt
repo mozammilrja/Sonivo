@@ -30,7 +30,7 @@ fun shot(name: String): Bitmap { Thread.sleep(450); val f = File(ApplicationProv
 /** Runs any test in the light theme: `-e theme light`. */
 private val light get() = InstrumentationRegistry.getArguments().getString("theme") == "light"
 /** Tests know the sample catalogue; the real sources are off unless a test asks for them. */
-val SAMPLE_ONLY = mapOf("mock" to true, "archive" to false, "podcast" to false)
+val SAMPLE_ONLY = mapOf("mock" to true, "archive" to false, "podcast" to false, "directory" to false)
 fun reset() = runBlocking {
     onMain { app.player().cancelSleepTimer() }
     app.provider().failStreams = false; app.provider().failCatalog = false; app.provider().streams.clear(); app.videoSource().fake = null

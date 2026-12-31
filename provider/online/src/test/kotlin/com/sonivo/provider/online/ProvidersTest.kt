@@ -167,4 +167,13 @@ class ProvidersTest {
         answer = { "[]" }; radio().browse("tamil", 0); assertEquals("tamil", asked.last().url.queryParameter("language"))
         answer = { "[${station().replace("hindi,urdu", "english,tamil")}]" }; assertEquals(ContentLanguage.TAMIL, radio().browse("tamil", 0).series.single().language); assertEquals("English is named beside it", ContentLanguage.TAMIL, radio().browse("radio", 0).series.single().language); assertEquals(ContentLanguage.HINDI, radio().search(SearchRequest("gold", language = ContentLanguage.HINDI)).tracks.single().language); assertTrue(asked.last { it.url.queryParameter("name") != null }.url.queryParameter("language") == "hindi"); radio().browse("bengali", 0); assertEquals("bengali", asked.last().url.queryParameter("language"))
     }
+    @Test fun `podcasts are found by name and play without being added`() = runBlocking {
+        val feeds = MemoryFeeds(); feeds.add(PodcastFeed("https://mine.example.org/f", "Mine", 1)); val pod = PodcastProvider(http(), policy, feeds); val d = PodcastDirectory(http(), policy, pod, feeds, base)
+        fun hit(name: String, url: String) = """{"collectionName":"$name","artistName":"Radio One","feedUrl":"$url","artworkUrl600":"http://p.example.org/c.jpg"}"""
+        answer = { r -> if (r.url.encodedPath == "/search") """{"resultCount":4,"results":[${hit("Talks", base + "feed")},${hit("Mine", "https://mine.example.org/f")},${hit("Inside", "https://192.168.1.4/f")},${hit("", base + "x")}]}""" else rss }
+        val s = d.search(SearchRequest("talks")).series.single(); assertEquals("Talks", s.title); assertEquals(SeriesKind.PODCAST, s.kind); assertEquals("https://p.example.org/c.jpg", s.artworkUrl); assertEquals("talks", asked.last().url.queryParameter("term"))
+        assertEquals(s.id, d.series(s.id).id); val t = d.tracks(s.id); assertEquals("New", t.first().title); assertEquals(s.id, t.first().seriesId); assertTrue(d.resolveStream(t.first().id) is StreamResult.Available); assertEquals("nothing was subscribed", 1, feeds.list.value.size)
+        val n = asked.size; d.search(SearchRequest("talks", AudioType.MUSIC)); d.search(SearchRequest("talks", language = ContentLanguage.TAMIL)); assertEquals("not asked in vain", n, asked.size)
+        listOf("d.", "d.!!", "d." + java.util.Base64.getUrlEncoder().encodeToString("https://192.168.1.4/f".toByteArray())).forEach { x -> assertTrue(x, runCatching { d.series(x) }.exceptionOrNull() is Exception) }
+    }
 }

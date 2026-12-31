@@ -82,7 +82,8 @@ Shape tells what something is:
 - **Mini player:** a flat strip on the navigation, its progress as a hairline on top.
 - **Language tiles:** a letter of the script, the name, a mark for the choice. Three in a row on a phone, one with very large text. The last tile fills its line.
 - **Loading:** one ring on the play button. Nothing covers the picture.
-- **Fields and chosen rows:** 4 dp corners. Notices and dialogs: 8 dp.
+- **Fields:** fully round, 52 dp, a thin edge that takes the accent while typing. Search fields start with the magnifier in the accent.
+- **Chosen rows:** 4 dp corners. Notices and dialogs: 8 dp.
 - **Sheets:** raised colour, 20 dp top corners, title in the headline face.
 - **Switch:** accent when on; the state is also in its position.
 - **Notices:** hairline above and below, plain words, one action. No icon circles.

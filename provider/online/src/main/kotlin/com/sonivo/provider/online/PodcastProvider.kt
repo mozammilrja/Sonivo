@@ -5,6 +5,7 @@ import com.sonivo.core.network.ProviderHttp
 import com.sonivo.core.network.UrlPolicy
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -16,7 +17,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Podcasts the listener adds by address. Nothing is preset: publishers offer feeds for listening, not for redistribution. */
+/** Podcasts the listener adds by address. Nothing is preset: publishers offer feeds for listening, not for redistribution. [PodcastDirectory] finds others by name. */
 class PodcastProvider(private val http: ProviderHttp, private val policy: UrlPolicy, private val store: FeedStore, private val now: () -> Long = System::currentTimeMillis) : AudioProvider, PodcastSubscriptions {
     override val info = ProviderInfo("podcast", "Podcasts", "Podcasts you add with their RSS address", "Episodes stream directly from their publishers.", null, licensing = "Feeds the listener adds. Each publisher's terms apply.")
     private class Cached(val at: Long, val feed: ParsedFeed, val complete: Boolean)
@@ -77,16 +78,19 @@ class PodcastProvider(private val http: ProviderHttp, private val policy: UrlPol
 
     /** Private feeds carry a personal key in their address, so ids, which other apps may see, are one-way. */
     private fun id(url: String) = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
-    private suspend fun url(id: String) = store.feeds().first().firstOrNull { id(it.url) == id }?.url ?: throw CatalogException("This podcast was removed")
+    private suspend fun url(id: String) = if (id.startsWith(FOUND)) found(id) else store.feeds().first().firstOrNull { id(it.url) == id }?.url ?: throw CatalogException("This podcast was removed")
+    /** Addresses from the public directory hold no personal key. They are part of the id, so what was saved or liked can still be opened next year. */
+    internal fun publicId(url: String) = FOUND + Base64.getUrlEncoder().withoutPadding().encodeToString(url.toByteArray())
+    private fun found(id: String) = try { policy.check(String(Base64.getUrlDecoder().decode(id.removePrefix(FOUND)))).toString() } catch (e: IllegalArgumentException) { throw CatalogException("Unknown podcast", e) }
 
     private fun ParsedFeed.rights() = Rights(copyright, null, listOf(author, "streamed from the publisher").filter { it.isNotBlank() }.joinToString(", "))
-    private fun ParsedFeed.series(url: String) = AudioSeries(
-        id(url), title, description = description, artistId = "by/" + author.ifEmpty { title }.lowercase(), artistName = author.ifEmpty { title }, artworkUrl = artwork, kind = SeriesKind.PODCAST, language = contentLanguage(),
+    private fun ParsedFeed.series(url: String, id: String = id(url)) = AudioSeries(
+        id, title, description = description, artistId = "by/" + author.ifEmpty { title }.lowercase(), artistName = author.ifEmpty { title }, artworkUrl = artwork, kind = SeriesKind.PODCAST, language = contentLanguage(),
         trackCount = episodes.size, durationMs = episodes.sumOf { it.durationMs }, categoryIds = listOf(CategoryIds.PODCASTS) + listOfNotNull(when (contentLanguage()) { ContentLanguage.HINDI -> CategoryIds.HINDI; ContentLanguage.ENGLISH -> CategoryIds.ENGLISH; else -> null }), sourceUrl = website, rights = rights(), publishedAt = episodes.maxOfOrNull { it.publishedAt } ?: 0,
     )
     private fun ParsedFeed.contentLanguage() = ContentLanguage.of(language.substringBefore('-').substringBefore('_'))
 
-    override suspend fun series(id: String) = url(id).let { load(it).series(it) }
+    override suspend fun series(id: String) = url(id).let { load(it).series(it, id) }
 
     override suspend fun tracks(seriesId: String): List<AudioTrack> {
         val feed = load(url(seriesId))
@@ -105,5 +109,5 @@ class PodcastProvider(private val http: ProviderHttp, private val policy: UrlPol
         return if (url == null) StreamResult.Unavailable("The publisher no longer offers this episode over a secure connection") else StreamResult.Available(url)
     }
 
-    private companion object { const val FRESH_MS = 10 * 60_000L; const val FEED_MS = 12_000L; const val HOME_MS = 60_000L; const val PARALLEL = 4; const val MAX_PAGES = 10; const val MAX_BYTES = 15_000_000L; const val ACCEPT = "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.1" }
+    private companion object { const val FOUND = "d."; const val FRESH_MS = 10 * 60_000L; const val FEED_MS = 12_000L; const val HOME_MS = 60_000L; const val PARALLEL = 4; const val MAX_PAGES = 10; const val MAX_BYTES = 15_000_000L; const val ACCEPT = "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.1" }
 }

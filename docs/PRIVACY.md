@@ -18,7 +18,8 @@ The app contacts the audio sources that are switched on, the servers they stream
 
 Which sources exist depends on the version; Settings → Audio sources lists them:
 
-- **Podcasts** you add by address: their publishers and the hosts they use. Searching podcasts happens on your phone.
+- **Podcasts** you add by address: their publishers and the hosts they use. Podcasts you added are searched on your phone.
+- **Podcast directory** (podcastindex.org), only in versions that list it: receives your search words.
 - **Internet Archive** (archive.org), only in versions that list it: also receives your search words. It is on from the start in those versions and is contacted when you open the app.
 - **Internet radio**, only in versions that list it and after you switch it on: the directory radio-browser.info receives search words and is told which station starts; the stations see that you listen.
 

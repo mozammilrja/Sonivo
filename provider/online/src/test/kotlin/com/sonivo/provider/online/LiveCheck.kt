@@ -43,4 +43,8 @@ class LiveCheck {
     @Test fun languages() = runBlocking {
         live(); val p = RadioBrowserProvider(http(), policy); val n = ContentLanguage.entries.filter { it != ContentLanguage.NONE }.associateWith { l -> runCatching { p.browse(CategoryIds.language(l), 0).series.size }.getOrDefault(-1) }; say("radio stations on the first page: $n"); assertTrue(n.values.all { it > 0 })
     }
+    @Test fun podcastDirectory() = runBlocking {
+        live(); val f = MemoryFeeds(); val pod = PodcastProvider(http(), policy, f); val d = PodcastDirectory(http(), policy, pod, f); val r = d.search(SearchRequest("ranveer show")).series; say("podcast directory ${r.size}: ${r.take(3).map { it.title }}"); assertTrue(r.isNotEmpty())
+        val t = d.tracks(r.first().id); say("'${r.first().title}' ${t.size} episodes, newest ${(System.currentTimeMillis() - t.first().publishedAt) / 86_400_000} days old: ${hear(d.resolveStream(t.first().id))}")
+    }
 }

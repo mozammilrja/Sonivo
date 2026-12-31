@@ -39,7 +39,8 @@ Newsreader for titles and numerals, Hanken Grotesk for everything else, Noto Ser
 ## Shapes (`Editorial.kt`)
 | Name | Corners | Use |
 |---|---|---|
-| `ControlShape` | 4 dp | Fields, chosen rows |
+| `ControlShape` | 4 dp | Chosen rows |
+| `CircleShape` | Round | Fields, buttons, tabs, filters |
 | `PanelShape` | 8 dp | Notices, dialogs, consent |
 | `SheetShape` | 20 dp on top | Sheets |
 | `AlbumShape` / `VideoShape` | 2 dp / 4 dp | Covers of music, videos |
