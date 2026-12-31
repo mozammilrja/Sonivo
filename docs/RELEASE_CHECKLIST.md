@@ -1,4 +1,17 @@
-# Release checklist, version 1.1.0
+# Release checklist
+
+## Version 1.2.0 with YouTube videos
+- [ ] Google Cloud project, key and restrictions ([YOUTUBE_INTEGRATION.md](YOUTUBE_INTEGRATION.md))
+- [ ] Check Home, all languages, search and three videos with the real key
+- [ ] YouTube logo file from the branding page
+- [ ] Privacy policy online; Play data safety answers include YouTube
+- [ ] Larger search quota granted (Google's audit)
+- [ ] `youtube=yes` in `app/approved-sources.properties`
+- [ ] Release build, `scripts/verify-release.sh`, test on a phone
+
+Everything below applies too.
+
+# Version 1.1.0
 
 Evidence for the ticked items: [RELEASE_READINESS.md](RELEASE_READINESS.md).
 

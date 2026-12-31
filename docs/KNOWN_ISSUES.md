@@ -1,5 +1,16 @@
 # Known issues and limits
 
+**YouTube videos (1.2.0)**
+- Not tested with real answers of the Data API: that needs the owner's key.
+- 100 searches a day for all users together. A public release needs a larger quota.
+- YouTube's logo is missing; its name is shown as text.
+- Videos stop with the screen off or in the background. That is YouTube's rule, not an error.
+- Some labels forbid embedding; such videos open only in YouTube.
+- Android 10 with an old WebView can't run YouTube's player. Updating "Android System WebView" helps.
+- Recently played lists audio only.
+
+**Audio**
+
 1. **Releases contain podcasts only.** Internet Archive, radio, Jamendo and Osho World wait for permission ([register](RIGHTS_REGISTER.md)), so a new installation starts empty. Other limits of the online sources: PROVIDER_INTEGRATION_STATUS.md.
 2. **Crossfade** overlaps music tracks with a second player. When that one isn't ready in time (slow line, very short track), it fades out and in instead. Volume levelling and equalizer apply to both, but nobody has judged the sound yet.
 3. **Google Cast** ("Living Room Speaker" in the design) is not included; it is not in the specified technology list. It would need the Cast SDK and Google Play services (free; a styled receiver costs a one-time 5 USD registration), and the speaker would fetch the audio itself, which the permission has to cover.

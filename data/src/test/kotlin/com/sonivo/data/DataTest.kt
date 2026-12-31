@@ -233,12 +233,12 @@ class DataTest {
     @get:Rule val migrations = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), SonivoDatabase::class.java)
     @Test fun `after an update from 1_0 the catalog is loaded again`() = runBlocking {
         migrations.createDatabase("u", 2).use { it.execSQL("INSERT INTO series VALUES ('old','Old','','','a','A',NULL,'SERIES','HINDI',3,5,NULL,0,'old')"); it.execSQL("INSERT INTO track VALUES ('old-1','old','Old',1,'T','','a','A',5,NULL,'DISCOURSE','HINDI',1,'t')"); it.execSQL("INSERT INTO liked VALUES ('old-1', 5)") }
-        migrations.runMigrationsAndValidate("u", 3, true, *SonivoDatabase.MIGRATIONS).close()
+        migrations.runMigrationsAndValidate("u", 4, true, *SonivoDatabase.MIGRATIONS).close()
         val updated = Room.databaseBuilder(context, SonivoDatabase::class.java, context.getDatabasePath("u").path).addMigrations(*SonivoDatabase.MIGRATIONS).allowMainThreadQueries().build()
         try { val c = CatalogRepositoryImpl(ProviderManager(ProviderRegistry { providers }, settings.settings.map { it.providerChoices }), updated.catalog(), settings); assertTrue(c.isEmpty()); c.tidy(); assertEquals("old-1", LibraryRepositoryImpl(updated.library()).liked().first().single().id); c.refresh().getOrThrow(); assertEquals(5, c.series().first().size) } finally { updated.close() }
     }
     @Test fun `version 1 data survives the update`() {
         migrations.createDatabase("m", 1).use { it.execSQL("INSERT INTO liked VALUES ('x', 5)"); it.execSQL("INSERT INTO playlist (name, createdAt) VALUES ('P', 1)"); it.execSQL("INSERT INTO track VALUES ('x','s','S',1,'T','','a','A',5,NULL,'DISCOURSE','HINDI',1,'t')") }
-        migrations.runMigrationsAndValidate("m", 3, true, *SonivoDatabase.MIGRATIONS).use { d -> d.query("SELECT trackId FROM liked").use { c -> assertTrue(c.moveToFirst()); assertEquals("x", c.getString(0)) }; d.query("SELECT streamType, downloadable, title FROM track").use { c -> assertTrue(c.moveToFirst()); assertEquals("PROGRESSIVE", c.getString(0)); assertEquals(0, c.getInt(1)); assertEquals("T", c.getString(2)) }; d.query("SELECT COUNT(*) FROM transcript_line").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) } }
+        migrations.runMigrationsAndValidate("m", 4, true, *SonivoDatabase.MIGRATIONS).use { d -> d.query("SELECT trackId FROM liked").use { c -> assertTrue(c.moveToFirst()); assertEquals("x", c.getString(0)) }; d.query("SELECT streamType, downloadable, title FROM track").use { c -> assertTrue(c.moveToFirst()); assertEquals("PROGRESSIVE", c.getString(0)); assertEquals(0, c.getInt(1)); assertEquals("T", c.getString(2)) }; d.query("SELECT COUNT(*) FROM transcript_line").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) } }
     }
 }

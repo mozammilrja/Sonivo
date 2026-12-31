@@ -83,10 +83,10 @@ fun PlaylistScreen(id: Long, justCreated: Boolean, vm: PlaylistViewModel = playl
                 IconBtn(R.drawable.ic_arrow_back, "Back", nav::back, Modifier.padding(start = Space.sm, top = Space.sm))
                 Box(Modifier.fillMaxWidth().padding(vertical = Space.md), Alignment.Center) { Artwork(p.artworkUrl, Modifier.size(224.dp).shadow(20.dp)) }
                 SText(p.name, Modifier.padding(horizontal = Space.md).semantics { heading() }, Type.headlineLg)
-                SText("Playlist · Created by You · ${p.trackCount} tracks" + if (p.durationMs > 0) " · ${Durations.long(p.durationMs)}" else "", Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Type.label, c.textSecondary)
+                SText("Playlist · Created by You · ${count(p.trackCount, "track")}" + if (p.durationMs > 0) " · ${Durations.long(p.durationMs)}" else "", Modifier.padding(horizontal = Space.md).padding(top = Space.xs), Type.label, c.textSecondary)
                 Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     val all = u.tracks.all { it.id in u.downloaded }
-                    if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${u.tracks.size} tracks", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = !all)
+                    if (u.tracks.any { it.downloadable }) IconBtn(R.drawable.ic_arrow_circle_down, "Download all", { vm.download(); nav.message("Downloading ${count(u.tracks.size, "track")}", "View") { nav.go(Route.ActiveDownloads) } }, tint = if (all) c.primary else c.textSecondary, enabled = !all)
                     IconBtn(R.drawable.ic_edit, "Edit playlist", { nav.go(Route.EditPlaylist(id)) }, tint = c.textSecondary)
                     more()
                     Spacer(Modifier.weight(1f))
@@ -145,7 +145,7 @@ fun AddToPlaylistScreen(trackId: String, vm: PlaylistEditorViewModel = hiltViewM
             if (all.isEmpty()) item { SText("You have no playlists yet.", Modifier.fillMaxWidth().padding(Space.lg), color = c.textSecondary, align = TextAlign.Center) }
             items(all.filter { SearchText.fold(query) in SearchText.key(it.name) }, { it.id }) { p ->
                 val on = p.id in selected
-                LibraryRow(p.name, "${p.trackCount} tracks", { if (on) { added = (added.toSet() - p.id).toLongArray(); removed += p.id } else { removed = (removed.toSet() - p.id).toLongArray(); added += p.id } }, Modifier.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }, p.artworkUrl, size = 56.dp) { SIcon(if (on) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked, if (on) "Added" else "Not added", tint = if (on) c.primary else c.textSecondary) }
+                LibraryRow(p.name, "${count(p.trackCount, "track")}", { if (on) { added = (added.toSet() - p.id).toLongArray(); removed += p.id } else { removed = (removed.toSet() - p.id).toLongArray(); added += p.id } }, Modifier.semantics { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }, p.artworkUrl, size = 56.dp) { SIcon(if (on) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked, if (on) "Added" else "Not added", tint = if (on) c.primary else c.textSecondary) }
             }
         }
         if (all.isNotEmpty()) Pill("Done", { vm.apply(trackId, before ?: emptySet(), selected) { nav.back(); nav.message("Playlists updated") } }, Modifier.align(Alignment.CenterHorizontally).padding(Space.md), enabled = before != null, padding = Space.xl)

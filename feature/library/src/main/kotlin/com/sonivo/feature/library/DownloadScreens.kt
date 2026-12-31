@@ -54,7 +54,7 @@ fun DownloadsScreen(vm: DownloadsViewModel = hiltViewModel()) {
         TopBar("Downloaded Audio", nav::back) { IconBtn(R.drawable.ic_downloading, if (active > 0) "$active active downloads" else "Active downloads", { nav.go(Route.ActiveDownloads) }, tint = if (active > 0) c.primary else c.textSecondary) }
         if (items == null) { ListSkeleton(); return@Column }
         if (done.isEmpty()) { MessageState("No downloads yet", if (active > 0) "$active downloads are on their way." else "Sonivo streams audio. Downloads are only offered where a source permits keeping recordings.", icon = R.drawable.ic_arrow_circle_down, action = if (active > 0) "Show progress" else null, onAction = { nav.go(Route.ActiveDownloads) }); return@Column }
-        Row(Modifier.padding(start = Space.md, end = Space.sm), verticalAlignment = Alignment.CenterVertically) { SText("${done.size} tracks · ${Sizes.format(done.sumOf { it.bytesTotal })} offline", Modifier.weight(1f), Type.label, c.textSecondary); TextAction("Manage", { nav.go(Route.Storage) }, color = c.primary) }
+        Row(Modifier.padding(start = Space.md, end = Space.sm), verticalAlignment = Alignment.CenterVertically) { SText("${count(done.size, "track")} · ${Sizes.format(done.sumOf { it.bytesTotal })} offline", Modifier.weight(1f), Type.label, c.textSecondary); TextAction("Manage", { nav.go(Route.Storage) }, color = c.primary) }
         Row(Modifier.padding(horizontal = Space.md), Arrangement.spacedBy(Space.sm)) { DownloadFilter.entries.forEach { f -> Chip(f.label, f == filter, { filter = f }) } }
         val shown = done.filter { filter == DownloadFilter.ALL || (it.track.kind == TrackKind.DISCOURSE) == (filter == DownloadFilter.DISCOURSES) }
         val tracks = shown.map { it.track }

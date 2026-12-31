@@ -29,14 +29,15 @@ android {
         applicationId = "com.sonivo.audio"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
         buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
         buildConfigField("String", "APPROVED_SOURCES", "\"*\"")
         buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${setting("SONIVO_JAMENDO_CLIENT_ID")}\"")
         buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")
+        buildConfigField("String", "YOUTUBE_API_KEY", "\"${setting("SONIVO_YOUTUBE_API_KEY")}\"")
         buildConfigField("boolean", "OSHOWORLD_DOWNLOADS", setting("SONIVO_OSHOWORLD_DOWNLOADS_PERMITTED", "false"))
     }
     signingConfigs {
@@ -54,6 +55,7 @@ android {
             buildConfigField("String", "APPROVED_SOURCES", "\"${approvedSources.joinToString(",")}\"")
             // Private addresses, tokens and ids of sources that aren't approved must not end up in the APK.
             if ("jamendo" !in approvedSources) buildConfigField("String", "JAMENDO_CLIENT_ID", "\"\"")
+            if ("youtube" !in approvedSources) buildConfigField("String", "YOUTUBE_API_KEY", "\"\"")
             if ("oshoworld" !in approvedSources) { buildConfigField("String", "OSHOWORLD_FEED_URL", "\"\""); buildConfigField("String", "OSHOWORLD_TOKEN", "\"\""); buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"https://oshoworld.com/\"") }
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -67,6 +69,7 @@ android {
             buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
             buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
             buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")
+            buildConfigField("String", "YOUTUBE_API_KEY", "\"${setting("SONIVO_YOUTUBE_API_KEY")}\"")
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
             signingConfig = signingConfigs.getByName("debug")
@@ -93,10 +96,11 @@ dependencies {
     implementation(project(":data"))
     implementation(project(":provider:oshoworld"))
     implementation(project(":provider:online"))
+    implementation(project(":provider:youtube"))
     debugImplementation(project(":provider:mock"))
     implementation(project(":service:playback"))
     implementation(project(":service:widget"))
-    listOf("browse", "player", "library", "settings").forEach { implementation(project(":feature:$it")) }
+    listOf("browse", "player", "library", "settings", "video").forEach { implementation(project(":feature:$it")) }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.splashscreen)
     implementation(libs.androidx.activity.compose)

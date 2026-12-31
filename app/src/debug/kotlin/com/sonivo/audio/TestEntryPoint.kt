@@ -14,4 +14,6 @@ import dagger.hilt.components.SingletonComponent
 interface TestEntryPoint {
     fun player(): PlayerController; fun bridge(): PlaybackBridge; fun library(): LibraryRepository; fun playlists(): PlaylistRepository
     fun downloads(): DownloadRepository; fun catalog(): CatalogRepository; fun settings(): SettingsRepository; fun provider(): SampleProvider; fun audio(): AudioSource; fun db(): SonivoDatabase
+    fun videoSource(): TestableVideos
+    fun videos(): com.sonivo.core.model.VideoRepository
 }

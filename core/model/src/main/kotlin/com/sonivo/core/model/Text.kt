@@ -2,6 +2,9 @@ package com.sonivo.core.model
 
 import java.util.Locale
 
+/** "1 track", "2 tracks". */
+fun count(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
+
 object Durations {
     /** `MM:SS` or `H:MM:SS`. */
     fun clock(ms: Long): String {

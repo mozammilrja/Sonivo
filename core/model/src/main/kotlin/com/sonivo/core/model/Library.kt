@@ -48,6 +48,8 @@ data class UserSettings(
     val splashSeen: Boolean = false,
     /** Audio sources the listener switched on or off; others follow their default. */
     val providerChoices: Map<String, Boolean> = emptyMap(),
+    /** When the listener accepted the terms for YouTube videos; 0 = not yet. */
+    val youTubeAgreedAt: Long = 0,
 )
 
 /** What was playing when the app was last used, for resuming after a restart. */

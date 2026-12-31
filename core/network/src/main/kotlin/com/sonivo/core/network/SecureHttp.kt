@@ -20,7 +20,7 @@ import okhttp3.Response
 
 object SecureHttp {
     /** Names the version, so a source can tell a faulty release from a fixed one. Checked against versionName by scripts/verify-release.sh. */
-    const val USER_AGENT = "Sonivo/1.1.0 (Android)"
+    const val USER_AGENT = "Sonivo/1.2.0 (Android)"
 
     /** Checks every request and every hop of a redirect. */
     fun client(policy: UrlPolicy): OkHttpClient {
@@ -95,10 +95,13 @@ class ProviderHttp(client: OkHttpClient, private val policy: UrlPolicy, private 
     }
 }
 
+/** One JSON request whose error answers matter too. Returns status and text; an answer over [maxBytes] is refused. */
+suspend fun OkHttpClient.ask(request: Request, maxBytes: Long = 4_000_000): Pair<Int, String> = newCall(request).read(maxBytes, keepErrors = true).let { it.code to String(it.body, Charsets.UTF_8) }
+
 private class Reply(val code: Int, val body: ByteArray, val charset: Charset?, val retryAfter: Long)
 
 /** Reads the whole answer before resuming, so that cancelling also ends a transfer that never finishes. */
-private suspend fun Call.read(maxBytes: Long): Reply = suspendCancellableCoroutine { c ->
+private suspend fun Call.read(maxBytes: Long, keepErrors: Boolean = false): Reply = suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) { if (c.isActive) c.resumeWith(Result.failure(e)) }
@@ -106,11 +109,11 @@ private suspend fun Call.read(maxBytes: Long): Reply = suspendCancellableCorouti
             val result = runCatching {
                 response.use { r ->
                     val type = r.body.contentType()
-                    if (!r.isSuccessful) return@use Reply(r.code, ByteArray(0), null, r.header("Retry-After")?.toLongOrNull() ?: 2)
+                    if (!r.isSuccessful && !keepErrors) return@use Reply(r.code, ByteArray(0), null, r.header("Retry-After")?.toLongOrNull() ?: 2)
                     if (type?.type == "audio" || type?.type == "video") throw CatalogException("This address is a recording or station, not a list")
                     val source = r.body.source()
                     if (source.request(maxBytes + 1)) throw CatalogException("The answer is too large")
-                    Reply(r.code, source.readByteArray(), type?.charset(), 0)
+                    Reply(r.code, source.readByteArray(), type?.charset(), r.header("Retry-After")?.toLongOrNull() ?: 0)
                 }
             }
             if (c.isActive) c.resumeWith(result)

@@ -38,7 +38,7 @@ class JourneyTest {
         rule.waitFor(hasText("Popular series")); rule.onAllNodesWithText("अष्टावक्र महागीता").onFirst().performClick()
         rule.waitFor(hasText("02. साक्षी भाव ही धर्म है")); rule.onAllNodesWithText("02. साक्षी भाव ही धर्म है").onFirst().performClick()
         until("playback") { state.isPlaying && state.current?.id == "ashtavakra-2" }
-        rule.onNode(hasText("Home") and isSelectable()).performClick(); rule.waitFor(hasText("Jump back in"))
+        rule.onNode(hasText("Home") and isSelectable()).performClick(); rule.waitFor(hasTestTag("home")); rule.onNodeWithTag("home").performScrollToNode(hasText("Recently played"))
         rule.onNodeWithTag("mini_player").assertIsDisplayed(); rule.onNodeWithContentDescription("Pause").performClick(); until("paused by mini player") { !state.isPlaying }
         rule.onNodeWithContentDescription("Play").performClick(); until("resumed") { state.isPlaying }
         // Lock the device: playback must go on without the activity, and the media notification must control it.

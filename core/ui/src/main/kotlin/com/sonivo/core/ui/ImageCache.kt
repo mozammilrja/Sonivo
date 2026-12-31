@@ -7,6 +7,11 @@ import kotlinx.coroutines.withContext
 
 /** Covers that were loaded from the sources. */
 object ImageCache {
+    private val YOUTUBE = listOf("ytimg.com", "ggpht.com", "googleusercontent.com")
+    /** YouTube's pictures may only be kept for a limited time, so they never reach the disk. */
+    fun fromYouTube(url: String) = url.substringAfter("://").substringBefore('/').let { host -> YOUTUBE.any { host == it || host.endsWith(".$it") } }
+    fun forgetShown(context: Context) { SingletonImageLoader.get(context).memoryCache?.clear() }
+
     suspend fun bytes(context: Context): Long = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).diskCache?.size ?: 0 }
     suspend fun clear(context: Context) = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).run { diskCache?.clear(); memoryCache?.clear() }; Unit }
 }

@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import okhttp3.OkHttpClient
 
-/** The [ProviderRegistry] and [UrlPolicy] are provided per build type in the app module. */
+/** The [ProviderRegistry], [VideoSource] and [UrlPolicy] are provided per build type in the app module. */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class DataModule {
@@ -33,6 +33,8 @@ abstract class DataModule {
     @Binds abstract fun streams(i: CatalogRepositoryImpl): AudioStreamRepository
     @Binds abstract fun metadata(i: CatalogRepositoryImpl): AudioMetadataRepository
     @Binds abstract fun feeds(i: FeedStoreImpl): FeedStore
+    @Binds abstract fun videos(i: VideoRepositoryImpl): VideoRepository
+    @Binds abstract fun home(i: VideoRepositoryImpl): HomeRepository
     @Binds abstract fun playlists(i: PlaylistRepositoryImpl): PlaylistRepository
     @Binds abstract fun downloads(i: DownloadRepositoryImpl): DownloadRepository
     @Binds abstract fun settings(i: SettingsRepositoryImpl): SettingsRepository
@@ -45,6 +47,7 @@ abstract class DataModule {
         @Provides fun libraryDao(d: SonivoDatabase) = d.library()
         @Provides fun playlistDao(d: SonivoDatabase) = d.playlists()
         @Provides fun downloadDao(d: SonivoDatabase) = d.downloads()
+        @Provides fun videoDao(d: SonivoDatabase) = d.videos()
         @Provides fun feedDao(d: SonivoDatabase) = d.feeds()
         @Provides @Singleton fun http(policy: UrlPolicy): OkHttpClient = SecureHttp.client(policy)
         @Provides @Singleton fun providers(registry: ProviderRegistry, settings: SettingsRepository) = ProviderManager(registry, settings.settings.map { it.providerChoices }.distinctUntilChanged())

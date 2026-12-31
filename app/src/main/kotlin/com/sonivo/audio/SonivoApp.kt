@@ -30,6 +30,7 @@ class SonivoApp : Application(), Configuration.Provider, SingletonImageLoader.Fa
     @Inject lateinit var catalog: CatalogRepository
     @Inject lateinit var downloads: DownloadRepository
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var videos: com.sonivo.core.model.VideoRepository
     override val workManagerConfiguration get() = Configuration.Builder().setWorkerFactory(workers).build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -40,6 +41,7 @@ class SonivoApp : Application(), Configuration.Provider, SingletonImageLoader.Fa
         // Version 1.0 kept a stream cache here.
         scope.launch(Dispatchers.IO) { java.io.File(cacheDir, "stream").deleteRecursively() }
         scope.launch { downloads.forgetMissing() }
+        scope.launch { videos.tidy(); if (videos.access.first() != com.sonivo.core.model.VideoAccess.MISSING) com.sonivo.data.repo.VideoCleanup.schedule(this@SonivoApp) }
         // The first sync belongs to the splash screen; afterwards the catalog is refreshed quietly once a day.
         scope.launch { catalog.tidy(); val last = settings.settings.first().lastSyncAt; if (last > 0 && System.currentTimeMillis() - last !in 0..24 * 3_600_000L) catalog.refresh() }
     }

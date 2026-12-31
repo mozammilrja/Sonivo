@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 (not released yet)
+**Music videos from YouTube**, in builds with an API key and after you agree: popular in India, ten language shelves from Hindi to international, artists, genres, search, channels, playlists and saved videos. They play in YouTube's own player, only while you see them, and stay apart from Sonivo's audio.
+
+**Home** has a greeting, a search field, filters for all languages, and shelves that load one by one. Pull down to refresh.
+
+**Search** shows results by kind: YouTube videos, licensed music, podcasts and spoken word, online radio.
+
+Also: "1 track" instead of "1 tracks".
+
 ## 1.1.0 (not released yet)
 **Online audio.** Podcasts by address. One search and one player for all sources, with source and licence on every title. Internet Archive, live radio and Jamendo are built and tested, but stay out of releases until their permission is confirmed.
 

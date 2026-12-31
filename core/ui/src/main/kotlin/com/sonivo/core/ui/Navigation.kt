@@ -27,6 +27,13 @@ sealed interface Route {
     @Serializable data class CreatePlaylist(val trackId: String = "") : Route
     @Serializable data class AddToPlaylist(val trackId: String) : Route
     @Serializable data class EditPlaylist(val id: Long) : Route
+    /** Plays in YouTube's own player. */
+    @Serializable data class Video(val id: String) : Route
+    @Serializable data class Channel(val id: String) : Route
+    @Serializable data class VideoPlaylist(val id: String, val title: String) : Route
+    /** A shelf of Home ([section] is its name) or a curated search. */
+    @Serializable data class Videos(val title: String, val query: String = "", val section: String = "") : Route
+    @Serializable data object SavedVideos : Route
     @Serializable data object Downloads : Route
     @Serializable data object ActiveDownloads : Route
     @Serializable data object Settings : Route

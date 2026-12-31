@@ -40,6 +40,7 @@ import com.sonivo.feature.browse.*
 import com.sonivo.feature.library.*
 import com.sonivo.feature.player.*
 import com.sonivo.feature.settings.*
+import com.sonivo.feature.video.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +49,7 @@ private data class Message(val text: String, val action: String?, val onAction: 
 private enum class Tab(val label: String, val route: Route, val icon: Int) { HOME("Home", Route.Home, R.drawable.ic_home), SEARCH("Search", Route.Search, R.drawable.ic_search), LIBRARY("Your Library", Route.Library, R.drawable.ic_library_music) }
 
 /** Screens without bottom navigation, as in the design. */
-private val fullScreen = listOf(Route.Splash::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class)
+private val fullScreen = listOf(Route.Splash::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class, Route.Video::class)
 /** Settings pages keep the tabs away too, but still show what is playing. */
 private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Sources::class, Route.Storage::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.ActiveDownloads::class)
 /** Headers of these reach under the status bar. */
@@ -112,7 +113,8 @@ fun SonivoNavigation(requested: MutableStateFlow<Route?>, finishedDownloads: Flo
                     }
                 }
             }
-            Toast(message, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (full) 24.dp else 144.dp)) { message = null }
+            // Nothing may be drawn over YouTube's player, which can reach the bottom of a low window.
+            if (!(has(listOf(Route.Video::class)) && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560)) Toast(message, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (full) 24.dp else 144.dp)) { message = null }
         }
         options?.let { TrackOptionsSheet(it, { options = null }) }
         if (output) OutputSheet({ output = false })
@@ -140,6 +142,11 @@ private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator,
     composable<Route.NowPlaying>(enterTransition = { rise }, popExitTransition = { sink }) { NowPlayingScreen(onSpeed = onSpeed, onTimer = onTimer) }
     composable<Route.Queue>(enterTransition = { rise }, popExitTransition = { sink }) { QueueScreen() }
     composable<Route.Transcript>(enterTransition = { rise }, popExitTransition = { sink }) { TranscriptScreen(onSpeed = onSpeed) }
+    composable<Route.Video> { VideoScreen(it.toRoute<Route.Video>().id) }
+    composable<Route.Channel> { ChannelScreen(it.toRoute<Route.Channel>().id) }
+    composable<Route.VideoPlaylist> { it.toRoute<Route.VideoPlaylist>().let { r -> VideoPlaylistScreen(r.id, r.title) } }
+    composable<Route.Videos> { VideosScreen(it.toRoute<Route.Videos>()) }
+    composable<Route.SavedVideos> { SavedVideosScreen() }
     composable<Route.Library> { LibraryScreen() }
     composable<Route.Liked> { LikedScreen() }
     composable<Route.History> { HistoryScreen() }
@@ -153,7 +160,7 @@ private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator,
     composable<Route.Appearance> { AppearanceScreen() }
     composable<Route.PlaybackSettings> { PlaybackSettingsScreen(onSpeed) }
     composable<Route.Equalizer> { EqualizerScreen() }
-    composable<Route.Sources> { SourcesScreen() }
+    composable<Route.Sources> { val context = androidx.compose.ui.platform.LocalContext.current; SourcesScreen({ clearPlayerData(context) }) }
     composable<Route.Storage> { StorageScreen() }
     composable<Route.About> { AboutScreen(BuildConfig.VERSION_NAME) }
     composable<Route.Licenses> { LicensesScreen() }

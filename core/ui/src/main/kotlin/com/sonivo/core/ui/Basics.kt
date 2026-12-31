@@ -91,7 +91,7 @@ fun Artwork(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedC
         if (res != null) Image(painterResource(res), description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment)
         else {
             SIcon(R.drawable.ic_queue_music, null, Modifier.fillMaxSize(.4f), tint = c.textMuted)
-            if (url != null && !url.startsWith("art:")) AsyncImage(url, description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment)
+            if (url != null && !url.startsWith("art:")) AsyncImage(if (ImageCache.fromYouTube(url)) coil3.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(url).diskCachePolicy(coil3.request.CachePolicy.DISABLED).build() else url, description, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = alignment)
         }
     }
 }

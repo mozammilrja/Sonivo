@@ -11,8 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedSeriesEntity::class, FollowedArtistEntity::class, HistoryEntity::class, RecentSearchEntity::class, PlaylistEntity::class,
         PlaylistTrackEntity::class, DownloadEntity::class, QueueItemEntity::class, QueueStateEntity::class,
         TranscriptEntity::class, PodcastFeedEntity::class,
+        VideoEntity::class, VideoChannelEntity::class, VideoPageEntity::class, SavedVideoEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class SonivoDatabase : RoomDatabase() {
@@ -21,6 +22,7 @@ abstract class SonivoDatabase : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun downloads(): DownloadDao
     abstract fun feeds(): FeedDao
+    abstract fun videos(): VideoDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -46,6 +48,16 @@ abstract class SonivoDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `podcast_feed` (`url` TEXT NOT NULL, `title` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`url`))")
             }
         }
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** YouTube videos, apart from all audio tables. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `video` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `channelId` TEXT NOT NULL, `channelTitle` TEXT NOT NULL, `thumbnailUrl` TEXT, `durationMs` INTEGER NOT NULL, `publishedAt` INTEGER NOT NULL, `live` INTEGER NOT NULL, `music` INTEGER NOT NULL, `language` TEXT NOT NULL, `embeddable` INTEGER NOT NULL, `madeForKids` INTEGER NOT NULL, `ageRestricted` INTEGER NOT NULL, `allowedIn` TEXT, `blockedIn` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_fetchedAt` ON `video` (`fetchedAt`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `video_channel` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `thumbnailUrl` TEXT, `description` TEXT NOT NULL, `uploads` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `video_page` (`key` TEXT NOT NULL, `ids` TEXT NOT NULL, `next` TEXT, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`key`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `saved_video` (`videoId` TEXT NOT NULL, `savedAt` INTEGER NOT NULL, PRIMARY KEY(`videoId`))")
+            }
+        }
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }

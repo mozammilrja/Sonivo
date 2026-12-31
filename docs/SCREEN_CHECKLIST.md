@@ -63,4 +63,13 @@ Every screen of the Stitch export and where it is implemented. "Emulator capture
 | S17 android auto media browser | `BrowseTree` | Tested | Device test of browsing, search and playback; not in a car or head unit |
 | S18 first launch without internet | `HomeScreen (FirstLaunchOffline)` | Tested | JVM UI test |
 
+## Added in 1.2.0
+| Screen | Code | State | Evidence |
+|---|---|---|---|
+| Video with YouTube's player | `VideoScreen` | Tested | Phone, real player |
+| Channel, playlist, language and genre lists | `ChannelScreen`, `VideoPlaylistScreen`, `VideosScreen` | Tested | Phone, prepared answers |
+| Saved videos | `SavedVideosScreen` | Tested | Phone |
+
+Home was extended with greeting, search field, filters and video shelves. The design has no pattern for these; they use its components.
+
 Light variants L002, L007, L012, L016, L026 and L035 were captured as well. The search landing, category grid and all other screens follow the same tokens.

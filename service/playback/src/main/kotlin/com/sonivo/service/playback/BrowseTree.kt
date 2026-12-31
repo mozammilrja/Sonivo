@@ -39,7 +39,7 @@ class BrowseTree @Inject constructor(
         "hindi" -> catalog.seriesInCategory(CategoryIds.HINDI).first().map { it.folder() }
         "english" -> catalog.seriesInCategory(CategoryIds.ENGLISH).first().map { it.folder() }
         "library" -> listOf(folder("liked", "Liked Audio"), folder("downloads", "Downloaded Audio"), folder("recent", "Listening History")) +
-            playlists.playlists().first().map { folder("playlist/${it.id}", it.name, "Playlist · ${it.trackCount} tracks", it.artworkUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST) } + library.savedSeries().first().map { it.folder() }
+            playlists.playlists().first().map { folder("playlist/${it.id}", it.name, "Playlist · ${count(it.trackCount, "track")}", it.artworkUrl, MediaMetadata.MEDIA_TYPE_PLAYLIST) } + library.savedSeries().first().map { it.folder() }
         else -> tracks(id)?.filter { it.available }?.map { MediaItems.of(context, it, mediaId = "$id~${it.id}") }
     }
 

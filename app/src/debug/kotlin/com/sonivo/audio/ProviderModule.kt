@@ -8,6 +8,7 @@ import com.sonivo.core.model.ProviderRegistry
 import com.sonivo.core.network.ProviderHttp
 import com.sonivo.core.network.UrlPolicy
 import com.sonivo.core.model.StreamResult
+import com.sonivo.core.model.VideoSource
 import com.sonivo.provider.mock.MockProvider
 import com.sonivo.provider.online.PodcastProvider
 import dagger.Module
@@ -34,6 +35,23 @@ class SampleProvider @Inject constructor(@ApplicationContext context: Context) :
     override suspend fun resolveStream(trackId: String): StreamResult = streams[trackId]?.invoke() ?: if (failStreams) StreamResult.Available("https://sonivo.invalid/unreachable") else mock.resolveStream(trackId)
 }
 
+/** YouTube as in every other build; tests can put their own answers in its place. */
+class TestableVideos(private val real: VideoSource) : VideoSource {
+    @Volatile var fake: VideoSource? = null
+    private val now get() = fake ?: real
+    override val access get() = now.access
+    override val topics get() = now.topics
+    override fun query(section: com.sonivo.core.model.HomeSectionType) = now.query(section)
+    override suspend fun section(type: com.sonivo.core.model.HomeSectionType, region: String, page: String?) = now.section(type, region, page)
+    override suspend fun artists() = now.artists()
+    override suspend fun search(query: String, region: String, language: String?, page: String?) = now.search(query, region, language, page)
+    override suspend fun videos(ids: List<String>) = now.videos(ids)
+    override suspend fun channel(id: String) = now.channel(id)
+    override suspend fun uploads(channel: com.sonivo.core.model.VideoChannel, page: String?) = now.uploads(channel, page)
+    override suspend fun playlists(channelId: String) = now.playlists(channelId)
+    override suspend fun playlist(id: String, page: String?) = now.playlist(id, page)
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object ProviderModule {
@@ -43,4 +61,6 @@ object ProviderModule {
     /** Debug builds start with the sample catalog; the real sources can be switched on under Audio Sources. */
     @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider, sample: SampleProvider) =
         (listOf<AudioProvider>(sample) + onlineProviders(client, policy, podcasts, all = true).map(::OffByDefault)).let { l -> ProviderRegistry { l } }
+    @Provides @Singleton fun testableVideos(client: OkHttpClient, @ApplicationContext context: Context) = TestableVideos(youTube(client, context))
+    @Provides fun videos(v: TestableVideos): VideoSource = v
 }

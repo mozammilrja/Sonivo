@@ -174,7 +174,7 @@ fun Notice(title: String, body: String, @DrawableRes icon: Int, modifier: Modifi
 }
 
 @Composable
-private fun Bone(modifier: Modifier, radius: Dp = 4.dp) = Box(modifier.clip(RoundedCornerShape(radius)).background(Sonivo.colors.elevated))
+internal fun Bone(modifier: Modifier, radius: Dp = 4.dp) = Box(modifier.clip(RoundedCornerShape(radius)).background(Sonivo.colors.elevated))
 
 @Composable
 fun HomeSkeleton(modifier: Modifier = Modifier) {

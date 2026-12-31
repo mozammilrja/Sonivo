@@ -41,7 +41,7 @@ class OnlineTest {
         rule.waitFor(hasText("01. ", substring = true), 30_000); Thread.sleep(1_500); shot("online_series"); rule.onAllNodesWithText("01. ", substring = true).onFirst().performClick(); hear("Archive audiobook")
         rule.go(Route.NowPlaying); rule.waitFor(hasText("Internet Archive", substring = true)); shot("online_player"); assertEquals("archive", state.current!!.providerId); assertTrue(state.durationMs > 60_000)
         onMain { player.seekTo(120_000) }; until("seeks in the stream", 30_000) { state.isPlaying && position() in 120_000..135_000 }; onMain { player.next() }; until("next chapter", 30_000) { state.current!!.number == 2 && state.isPlaying }
-        device.pressHome(); Thread.sleep(4_000); assertTrue(app.bridge().nowPlaying.value!!.isPlaying); val files = rule.activity.filesDir.walk().filter { it.isFile && it.length() > 1_000_000 }.toList(); assertTrue("audio on disk: $files", files.isEmpty()); assertTrue(rule.activity.cacheDir.walk().filter { it.isFile && "image" !in it.path }.none { it.length() > 1_000_000 }); assertFalse(java.io.File(rule.activity.cacheDir, "stream").exists())
+        device.pressHome(); Thread.sleep(4_000); assertTrue(app.bridge().nowPlaying.value!!.isPlaying); val files = rule.activity.filesDir.walk().filter { it.isFile && it.length() > 1_000_000 }.toList(); assertTrue("audio on disk: $files", files.isEmpty()); assertTrue(rule.activity.cacheDir.walk().filter { it.isFile && "image" !in it.path && "/WebView/" !in it.path /* the script of YouTube's player */ }.none { it.length() > 1_000_000 }); assertFalse(java.io.File(rule.activity.cacheDir, "stream").exists())
     }
 
     @Test fun archiveMusicWithLicence() {

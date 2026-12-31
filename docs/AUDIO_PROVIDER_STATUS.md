@@ -1,4 +1,17 @@
-# Osho World: status
+# Audio providers: status
+
+| Provider | Technical state | In a release |
+|---|---|---|
+| Podcasts by address | Works | Yes, pending the owner's confirmation |
+| Internet Archive: public domain and Creative Commons | Works | No, written confirmation missing |
+| Online radio | Works | No, stations haven't agreed |
+| Jamendo: independent music | Built | No, registration missing |
+| Osho World | Built | No, see below |
+| Commercial streaming partners | Not built; a new adapter for `AudioProvider` | No agreement exists |
+
+Every title shows its source and stated licence; tracks of Jamendo without one are left out. YouTube is **not** an audio provider: [YOUTUBE_INTEGRATION.md](YOUTUBE_INTEGRATION.md). Evidence: [RIGHTS_REGISTER.md](RIGHTS_REGISTER.md).
+
+# Osho World
 
 Only about this source. The others: [PROVIDER_INTEGRATION_STATUS.md](PROVIDER_INTEGRATION_STATUS.md).
 

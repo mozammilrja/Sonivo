@@ -139,7 +139,7 @@ fun SeriesScreen(id: String, vm: SeriesViewModel = hiltViewModel<SeriesViewModel
                 Row(Modifier.padding(start = Space.xs, end = Space.md, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     IconBtn(if (u.saved) R.drawable.ic_check_circle else R.drawable.ic_add_circle, if (u.saved) "Remove from library" else "Save to library", vm::toggleSaved, tint = if (u.saved) c.primary else c.textSecondary)
                     if (playable.any { it.downloadable } || u.downloads.isNotEmpty()) IconBtn(if (downloading) R.drawable.ic_downloading else R.drawable.ic_arrow_circle_down, if (allDownloaded) "Remove downloads" else "Download all", {
-                        when { allDownloaded -> { vm.removeDownloads(); nav.message("Downloads removed") }; downloading -> nav.go(Route.ActiveDownloads); else -> { vm.download(); nav.message("Downloading ${playable.size} tracks", "View") { nav.go(Route.ActiveDownloads) } } }
+                        when { allDownloaded -> { vm.removeDownloads(); nav.message("Downloads removed") }; downloading -> nav.go(Route.ActiveDownloads); else -> { vm.download(); nav.message("Downloading ${count(playable.size, "track")}", "View") { nav.go(Route.ActiveDownloads) } } }
                     }, tint = if (allDownloaded || downloading) c.primary else c.textSecondary, enabled = playable.isNotEmpty())
                     Box {
                         IconBtn(R.drawable.ic_more_vert, "More options", { menu = true }, tint = c.textSecondary)

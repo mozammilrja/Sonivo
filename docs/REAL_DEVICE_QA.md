@@ -1,4 +1,29 @@
-# Device QA, version 1.0.0
+# Device QA
+
+## Version 1.2.0, 31 December 2026
+**Phone:** Nothing A142, Android 17, WebView 159, over wireless debugging, with Bluetooth headphones. Debug build. No emulator was used for the final results.
+
+| Area | Result | How |
+|---|---|---|
+| Consent, Home shelves, filters, error of one shelf | PASS | `VideoTest`, with prepared answers in place of the Data API |
+| Search with a section of its own for YouTube | PASS | The same |
+| Channel, playlist, saved videos, switching off | PASS | The same |
+| YouTube's real player: plays, turns, full screen, back | PASS | `VideoTest`, Google's documentation video |
+| Video silent in the background, never together with audio | PASS | `VideoTest`, measured at Android's audio system |
+| Seek, speed, queue, crossfade, sleep timer, library, downloads | PASS | `JourneyTest`, 9 of 10 |
+| Streaming errors, HLS, DASH, reconnecting | PASS | `StreamTest`, 12 of 12 |
+| Archive, podcast, radio | PASS | `OnlineTest`, 7 of 8 |
+| Android Auto browsing, log privacy | PASS | `SystemTest`, 2 of 6 |
+| All screens, light and dark | PASS | `ScreenTourTest` |
+| Update of real data from 1.0.0 (schema 2 to 4) | PASS | Likes, history and queue compared |
+| Real answers of the YouTube Data API | **NOT TESTED** | Needs the owner's key |
+| Lock screen, network cut, widgets, large catalog, equalizer | NOT TESTED on this build | Tests would lock the phone, cut its Wi-Fi or change its home screen |
+| Mobile data | NOT TESTED | The SIM only reached a page of the carrier |
+| Calls, car, sound quality | NOT TESTED | |
+
+The release build of 1.1.0 was checked on the same phone on that day: podcast, headphones, screen off, network gap, restart.
+
+# Version 1.0.0
 
 **This is the record of 1.0.0. Version 1.1.0 has not been on a real phone**; its virtual-device results are in [TEST_REPORT_1.1.0.md](TEST_REPORT_1.1.0.md).
 

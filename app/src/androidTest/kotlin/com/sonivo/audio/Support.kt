@@ -29,7 +29,7 @@ fun Rule.go(r: Route) { activity.requested.value = r; waitForIdle(); Thread.slee
 fun shot(name: String): Bitmap { Thread.sleep(450); val f = File(ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir("shots"), "$name.png"); device.takeScreenshot(f, .4f, 90); return android.graphics.BitmapFactory.decodeFile(f.path) }
 fun reset() = runBlocking {
     onMain { app.player().cancelSleepTimer() }
-    app.provider().failStreams = false; app.provider().failCatalog = false; app.provider().streams.clear()
+    app.provider().failStreams = false; app.provider().failCatalog = false; app.provider().streams.clear(); app.videoSource().fake = null
     app.downloads().removeAll(); app.library().clearHistory(); app.library().clearSearches(); app.playlists().let { p -> p.playlists().first().forEach { p.delete(it.id) } }
     val real = app.settings().settings.first().providerChoices.isNotEmpty(); app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt) }; if (real) app.catalog().refresh()
 }

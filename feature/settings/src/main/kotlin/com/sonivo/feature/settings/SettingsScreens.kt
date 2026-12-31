@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val repo: SettingsRepository, private val catalog: CatalogRepository, private val downloads: DownloadRepository, private val feedStore: FeedStore, private val podcasts: PodcastSubscriptions, @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val repo: SettingsRepository, private val catalog: CatalogRepository, private val downloads: DownloadRepository, private val feedStore: FeedStore, private val podcasts: PodcastSubscriptions, private val videos: VideoRepository, @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context) : ViewModel() {
     val settings = repo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
     val downloaded = downloads.downloads().map { l -> l.sumOf { it.bytesDone } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
     val cache = MutableStateFlow(0L)
@@ -53,6 +53,8 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
     val adding = MutableStateFlow(false)
     val addError = MutableStateFlow<String?>(null)
     fun enable(id: String, on: Boolean) { viewModelScope.launch { repo.update { it.copy(providerChoices = it.providerChoices + (id to on)) }; catalog.refresh() } }
+    val youTube = videos.access.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VideoAccess.MISSING)
+    fun setYouTube(on: Boolean, cleared: () -> Unit = {}) { viewModelScope.launch { if (on) videos.agree() else { videos.switchOff(); ImageCache.forgetShown(context); cleared() } } }
     fun addFeed(address: String, done: (String) -> Unit) { viewModelScope.launch {
         adding.value = true; addError.value = null
         try { val id = podcasts.add(address); repo.update { it.copy(providerChoices = it.providerChoices + ("podcast" to true)) }; catalog.refresh(); done(id) }
@@ -272,6 +274,11 @@ fun AboutScreen(version: String, vm: SettingsViewModel = hiltViewModel()) {
             p.info.website?.let { site -> TextAction(Uri.parse(site).host.orEmpty(), { open(site) }, Modifier.offset(x = -Space.sm), c.primary) }
         }
         if (sources.none { it.enabled }) SText("No audio source is connected.", color = c.textSecondary)
+        val youTube by vm.youTube.collectAsStateWithLifecycle()
+        if (youTube != VideoAccess.MISSING) {
+            SText("YouTube", Modifier.padding(top = Space.sm), weight = FontWeight.SemiBold); SText("Music videos are found with YouTube API Services and play in YouTube's own player. Sonivo is not affiliated with YouTube or Google.", style = Type.label, color = c.textSecondary)
+            TextAction("YouTube Terms of Service", { open(YouTubeLinks.TERMS) }, Modifier.offset(x = -Space.sm), c.primary)
+        }
         LinkRow("Open-source licenses") { nav.go(Route.Licenses) }
         LinkRow("Privacy & streaming terms") { nav.go(Route.Terms) }
     }
@@ -303,26 +310,34 @@ fun LicensesScreen() = Page("Open-source licenses") {
 }
 
 @Composable
-fun TermsScreen() = Page("Privacy & streaming terms") {
+fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page("Privacy & streaming terms") {
+    val youTube by vm.youTube.collectAsStateWithLifecycle()
+    val open = rememberOpenWeb()
     @Composable fun part(title: String, body: String) { Heading(title, Modifier.padding(top = Space.md)); SText(body, Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary) }
     part("What stays on your device", "Likes, playlists, history, searches, podcast addresses, followed artists, the queue, settings and covers are stored on this device. If Android's backup is switched on, all of this except covers is included in your encrypted device backup. Android Auto, the Google app, Wear OS and apps that came with the phone can browse your library, so that you can control Sonivo from them; apps with notification access see what is playing. Sonivo has no account, no analytics and no advertising.")
-    part("What is sent", (if ("archive" in LocalProviders.current) "The Internet Archive is switched on from the start and is contacted when you open the app; you can switch it off under Audio Sources. " else "") + "Sonivo contacts the sources that are switched on, the servers they stream from, and the servers that hold their covers. Those can belong to third parties and are contacted as soon as a cover is shown, also for titles in your library. All of them see your IP address and what is requested, like any website does. A private podcast address can contain a personal key; it goes to that podcast's server. Podcast publishers may count plays." + (if (LocalProviders.current.keys.any { it in setOf("archive", "radio", "jamendo") }) " Search words are sent to the sources that are switched on, except for podcasts." else " Your searches stay on the phone.") + (if ("radio" in LocalProviders.current) " For radio, the directory radio-browser.info is told which station starts." else ""))
+    part("What is sent", (if ("archive" in LocalProviders.current) "The Internet Archive is switched on from the start and is contacted when you open the app; you can switch it off under Audio Sources. " else "") + "Sonivo contacts the sources that are switched on, the servers they stream from, and the servers that hold their covers. Those can belong to third parties and are contacted as soon as a cover is shown, also for titles in your library. All of them see your IP address and what is requested, like any website does. A private podcast address can contain a personal key; it goes to that podcast's server. Podcast publishers may count plays." + (if (LocalProviders.current.keys.any { it in setOf("archive", "radio", "jamendo") }) " Search words are sent to the sources that are switched on, except for podcasts." else " Your searches stay on the phone" + (if (youTube != VideoAccess.MISSING) ", unless you switch on YouTube videos." else ".")) + (if ("radio" in LocalProviders.current) " For radio, the directory radio-browser.info is told which station starts." else ""))
+    if (youTube != VideoAccess.MISSING) {
+        part("Music videos from YouTube", "Sonivo uses YouTube API Services. By switching the videos on you agree to be bound by the YouTube Terms of Service. Only after you agree does Sonivo contact YouTube: Google then receives your IP address, your country setting, the app's name and signature, and the words you search for. Watching a video opens YouTube's own player, which shows advertising, learns what you watch, and can store cookies and similar data inside this app; Google's privacy policy applies to that. Sonivo itself doesn't record which videos you watch. Titles, pictures and channel names are kept on this device for at most 30 days (pictures only while they are shown), saved videos only as their number until you remove them. Switching YouTube off under Audio Sources withdraws your agreement and deletes this data and the player's cookies. Data Google already has is managed in your Google account.")
+        FlowRow(Modifier.offset(x = -Space.sm)) { TextAction("YouTube Terms of Service", { open(YouTubeLinks.TERMS) }, color = Sonivo.colors.primary); TextAction("Google Privacy Policy", { open(YouTubeLinks.GOOGLE_PRIVACY) }, color = Sonivo.colors.primary) }
+    }
     part("Audio rights", "Recordings belong to their rights holders. Every title shows its source and, where stated, its licence. Many Creative Commons licences forbid commercial use or changes. Public-domain status follows US law and can differ in your country. Radio stations are responsible for their own programmes.")
 }
 
 @Composable
-fun SourcesScreen(vm: SettingsViewModel = hiltViewModel()) {
+fun SourcesScreen(clearPlayer: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+    val youTube by vm.youTube.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val feeds by vm.feeds.collectAsStateWithLifecycle()
     val adding by vm.adding.collectAsStateWithLifecycle()
     val error by vm.addError.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
-    SourcesContent(sources, feeds, adding, error, vm::enable, { a, done -> vm.addFeed(a) { id -> done(); nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, vm::removeFeed)
+    SourcesContent(sources, feeds, adding, error, vm::enable, { a, done -> vm.addFeed(a) { id -> done(); nav.message("Podcast added", "Open") { nav.go(Route.Series(id)) } } }, vm::removeFeed, youTube, { on -> vm.setYouTube(on, clearPlayer) })
 }
 
 @Composable
-fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, adding: Boolean, error: String?, onEnable: (String, Boolean) -> Unit, onAdd: (address: String, done: () -> Unit) -> Unit, onRemove: (String) -> Unit) {
+fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, adding: Boolean, error: String?, onEnable: (String, Boolean) -> Unit, onAdd: (address: String, done: () -> Unit) -> Unit, onRemove: (String) -> Unit, youTube: VideoAccess = VideoAccess.MISSING, onYouTube: (Boolean) -> Unit = {}) {
     val c = Sonivo.colors
+    var terms by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<ProviderInfo?>(null) }
     var address by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val entry = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -345,6 +360,11 @@ fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, addin
             }
             SText(text, Modifier.padding(bottom = Space.md), Type.label, color)
         }
+        if (youTube != VideoAccess.MISSING) {
+            Heading("Videos", Modifier.padding(top = Space.sm))
+            Toggle("YouTube music videos", "Official search and player of YouTube. Videos only play while you see them", youTube == VideoAccess.ON) { on -> if (on) terms = true else onYouTube(false) }
+            SText(if (youTube == VideoAccess.ON) "Switched on" else "Off", Modifier.padding(bottom = Space.md), Type.label, if (youTube == VideoAccess.ON) c.primary else c.textSecondary)
+        }
         Heading("Add a podcast", Modifier.padding(top = Space.lg))
         SText("Paste the RSS address from the publisher's website.", Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
         Column(Modifier.bringIntoViewRequester(entry)) {
@@ -360,6 +380,8 @@ fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, addin
         }
         feeds.forEach { f -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SText(f.title, weight = FontWeight.Medium, maxLines = 1); SText(Uri.parse(f.url).host.orEmpty(), style = Type.label, color = c.textSecondary, maxLines = 1) }; IconBtn(R.drawable.ic_close, "Remove ${f.title}", { onRemove(f.url) }, size = 20.dp, tint = c.textSecondary) } }
     }
+    if (terms) androidx.compose.material3.AlertDialog({ terms = false }, containerColor = c.elevated, title = { SText("Add music videos from YouTube?", style = Type.titleLg) }, text = { YouTubeTerms(Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextAction("Agree and continue", { onYouTube(true); terms = false }, color = c.primary) }, dismissButton = { TextAction("Cancel", { terms = false }) })
     asking?.let { p -> androidx.compose.material3.AlertDialog({ asking = null }, containerColor = c.elevated, title = { SText("Switch on ${p.name}?", style = Type.titleLg) }, text = { SText(p.notice, color = c.textSecondary) },
         confirmButton = { TextAction("Switch on", { onEnable(p.id, true); asking = null }, color = c.primary) }, dismissButton = { TextAction("Cancel", { asking = null }) }) }
 }

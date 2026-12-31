@@ -1,5 +1,17 @@
 # Security audit
 
+## Version 1.2.0, 31 December 2026
+| Area | Result |
+|---|---|
+| Web view | New, for YouTube's player only. One built-in page; links open outside; no file or content access; no mixed content; no location; no JavaScript bridge. The app reads five numbers and refuses anything else |
+| Video ids | Must match YouTube's eleven characters before they reach the page |
+| API key | From build settings, sent in a header, left out of releases that don't approve YouTube. It can be read from an APK, so it has to be restricted to the app |
+| Consent | Nothing is requested before it. Withdrawing deletes stored answers, cookies and page data |
+| Data | At most 26 days, pictures never on storage. No record of opened videos. Clearing searches also deletes stored video searches |
+| Log | No search words, titles or key |
+
+The statement "no WebView" below applies to 1.0.0 only.
+
 ## Version 1.1.0, 30 December 2026
 Automated and code review of the release build. No external penetration test.
 

@@ -6,7 +6,7 @@
 
 **Sound Without Limits**
 
-A free, open-source Android podcast and audio player, in Hindi and English
+A free, open-source Android player for podcasts, audio and music videos
 
 [![CI](https://github.com/mozammilrja/Sonivo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mozammilrja/Sonivo/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1ED760)](LICENSE)
@@ -18,7 +18,7 @@ A free, open-source Android podcast and audio player, in Hindi and English
 </div>
 
 > [!NOTE]
-> Sonivo hosts no audio. It streams **podcasts** you add, straight from their publishers. Audiobooks and music from the **Internet Archive** and **live radio** also work, but only in builds you make yourself: releases leave them out until [their permission is confirmed](docs/RIGHTS_REGISTER.md). Version 1.1.0 is not released yet.
+> Sonivo hosts no audio. It streams **podcasts** you add, straight from their publishers. Audiobooks and music from the **Internet Archive** and **live radio** also work, but only in builds you make yourself: releases leave them out until [their permission is confirmed](docs/RIGHTS_REGISTER.md). **Music videos** come from YouTube through its official API and player, in builds with [your own API key](docs/YOUTUBE_INTEGRATION.md). Nothing is released yet.
 
 ## Screenshots
 
@@ -37,9 +37,10 @@ A free, open-source Android podcast and audio player, in Hindi and English
 - **Made for long talks:** speed, 15 s back and 30 s forward, sleep timer, continues where you stopped
 - **Made for music:** overlapping crossfade, queue, shuffle, repeat, equalizer
 - **Your library:** likes, history, playlists, saved series
+- **Music videos** in ten languages, in YouTube's own player, with search, artists and genres (needs an API key)
 - **Several sources at once:** one search, one player; each title shows its source and licence
 - **Two widgets**, landscape player, dark and light theme, Android Auto browsing
-- **Private:** no account, no analytics, no ads
+- **Private:** no account, no analytics, no ads by Sonivo; YouTube shows its own in videos and is only contacted after you agree
 
 ## Download
 

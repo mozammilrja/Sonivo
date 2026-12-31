@@ -1,6 +1,6 @@
-# Rights register, version 1.1.0
+# Rights register, version 1.2.0
 
-30 December 2026. A technical record, not legal advice. **Free access is not treated as permission.** `app/approved-sources.properties` decides what a release contains; `scripts/verify-release.sh` compares it with the built app.
+31 December 2026. A technical record, not legal advice. **Free access is not treated as permission.** `app/approved-sources.properties` decides what a release contains; `scripts/verify-release.sh` compares it with the built app.
 
 ## Audio sources
 | Source | Evidence | Written permission | In a release | To approve it |
@@ -11,6 +11,7 @@
 | Radio Browser stations | The [directory](https://docs.radio-browser.info/) may be used freely. It says nothing about the stations | **Missing**, from the stations | No | Permission per station, or an agreed list |
 | Jamendo | [API terms](https://devportal.jamendo.com/api_terms_of_use): free for non-commercial use | **Missing**; not registered | No | Registration, and their answer about public open-source apps |
 | Osho World | Its terms require written consent. Osho International Foundation also claims the rights | **Missing, disputed** | No | See [AUDIO_PROVIDER_STATUS.md](AUDIO_PROVIDER_STATUS.md) |
+| YouTube videos | Official Data API and embedded player; owners decide per video whether it may be embedded. The video stays at YouTube | Google's API terms, **to be accepted by the owner** | No, until `youtube=yes` | API project and key, privacy policy online, YouTube logo file, larger search quota ([steps](YOUTUBE_INTEGRATION.md)) |
 | Spotify, YouTube Music, Apple Music | No permitted way for this kind of app | | Not built | |
 
 ## Everything else in a release
