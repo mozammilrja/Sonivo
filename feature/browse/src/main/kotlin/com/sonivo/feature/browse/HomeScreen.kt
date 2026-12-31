@@ -228,7 +228,7 @@ fun HomeContent(s: HomeUiState, page: HomePage, language: LanguageFilter?, playi
             IconBtn(R.drawable.ic_search, "Search", { nav.go(Route.SearchQuery()) })
             HeaderBadge { nav.go(Route.Settings) }
         }
-        Masthead(HomePage.entries.filter { it != HomePage.VIDEOS || video.access != VideoAccess.MISSING }.map { it to it.label }, page, a.open)
+        Masthead(sections(s, page, video).map { it to it.label }, page, a.open)
         PullToRefreshBox(refreshing, a.pull, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.testTag("home").fillMaxSize(), list, contentPadding = PaddingValues(bottom = Space.xl)) {
                 fun state(content: @Composable (Modifier) -> Unit) = item(key = "state") { content(Modifier.fillParentMaxHeight(.8f)) }
@@ -264,6 +264,11 @@ fun HomeContent(s: HomeUiState, page: HomePage, language: LanguageFilter?, playi
             }
         }
     }
+}
+
+/** Sections without content stay away, so nobody is led to an empty page. What is open now never disappears under the finger. */
+internal fun sections(s: HomeUiState, open: HomePage, v: HomeVideos) = HomePage.entries.filter { p ->
+    p == open || when (p) { HomePage.FOR_YOU, HomePage.PODCASTS -> true; HomePage.VIDEOS -> v.access != VideoAccess.MISSING; else -> s.of(p).isNotEmpty() }
 }
 
 /** Only languages that really have something on this page. */
@@ -320,20 +325,18 @@ private fun LazyListScope.forYou(s: HomeUiState, v: HomeVideos, va: HomeVideoAct
     }
 }
 
-private fun LazyListScope.chart(v: HomeVideos, va: HomeVideoActions, nav: Navigator, places: Int) {
+private fun LazyListScope.chart(v: HomeVideos, va: HomeVideoActions, nav: Navigator, places: Int, /** Number one opens the page as a large picture. */ large: Boolean = false) {
     val s = v.sections[HomeSectionType.POPULAR]
     if (s == null || s.videos.isEmpty()) return videoShelf(HomeSectionType.POPULAR, v, va, nav)
     if (!v.on) return
-    item(key = "chart") { YouTubeTitle(HomeSectionType.POPULAR.title, Modifier.padding(top = GAP, bottom = Space.xs), "All") { nav.go(Route.Videos(HomeSectionType.POPULAR.title, section = HomeSectionType.POPULAR.name)) } }
-    itemsIndexed(s.videos.take(places), { _, x -> "chart-" + x.id }) { i, x -> ChartRow(i + 1, x) { nav.go(Route.Video(x.id)) } }
+    item(key = "chart") { YouTubeTitle(HomeSectionType.POPULAR.title, Modifier.padding(top = if (large) Space.md else GAP, bottom = if (large) Space.s12 else Space.xs), "All") { nav.go(Route.Videos(HomeSectionType.POPULAR.title, section = HomeSectionType.POPULAR.name)) } }
+    itemsIndexed(s.videos.take(places), { _, x -> "chart-" + x.id }) { i, x -> if (large && i == 0) ChartLead(x) { nav.go(Route.Video(x.id)) } else ChartRow(i + 1, x) { nav.go(Route.Video(x.id)) } }
 }
 
 private fun LazyListScope.videos(s: HomeUiState, v: HomeVideos, va: HomeVideoActions, language: LanguageFilter?, nav: Navigator) {
     if (!v.on) { item(key = "consent") { if (v.access == VideoAccess.ASK) YouTubeConsent(va.agree, va.decline, Modifier.padding(top = Space.md)) else MessageState("Music videos are off", "Switch YouTube on under Audio sources to see them here.", Modifier.fillParentMaxHeight(.8f), action = "Audio sources", onAction = { nav.go(Route.Sources) }) }; return }
     if (language != null) return languageVideos(HomeSectionType.of(language), v, va, nav)
-    val lead = v.sections[HomeSectionType.POPULAR]?.videos?.firstOrNull()
-    if (lead != null) item(key = "lead") { VideoCard(lead, { nav.go(Route.Video(lead.id)) }, Modifier.padding(horizontal = Space.page).padding(top = Space.xs).fillMaxWidth(), large = true) }
-    chart(v, va, nav, 5)
+    chart(v, va, nav, 6, large = true)
     videoShelf(HomeSectionType.LATEST, v, va, nav)
     LanguageFilter.entries.sortedByDescending { it in v.favourites }.forEach { videoShelf(HomeSectionType.of(it), v, va, nav) }
     videoShelf(HomeSectionType.ARTISTS, v, va, nav)
@@ -342,8 +345,8 @@ private fun LazyListScope.videos(s: HomeUiState, v: HomeVideos, va: HomeVideoAct
     if (v.topics.isNotEmpty()) { item(key = "genres") { SectionTitle("Genres", Modifier.padding(top = GAP, bottom = Space.s12)) }; tiles(v.topics.map { it.title to { nav.go(Route.Videos(it.title, it.query)) } }) }
 }
 
-internal fun LazyListScope.tiles(tiles: List<Pair<String, () -> Unit>>) = items(tiles.chunked(2), { "tile-" + it.first().first }) { row ->
-    Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.s12), Arrangement.spacedBy(Space.s12)) { row.forEach { (t, go) -> TopicTile(t, go, Modifier.weight(1f)) }; if (row.size == 1) Spacer(Modifier.weight(1f)) }
+internal fun LazyListScope.tiles(tiles: List<Pair<String, () -> Unit>>) = items(tiles.withIndex().chunked(2), { "tile-" + it.first().value.first }) { row ->
+    Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.s12), Arrangement.spacedBy(Space.s12)) { row.forEach { (i, x) -> TopicTile(x.first, x.second, Modifier.weight(1f), tileTone(i)) }; if (row.size == 1) Spacer(Modifier.weight(1f)) }
 }
 
 /** One language: its videos as a list. */

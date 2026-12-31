@@ -87,9 +87,9 @@ fun SearchLandingScreen(vm: SearchLandingViewModel = hiltViewModel()) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.categoryGrid(categories: List<AudioCategory>, nav: Navigator) = items(categories.chunked(2), { it.first().id }) { row ->
+private fun androidx.compose.foundation.lazy.LazyListScope.categoryGrid(categories: List<AudioCategory>, nav: Navigator) = items(categories.withIndex().chunked(2), { it.first().value.id }) { row ->
     Row(Modifier.padding(horizontal = Space.page).padding(bottom = Space.s12), Arrangement.spacedBy(Space.s12)) {
-        row.forEach { CategoryTile(it, { nav.go(Route.Category(it.id)) }, Modifier.weight(1f)) }
+        row.forEach { (i, x) -> CategoryTile(x, { nav.go(Route.Category(x.id)) }, Modifier.weight(1f), i) }
         if (row.size == 1) Spacer(Modifier.weight(1f))
     }
 }

@@ -82,7 +82,7 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
             // At most three, so they fill the width evenly on every phone.
             Row(Modifier.padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.s12)) {
                 Tile("${u.liked}", "Liked", Tone.LIKED, Modifier.weight(1f)) { nav.go(Route.Liked) }
-                if (u.hasDownloads) Tile("${u.downloads.size}", if (u.pending > 0) "Downloaded, ${u.pending} open" else "Downloaded", Tone.MUSIC, Modifier.weight(1f)) { nav.go(Route.Downloads) }
+                if (u.hasDownloads) Tile("${u.downloads.size}", if (u.pending > 0) "Downloaded, ${u.pending} to go" else "Downloaded", Tone.MUSIC, Modifier.weight(1f)) { nav.go(Route.Downloads) }
                 else if (u.videos > 0) Tile("${u.videos}", "Saved videos", Tone.ENGLISH, Modifier.weight(1f)) { nav.go(Route.SavedVideos) }
                 Tile(null, "History", Tone.LAKE, Modifier.weight(1f)) { nav.go(Route.History) }
             }

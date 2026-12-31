@@ -84,7 +84,7 @@ class VideoTest {
     @Test fun pagesAndSavedVideos() {
         agree(); rule.go(Route.Channel("UCtest")); rule.waitFor(hasText("Upload")); rule.waitFor(hasText("Best of")); shot("v06_channel"); rule.onNodeWithText("Best of").performClick(); rule.waitFor(hasText("In the playlist"))
         rule.go(Route.Video("blockedaaaa")); rule.waitFor(hasText("The owner doesn't allow this video in other apps.")); assertNull(onUi { web() }); rule.onNodeWithText("Save video").performClick(); rule.waitFor(hasText("Saved"))
-        rule.go(Route.Library); rule.waitFor(hasText("Saved Videos")); rule.onNodeWithText("Saved Videos").performClick(); rule.waitFor(hasText("Blocked")); rule.onNodeWithContentDescription("Remove Blocked").performClick(); rule.waitFor(hasText("No saved videos"))
+        rule.go(Route.Library); rule.waitFor(hasText("Saved videos") or hasText("Saved Videos")); rule.onAllNodes(hasText("Saved videos") or hasText("Saved Videos")).onFirst().performClick(); rule.waitFor(hasText("Blocked")); rule.onNodeWithContentDescription("Remove Blocked").performClick(); rule.waitFor(hasText("No saved videos"))
         rule.go(Route.Sources); rule.waitFor(hasText("YouTube music videos")); rule.onNodeWithText("YouTube music videos").performScrollTo(); shot("v07_sources")
         // Withdrawing the agreement removes the player's data as well.
         rule.onNodeWithText("YouTube music videos").performClick(); until("switched off") { runBlocking { app.videos().access.first() } == VideoAccess.OFF }; val cache = java.io.File(rule.activity.cacheDir, "WebView/Default/HTTP Cache/Cache_Data"); until("player cache cleared", 10_000) { cache.walk().filter { it.isFile }.sumOf { it.length() } < 300_000 }
@@ -124,6 +124,8 @@ class VideoTest {
         shot("v10_paused"); press(.895f, .605f); if (!sideways()) { shot("v10_pressed"); press(.895f, .605f) }
         until("landscape", 8_000) { onUi { rule.activity.resources.configuration.orientation } == 2 }; Thread.sleep(1_000); shot("v10_full_screen")
         assertFalse("system bars stay away", onUi { androidx.core.view.ViewCompat.getRootWindowInsets(rule.activity.window.decorView)!!.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars()) })
+        // Android explains full screen once, on top of everything.
+        device.findObject(androidx.test.uiautomator.By.text("Got it"))?.click(); Thread.sleep(500)
         device.pressBack(); until("back on the page", 8_000) { onUi { rule.activity.requestedOrientation } == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }; Thread.sleep(1_000); rule.waitFor(hasText("Save video"), 8_000); assertSame(w, onUi { web() }); assertTrue(report()!!.seconds >= at)
     }
 }

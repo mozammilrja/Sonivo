@@ -129,7 +129,11 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
         Column(Modifier.fillMaxSize()) {
             // Two flat grounds with a hard edge: the tone of the content above, the controls below.
             Column(Modifier.fillMaxWidth().background(field).statusBarsPadding().padding(horizontal = Space.page).padding(bottom = Space.lg)) { Header(s, t); art(Modifier.padding(top = Space.sm).size(side)) }
-            Column(Modifier.widthIn(max = 600.dp).weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Space.page, vertical = Space.md), Arrangement.spacedBy(Space.xs)) { controls() }
+            BoxWithConstraints(Modifier.widthIn(max = 600.dp).weight(1f).navigationBarsPadding()) {
+                // Spread over the whole space; with large text it scrolls instead.
+                val space = maxHeight
+                Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = space).padding(horizontal = Space.page, vertical = Space.md), Arrangement.SpaceBetween) { controls() }
+            }
         }
     }
 }

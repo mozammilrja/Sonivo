@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sonivo.core.model.*
 
 /** Sources often don't tell the number of tracks before the series is opened. */
@@ -97,18 +98,20 @@ private val categoryArt = mapOf(
     "hindi" to "ripple", "english" to "light_ray", "music" to "flute", "meditation" to "lake", "songs" to "forest", "keertans" to "silk",
     "buddha" to "lotus", "krishna" to "mountains", "kabir" to "leaf", "zen" to "zen_garden", "sufi" to "silk", "ashtavakra" to "ripple",
 )
+/** Neighbours in a list never share a tone, neither beside nor below each other. */
+fun tileTone(place: Int) = categoryTone[(place / 2 * 2 + place % 2 + place / 2) % categoryTone.size]
 private val categoryTone = listOf(Tone.HINDI, Tone.ENGLISH, Tone.MUSIC, Tone.LAKE, Tone.LIKED)
 
 /** A word on a flat tone, with a picture at the edge where there is one. */
 @Composable
-fun TopicTile(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: Tone = categoryTone[(title.hashCode() and 0x7fffffff) % categoryTone.size], artworkUrl: String? = null) =
+fun TopicTile(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: Tone = tileTone(title.hashCode() and 0xffff), artworkUrl: String? = null) =
     Row(modifier.heightIn(min = 72.dp).height(IntrinsicSize.Min).clip(AlbumShape).background(tone.field(Sonivo.colors)).clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        SText(title, Modifier.weight(1f).padding(horizontal = 14.dp, vertical = Space.s12), Type.titleLg.copy(fontFamily = Display), maxLines = 2)
-        if (artworkUrl != null) Artwork(artworkUrl, Modifier.width(56.dp).fillMaxHeight(), androidx.compose.ui.graphics.RectangleShape)
+        SText(title, Modifier.weight(1f).padding(start = Space.s12, end = Space.xs, top = Space.s12, bottom = Space.s12), Type.titleLg.copy(fontFamily = Display, fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-.3).sp), maxLines = 2)
+        if (artworkUrl != null) Artwork(artworkUrl, Modifier.width(48.dp).fillMaxHeight(), androidx.compose.ui.graphics.RectangleShape)
     }
 
 @Composable
-fun CategoryTile(category: AudioCategory, onClick: () -> Unit, modifier: Modifier = Modifier) = TopicTile(category.title, onClick, modifier, artworkUrl = category.artworkUrl ?: categoryArt[category.id]?.let { "art:$it" }?.takeIf { Art.res(it) != null })
+fun CategoryTile(category: AudioCategory, onClick: () -> Unit, modifier: Modifier = Modifier, place: Int = 0) = TopicTile(category.title, onClick, modifier, tileTone(place), artworkUrl = category.artworkUrl ?: categoryArt[category.id]?.let { "art:$it" }?.takeIf { Art.res(it) != null })
 
 /** One thing in a list: its cover in the shape of its kind, a title and what it is. */
 @Composable

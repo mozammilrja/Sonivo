@@ -215,7 +215,7 @@ fun EqualizerScreen(vm: SettingsViewModel = hiltViewModel()) {
     val c = Sonivo.colors
     if (!AudioEffects.equalizerSupported) { Page("Equalizer") { SText("This device doesn't offer an equalizer to apps, so there is nothing to adjust here.", Modifier.padding(top = Space.md), color = c.textSecondary) }; return }
     Page("Equalizer", { SSwitch(s.eqEnabled, { on -> vm.update { it.copy(eqEnabled = on) } }, label = "Equalizer") }) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(Space.sm)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).offset(x = (-6).dp), Arrangement.spacedBy(Space.sm)) {
             EqPreset.entries.filter { it != EqPreset.CUSTOM || s.eqPreset == EqPreset.CUSTOM }.forEach { p -> Chip(p.label, s.eqPreset == p, { if (p != EqPreset.CUSTOM) vm.update { it.copy(eqPreset = p, eqBands = p.gains, eqEnabled = true) } }) }
         }
         Row(Modifier.padding(top = Space.md).fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(c.surface).padding(horizontal = Space.s12, vertical = Space.lg), Arrangement.SpaceBetween) {

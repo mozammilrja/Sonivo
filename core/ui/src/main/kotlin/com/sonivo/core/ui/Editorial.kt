@@ -30,6 +30,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -147,10 +149,15 @@ fun PersonCard(name: String, url: String?, onClick: () -> Unit, modifier: Modifi
 @Composable
 fun <T> Masthead(sections: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = Sonivo.colors
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.page), Arrangement.spacedBy(22.dp)) {
+    val scroll = rememberScrollState()
+    val places = remember { HashMap<T, Int>() }
+    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { Space.page.roundToPx() }
+    // The chosen section stands at the left margin, like everything below it.
+    androidx.compose.runtime.LaunchedEffect(chosen, sections.size) { androidx.compose.runtime.withFrameNanos { }; places[chosen]?.let { scroll.animateScrollTo((it - margin).coerceAtLeast(0)) } }
+    Row(modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = Space.page), Arrangement.spacedBy(22.dp)) {
         sections.forEach { (value, label) ->
             val on = value == chosen
-            Box(Modifier.heightIn(min = Space.touch).selectable(on, role = Role.Tab) { onChoose(value) }, Alignment.Center) {
+            Box(Modifier.heightIn(min = Space.touch).onPlaced { places[value] = it.positionInParent().x.toInt() }.selectable(on, role = Role.Tab) { onChoose(value) }, Alignment.Center) {
                 SText(label, style = Type.section, color = if (on) c.textPrimary else c.textMuted, maxLines = 1)
                 if (on) Box(Modifier.align(Alignment.BottomStart).padding(bottom = 3.dp).size(24.dp, 3.dp).background(c.primary))
             }
@@ -171,7 +178,7 @@ fun CoverStory(title: String, line: String, artworkUrl: String?, tone: Tone, pla
                 SText(title, Modifier.semantics { heading() }, Type.cover, Color(0xFFF6EFF5), maxLines = 3)
                 SText(line, Modifier.padding(top = Space.sm), Type.body, Color(0xFFDDD2E0), maxLines = 2)
             }
-            if (onPlay != null) Box(Modifier.size(56.dp).clip(CircleShape).background(DarkColors.primary).clickable(role = Role.Button, onClick = onPlay), Alignment.Center) { SIcon(if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (playing) "Pause" else "Play", size = 28.dp, tint = DarkColors.onPrimary) }
+            if (onPlay != null) Box(Modifier.size(56.dp).clip(CircleShape).background(DarkColors.primary).clickable(role = Role.Button, onClick = onPlay), Alignment.Center) { SIcon(if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (playing) "Pause $title" else "Play $title", size = 28.dp, tint = DarkColors.onPrimary) }
         }
     }
 }

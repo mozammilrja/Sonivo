@@ -42,9 +42,9 @@ fun VideoPicture(video: Video, modifier: Modifier = Modifier) = Box(modifier.asp
 }
 
 @Composable
-fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier.width(224.dp), large: Boolean = false) = Column(modifier.clip(VideoShape).clickable(onClickLabel = "Open video", role = Role.Button, onClick = onClick)) {
+fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier.width(224.dp)) = Column(modifier.clip(VideoShape).clickable(onClickLabel = "Open video", role = Role.Button, onClick = onClick)) {
     VideoPicture(video, Modifier.fillMaxWidth())
-    SText(video.title, Modifier.padding(top = Space.sm), if (large) Type.section else Type.body, weight = if (large) null else FontWeight.Medium, maxLines = 2)
+    SText(video.title, Modifier.padding(top = Space.sm), Type.body, weight = FontWeight.Medium, maxLines = 2)
     SText(video.channelTitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1)
 }
 
@@ -70,6 +70,16 @@ fun ChartRow(place: Int, video: Video, onClick: () -> Unit) = Row(Modifier.fillM
     SText("$place", Modifier.width(40.dp), Type.numeral, maxLines = 1)
     VideoPicture(video, Modifier.width(120.dp))
     Column(Modifier.weight(1f)) { SText(video.title, style = Type.body, weight = FontWeight.Medium, maxLines = 2); SText(video.channelTitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1) }
+}
+
+/** The first place, large; its number stands in the same column as those below. */
+@Composable
+fun ChartLead(video: Video, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open video", role = Role.Button, onClick = onClick).padding(horizontal = Space.page).padding(bottom = Space.s12)) {
+    VideoPicture(video, Modifier.fillMaxWidth())
+    Row(Modifier.padding(top = Space.sm), Arrangement.spacedBy(Space.sm)) {
+        SText("1", Modifier.width(40.dp), Type.numeral, maxLines = 1)
+        Column(Modifier.weight(1f).padding(top = Space.xs)) { SText(video.title, style = Type.section, maxLines = 2); SText(video.channelTitle, Modifier.padding(top = 2.dp), Type.label, Sonivo.colors.textSecondary, maxLines = 1) }
+    }
 }
 
 @Composable
