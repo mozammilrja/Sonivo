@@ -15,7 +15,7 @@ A section appears only when a source delivered something for it.
 | Discover by language | Radio, YouTube, audiobooks | Languages with a page of their own |
 | Recommended for you | This phone's history | Nothing is sent |
 | Music videos | YouTube | After key and agreement |
-| New episodes, podcasts | Feeds the listener added | There is no "popular podcasts": no chart may be used without a key so far |
+| New episodes, podcasts | Feeds the listener added | There is no "popular podcasts": no chart may be used without a key |
 
 ## Flow
 1. `AudioProvider.home()` returns titles with date, language, categories and, for charts, their order (`ProviderHome.order`).
@@ -25,13 +25,14 @@ A section appears only when a source delivered something for it.
 ## Refresh
 | When | What happens |
 |---|---|
-| Home opens | Asks when the last answer is older than 6 hours; 10 minutes when a source had failed |
-| Pulled down | Asks when older than 1 minute |
+| Home opens | Asks when the last answer is older than 6 hours; 10 minutes when a source had failed, doubled each time |
+| Pulled down | Asks when older than 1 minute, or at once when a source had failed |
+| A request gets no answer | Second try; a known address is used when the name lookup hangs |
 | A shelf fails | Second try in the same run; the old titles stay |
 | A source fails | The others are updated |
 
 ## Search
-All sources at once, 12 seconds at most. Groups: songs, albums, artists, videos, podcasts, audiobooks, radio. Artists come from the titles that were found. Each result names its source. YouTube has its own group and is asked only for submitted words. **Suggestions** come from what is stored on the phone: YouTube's API has none, and its unofficial address is forbidden.
+All sources at once, 12 seconds at most. Groups: songs, albums, artists, videos, podcasts, audiobooks, radio. Artists come from the titles that were found. Podcasts are found by name in Podcast Index; its results can be played without adding them. Each result names its source. YouTube has its own group and is asked only for submitted words. **Suggestions** come from what is stored on the phone: YouTube's API has none, and its unofficial address is forbidden.
 
 ## Diagnostics
 Audio sources → Source diagnostics, in every build: state, configuration, last answer, success and error, number of results, permission. Stored in `source_report`. Errors are kinds such as "Timed out"; addresses, keys and search words are never stored there.

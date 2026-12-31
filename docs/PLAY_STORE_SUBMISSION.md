@@ -36,7 +36,7 @@ For 1.3.0 as it is built now, with podcasts as the only source. **Another approv
 - **The owner answers this.** Google counts every transfer off the phone as collecting, whoever receives it. "No" rests on this: the app only fetches what the listener chose and sends nothing to the developer. The one narrow case is a private podcast address with a personal key.
 - Hosts see an IP address, as with every connection. Sonivo doesn't use it. Google has no separate data type for it.
 - ▲ **With YouTube videos** (1.2.0): search words and the watched video go to Google. Declare **App activity → In-app search history** and **App interactions**, for app functionality, shared with YouTube. The player shows advertising: check whether Play wants *Contains ads* answered with yes. Link the privacy policy with its YouTube section. State in the store text that videos need a connection and stop in the background.
-- ▲ With the Internet Archive, radio or Jamendo, search words leave the phone. Declare **App activity → In-app search history**, for app functionality.
+- ▲ With the Internet Archive, the podcast directory, radio or Jamendo, search words leave the phone. Declare **App activity → In-app search history**, for app functionality.
 - Android's own backup stores library and settings encrypted with the listener's Google account.
 
 ## Foreground service

@@ -59,7 +59,7 @@ class TestableVideos(private val real: VideoSource) : VideoSource {
 @InstallIn(SingletonComponent::class)
 object ProviderModule {
     @Provides @Singleton fun policy() = UrlPolicy("127.0.0.1")
-    @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy, pauseMs = 50, parallel = 4), policy, feeds)
+    @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy, pauseMs = 50, parallel = 4, timeoutMs = 30_000), policy, feeds)
     @Provides fun subscriptions(p: PodcastProvider): PodcastSubscriptions = p
     /** The same sources and defaults as in a staging build. The sample catalogue is for tests and stays off until it is switched on. */
     @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider, feeds: FeedStore, sample: SampleProvider) =

@@ -6,6 +6,7 @@
 | Source | Evidence | Written permission | In a release | To approve it |
 |---|---|---|---|---|
 | Podcasts by address (RSS, Atom) | The listener enters the address; none is preset. Publishers offer feeds for podcast apps, and audio streams from their server | None, from anyone | **Yes, pending the owner's confirmation** | Owner accepts that each publisher's terms apply. Set `podcast=no` to leave it out |
+| Podcast directory (Podcast Index) | [Terms](https://raw.githubusercontent.com/Podcastindex-org/terms-of-service/HEAD/v2.0/tos_v2.0.html): free for any purpose, single questions, own name as User-Agent. Audio comes from the publishers | Not needed by its terms | No | Privacy policy and Data Safety: search words leave the phone |
 | Internet Archive, LibriVox audiobooks | LibriVox states that recordings are [public domain in the USA](https://librivox.org/pages/public-domain/) | **Missing**, from the Archive as host | No | Archive confirms streaming by a public app; check countries outside the USA |
 | Internet Archive, netlabel music | Creative Commons, stated by the uploader; often NC and ND. The Archive's [terms](https://archive.org/about/terms) refer to that licence, but also say "scholarship and research purposes only" | **Missing** | No | As above. The app has to stay free and without ads |
 | Radio Browser stations | The [directory](https://docs.radio-browser.info/) may be used freely. It says nothing about the stations | **Missing**, from the stations | No | Permission per station, or an agreed list |

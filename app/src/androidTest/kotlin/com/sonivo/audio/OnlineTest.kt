@@ -23,7 +23,7 @@ class OnlineTest {
     private fun position(): Long = runBlocking { player.position.first() }
 
     private fun use(vararg on: String) = runBlocking {
-        app.settings().update { it.copy(providerChoices = mapOf("mock" to ("mock" in on)) + on.associateWith { true }) }
+        app.settings().update { it.copy(providerChoices = SAMPLE_ONLY + ("mock" to false) + on.associateWith { true }) }
         val began = System.currentTimeMillis(); app.catalog().refresh().getOrThrow()
         // The Archive is sometimes too slow for one of its shelves, which the app then leaves out until the next sync.
         repeat(3) { if ("archive" in on && app.catalog().seriesInCategory("english").first().none { it.providerId == "archive" }) { say("English shelf missing, again"); app.catalog().refresh() } }
@@ -41,7 +41,7 @@ class OnlineTest {
         rule.waitFor(hasText("A Scandal in Bohemia"), 30_000); Thread.sleep(1_500); shot("online_series"); rule.onAllNodesWithText("A Scandal in Bohemia").onFirst().performClick(); hear("Archive audiobook")
         rule.go(Route.NowPlaying); rule.waitFor(hasText("Internet Archive", substring = true)); shot("online_player"); assertEquals("archive", state.current!!.providerId); assertTrue(state.durationMs > 60_000)
         onMain { player.seekTo(120_000) }; until("seeks in the stream", 30_000) { state.isPlaying && position() in 120_000..135_000 }; onMain { player.next() }; until("next chapter", 30_000) { state.current!!.number == 2 && state.isPlaying }
-        device.pressHome(); Thread.sleep(4_000); assertTrue(app.bridge().nowPlaying.value!!.isPlaying); val files = rule.activity.filesDir.walk().filter { it.isFile && it.length() > 1_000_000 }.toList(); assertTrue("audio on disk: $files", files.isEmpty()); assertTrue(rule.activity.cacheDir.walk().filter { it.isFile && "image" !in it.path && "/WebView/" !in it.path /* the script of YouTube's player */ }.none { it.length() > 1_000_000 }); assertFalse(java.io.File(rule.activity.cacheDir, "stream").exists())
+        device.pressHome(); Thread.sleep(4_000); until("sound in the background", 30_000) { app.bridge().nowPlaying.value!!.isPlaying }; val files = rule.activity.filesDir.walk().filter { it.isFile && it.length() > 1_000_000 }.toList(); assertTrue("audio on disk: $files", files.isEmpty()); val kept = rule.activity.cacheDir.walk().filter { it.isFile && "coil3_disk_cache" !in it.path /* covers; its client refuses audio */ && "/WebView/" !in it.path /* the script of YouTube's player */ }.filter { it.length() > 1_000_000 }.map { it.path }.toList(); assertTrue("audio in the cache: $kept", kept.isEmpty()); assertFalse(java.io.File(rule.activity.cacheDir, "stream").exists())
     }
 
     @Test fun archiveMusicWithLicence() {
@@ -78,7 +78,7 @@ class OnlineTest {
     @Test fun podcastFromAddress() {
         // Left over when an earlier run was stopped.
         runBlocking { app.db().feeds().feeds().first().forEach { app.db().feeds().remove(it.url) } }
-        rule.go(Route.Sources); rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextInput("feeds.npr.org/510289/podcast.xml"); rule.waitUntil(5_000) { rule.onNodeWithText("Add").isDisplayed() }; Thread.sleep(1_000); rule.onNodeWithText("Add").assertIsDisplayed().performClick(); try { until("feed added", 45_000) { runBlocking { app.db().feeds().feeds().first() }.isNotEmpty() } } catch (e: AssertionError) { rule.waitForIdle(); shot("feed_not_added"); throw AssertionError("feed not added, the page says: " + rule.texts().substringAfter("Add a podcast")) }; Thread.sleep(1_500); shot("online_sources")
+        rule.go(Route.Sources); rule.onNodeWithContentDescription("Podcast address").performScrollTo().performTextInput("feeds.npr.org/510289/podcast.xml"); rule.waitUntil(5_000) { rule.onNodeWithText("Add").isDisplayed() }; Thread.sleep(1_000); rule.onNodeWithText("Add").assertIsDisplayed().performClick(); try { until("feed added", 70_000) { runBlocking { app.db().feeds().feeds().first() }.isNotEmpty() } } catch (e: AssertionError) { rule.waitForIdle(); shot("feed_not_added"); throw AssertionError("feed not added, the page says: " + rule.texts().substringAfter("Add a podcast")) }; Thread.sleep(1_500); shot("online_sources")
         try { until("episodes listed", 45_000) { runBlocking { app.catalog().seriesInCategory("podcasts").first() }.isNotEmpty() } } catch (e: AssertionError) { shot("podcast_missing"); throw AssertionError("no podcast, the page says: " + rule.texts()) }
         val s = runBlocking { app.catalog().seriesInCategory("podcasts").first() }.first(); say("podcast: ${s.title}, ${s.trackCount} episodes"); val t = runBlocking { app.catalog().ensureTracks(s.id).getOrThrow(); app.catalog().tracks(s.id).first() }; rule.go(Route.Series(s.id)); Thread.sleep(2_000); shot("online_podcast"); onMain { player.play(t, 0, s.title) }; hear("Podcast")
         runBlocking { app.db().feeds().feeds().first().forEach { app.db().feeds().remove(it.url) } }

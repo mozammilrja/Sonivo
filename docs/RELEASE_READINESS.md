@@ -22,7 +22,8 @@ A GitHub release needs no Play Console. YouTube is no blocker: releases leave it
 | Item | Status | Evidence |
 |---|---|---|
 | Build | PASS, unsigned | `verify-release.sh` on commit `b1a9cdd` |
-| Unit tests | PASS | 195 passed, 4 live checks skipped |
+| Unit tests | PASS | 206 passed, 7 live checks skipped |
+| New songs and videos | PASS for songs, BLOCKED for videos | [Report](CONTENT_DISCOVERY_TEST_REPORT.md). A release still starts empty: the owner decides on `archive` and `directory` |
 | Emulator tests | BLOCKED for the final code | Android 10, 11, 12, 14, 15, 16 passed with `87cb331`; Android 13 has no complete image |
 | Real device tests | PASS for 46 of 52, the rest BLOCKED | [Regression report](UI_REGRESSION_REPORT.md) |
 | Interface | PASS | [Audit](UI_CONSISTENCY_AUDIT.md), [matrix](SCREEN_VERIFICATION_MATRIX.md) |
