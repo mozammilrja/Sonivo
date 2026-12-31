@@ -1,6 +1,11 @@
 # Known issues and limits
 
-**YouTube videos (1.2.0)**
+**Design (1.3.0)**
+- Covers of the Internet Archive are sometimes scans or text pages. They are shown as they are.
+- Titles of videos in Tamil, Telugu and other scripts use the phone's own font instead of the editorial one.
+- Differences between the designs and the app are listed in [STITCH_DESIGN_MAPPING.md](STITCH_DESIGN_MAPPING.md).
+
+**YouTube videos**
 - Not tested with real answers of the Data API: that needs the owner's key.
 - 100 searches a day for all users together. A public release needs a larger quota.
 - YouTube's logo is missing; its name is shown as text.
@@ -11,7 +16,7 @@
 
 **Audio**
 
-1. **Releases contain podcasts only.** Internet Archive, radio, Jamendo and Osho World wait for permission ([register](RIGHTS_REGISTER.md)), so a new installation starts empty. Other limits of the online sources: PROVIDER_INTEGRATION_STATUS.md.
+1. **Releases contain podcasts only.** Internet Archive, radio, Jamendo and Osho World wait for permission ([register](RIGHTS_REGISTER.md)), so a new installation starts empty. Other limits of the online sources: PROVIDER_STATUS.md.
 2. **Crossfade** overlaps music tracks with a second player. When that one isn't ready in time (slow line, very short track), it fades out and in instead. Volume levelling and equalizer apply to both, but nobody has judged the sound yet.
 3. **Google Cast** ("Living Room Speaker" in the design) is not included; it is not in the specified technology list. It would need the Cast SDK and Google Play services (free; a styled receiver costs a one-time 5 USD registration), and the speaker would fetch the audio itself, which the permission has to cover.
 4. **Transcripts** appear only if a provider supplies them. The Osho World feed has none.

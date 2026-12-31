@@ -1,34 +1,37 @@
 # Home
 
-| # | Section | Source | Calls |
-|---|---|---|---|
-| 1-4 | Brand, profile, greeting, search | App | |
-| 5 | Languages and genres (stay in view) | App | 0 |
-| 6 | Quick picks | Audio sources | 0 |
-| 7 | Popular music videos in India | YouTube `mostPopular`, music, India | 1 |
-| 8-16 | Hindi, Punjabi, English, Tamil, Telugu, Malayalam, Kannada, Bengali, Marathi | Newest uploads of official label channels | 4 to 6 each |
-| 17 | International | The same | 4 to 6 |
-| 18 | Artists | Official artist channels | 1 |
-| 19 | Language and genre cards, "Discover music videos" (popular in the USA) | YouTube | 1; a genre card searches when opened |
-| 20 | Latest releases | The newest of what the shelves already hold | 0 |
-| 21 | Spoken word, music, podcasts | Audio sources | 0 |
-| 22 | Live radio | Audio sources | 0 |
-| 23 | Recently played | This device, audio only | 0 |
+Home has sections, like a magazine. **A section only appears when it has content.** "For you" and "Podcasts" are always there; "Videos" whenever the build has a YouTube key.
 
-English comes after Punjabi, as in the specification. Sections 7 to 20 exist only with an API key and after the listener agreed. A section without content has no heading.
+| Section | Content, in this order | Source |
+|---|---|---|
+| **For you** | Cover story, recently played, recommended, popular in India (numbered), albums, videos in your languages, artists, new episodes, podcasts, audiobooks, radio, playlists of labels, latest videos | All |
+| **Music** | Album of the day, albums, popular tracks, artists, all albums | Audio sources, without anything for meditation |
+| **Videos** | Popular in India with a large number one, latest, a shelf per language, artists, playlists, popular in the USA, genres | YouTube |
+| **Podcasts** | Continue, new episodes, your podcasts, talks in Hindi and English, add a podcast | Podcasts, talks |
+| **Audiobooks** | Book of the day, continue, Hindi, English, authors, all | Internet Archive |
+| **Radio** | Station on the dial, all stations | Radio Browser |
+| **Meditation** | Cover, meditations, tracks, calm albums | Audio sources |
 
-## How a shelf behaves
-- It loads after 0.25 s in view, so flinging past costs nothing.
-- It has its own skeleton, error with retry, and "Show more". A broken shelf leaves the others alone.
-- A chosen language cancels requests of shelves that disappear. Going back asks nothing again.
-- Pulling the page down refreshes. After a lost connection, failed shelves load again by themselves.
-- Turning Hindi or English off under Appearance hides their shelves too.
+## Where things come from
+- **Cover story, album and book of the day:** picked from the catalogue by the date. Never invented, never a radio station.
+- **Recommended:** counted from the history on this phone: same person, same kind, same language. Nothing is sent anywhere.
+- **Numbers** only stand on lists that YouTube itself ranks.
+- "Trending" and "new releases" aren't claimed where a source has no such data: the Internet Archive has neither, so its shelf is called "Albums to discover".
 
 ## Languages
-The channels are in `provider/youtube/.../Curated.kt`. Labels publish in several languages, so a video is left out when its uploader states another one. Shorts, live streams, other categories and videos that can't be embedded are left out as well.
+Eleven for videos: Hindi, Punjabi, English, Tamil, Telugu, Malayalam, Kannada, Bengali, Marathi, Bhojpuri, International. The first start asks which come first; "For you" shows up to four of them, or the first three without a choice. Audio sections offer Hindi and English only when both exist there.
 
-**To add a language:** one line each in `LanguageFilter`, `HomeSectionType`, `HomeFilter`, and its channels and search in `Curated.kt`. A test checks that nothing is missing.
+## Cost at YouTube
+| Shelf | Calls |
+|---|---|
+| Popular in India, discover | 1 each |
+| A language | 4 to 6: newest uploads of official channels, never a search |
+| Artists | 1 |
+| Playlists of labels | 4 |
+| Latest videos | 0, from what is loaded |
 
-The channels were chosen on 31 December 2026 and checked with YouTube's public feeds. A closed channel only makes its shelf shorter.
+"For you" costs about 25 units instead of 55 in 1.2.0. A shelf loads after 0.25 s in view, answers are kept for 12 hours, and a broken shelf leaves the others alone.
 
-**Thin shelves to look at with a real key:** Bengali and Marathi (many Shorts), Telugu (two), English (one label and three artists), International (Korean only: Latin and African channels couldn't be confirmed yet, because the feeds didn't answer).
+Channels are in `provider/youtube/.../Curated.kt`. 33 of 35 were compared with YouTube's public feeds on 31 December 2026. For the two Bhojpuri channels the feed didn't answer; id and name agree in YouTube's page title and at Social Blade. `scripts/youtube-check.sh` checks all of them with your key.
+
+**To add a language:** one line each in `LanguageFilter` and `HomeSectionType`, and its channels and search in `Curated.kt`.

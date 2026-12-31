@@ -18,7 +18,7 @@ Plum ink and marigold. One accent. No gradients except the short shade under tex
 | line | `#33283D` | `#DDD3E3` | Hairlines, 1 dp |
 | accent | `#FFB52E` | `#5B2A72` | The one main action, what is playing |
 | on accent | `#20120A` | `#FFFFFF` | |
-| highlight | `#FFB52E` | `#C77700` | Bars, numerals. Not for small text in light |
+| highlight | `#FFB52E` | `#B86B00` | Bars, numerals. Not for small text in light |
 | text | `#F6EFF5` | `#1E1425` | |
 | text secondary | `#BDB0C2` | `#5D4F66` | |
 | text muted | `#968AA0` | `#6F6178` | Never below 12 sp |
@@ -66,7 +66,7 @@ Shape tells what something is:
 
 ## Order on the page
 - **One left edge.** Titles, rows, buttons and text all start at 20 dp. Nothing is centred except the controls of the player and the loading mark.
-- **Numbers have their own column:** 40 dp in a chart, 28 dp in a track list, so every title starts at the same place, with one digit or three.
+- **Numbers have their own column:** 40 dp in a chart, 34 sp in a track list, growing with the text, so every title starts at the same place, with one digit or three.
 - **At most two lines and one action** per row. Everything else is behind the three dots.
 - **One picture, one title, one button** at the head of a page. A new section needs 32 dp of space above it.
 - **No stock colours.** Only the tokens above; new colours need a new token.

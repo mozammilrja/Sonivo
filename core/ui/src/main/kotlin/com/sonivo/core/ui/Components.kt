@@ -70,7 +70,7 @@ fun TrackRow(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         leading?.invoke()
-        if (number != null) Box(Modifier.width(28.dp)) { if (active) PlayingBars() else SText("$number", style = Type.time, color = c.textMuted, maxLines = 1) }
+        if (number != null) Box(Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { 34.sp.toDp() })) { if (active) PlayingBars() else SText("$number", style = Type.time, color = c.textMuted, maxLines = 1) }
         if (showArt) Box(Modifier.size(artSize)) { Artwork(track.artworkUrl, Modifier.fillMaxSize(), if (track.kind == TrackKind.DISCOURSE) PodcastShape else AlbumShape, name = track.title, tone = track.tone()) }
         Column(Modifier.weight(1f)) {
             SText(title, style = Type.body, weight = FontWeight.Medium, color = if (active) c.primary else c.textPrimary, maxLines = 1)
@@ -141,7 +141,7 @@ fun ProgressLine(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.
 @Composable
 fun MessageState(title: String, body: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, action: String? = null, style: PillStyle = PillStyle.PRIMARY, onAction: () -> Unit = {}) {
     val c = Sonivo.colors
-    Column(modifier.fillMaxSize().padding(horizontal = Space.page, vertical = Space.lg), Arrangement.Center) {
+    Column(Modifier.fillMaxSize().then(modifier).padding(horizontal = Space.page, vertical = Space.lg), Arrangement.Center) {
         if (icon != null) SIcon(icon, null, Modifier.padding(bottom = Space.s12), size = 28.dp, tint = c.highlight)
         SText(title, Modifier.semantics { heading() }, Type.headline)
         SText(body, Modifier.padding(top = Space.sm).widthIn(max = 420.dp), Type.body, c.textSecondary)

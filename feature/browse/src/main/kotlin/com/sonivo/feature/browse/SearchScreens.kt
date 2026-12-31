@@ -150,6 +150,7 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
     fun submit(text: String = query.value) {
         val q = text.trim()
         if (q.isEmpty()) return
+        if (submitted != q && submitted != null) { filter.value = SearchFilter.ALL; choice.value = choice.value.copy(type = AudioType.ALL) }
         if (submitted != q) { channels.value = null; lists.value = null }
         submitted = q; query.value = q; saved["submitted"] = q
         job?.cancel()
@@ -172,7 +173,7 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
     private fun searchVideos(q: String, page: String? = null) {
         val c = choice.value
         val code = when (c.language) { ContentLanguage.HINDI -> "hi"; ContentLanguage.ENGLISH -> "en"; else -> null }
-        val included = c.type != AudioType.SPOKEN && c.type != AudioType.RADIO && (c.provider == null || c.provider == YOUTUBE)
+        val included = c.provider == null || c.provider == YOUTUBE
         // The same search is already on its way. Starting it again would cost another of the few searches per day.
         if (included && videoJob?.isActive == true && running == listOf(q, code, page)) return
         videoJob?.cancel(); running = listOf(q, code, page)
@@ -196,6 +197,13 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
     fun retryVideos() { submitted?.let { searchVideos(it, found.value?.takeIf { f -> f.videos.isNotEmpty() }?.next) } }
 
     private suspend fun ask(q: String) = choice.value.let { c -> catalog.search(SearchRequest(q, c.type, c.language, page), c.provider) }
+    /** What the listener wants to see. Kinds are also told to the sources, so they look further than the first mixed page. */
+    val filter = MutableStateFlow(SearchFilter.ALL)
+    fun pick(f: SearchFilter) {
+        filter.value = f
+        val type = when (f) { SearchFilter.MUSIC -> AudioType.MUSIC; SearchFilter.PODCASTS, SearchFilter.AUDIOBOOKS -> AudioType.SPOKEN; SearchFilter.RADIO -> AudioType.RADIO; else -> AudioType.ALL }
+        if (type != choice.value.type) choose(choice.value.copy(type = type))
+    }
     fun choose(c: SearchChoice) { choice.value = c; saved["type"] = c.type.ordinal; saved["language"] = c.language?.name; saved["provider"] = c.provider; if (submitted != null) submit() }
     fun more() {
         val r = mutable.value as? SearchUi.Results ?: return
@@ -244,8 +252,19 @@ fun SearchScreen(initial: String, vm: SearchViewModel = hiltViewModel()) {
             if (field.text.isNotEmpty()) IconBtn(R.drawable.ic_close, "Clear", { field = TextFieldValue(""); vm.type(""); focus.requestFocus() }, size = 20.dp, tint = c.textSecondary)
             }
         }
+        // Above every answer, also above "nothing found": otherwise a choice that leads nowhere could never be undone.
+        if (ui !is SearchUi.Idle && ui !is SearchUi.Suggestions) Filters(vm)
         SearchBody(ui, vm, ::submit, { field = TextFieldValue(it, TextRange(it.length)); vm.type(it) })
     }
+}
+
+@Composable
+private fun Filters(vm: SearchViewModel) {
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val videos by vm.found.collectAsStateWithLifecycle()
+    LaunchedEffect(videos == null) { if (videos == null && filter == SearchFilter.VIDEOS) vm.pick(SearchFilter.ALL) }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(Space.sm)) { SearchFilter.entries.filter { it != SearchFilter.VIDEOS || videos != null }.forEach { f -> Chip(f.label, f == filter, { vm.pick(f) }) } }
+    if (filter != SearchFilter.VIDEOS && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS) Choices(vm)
 }
 
 @Composable
@@ -307,11 +326,10 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
     val c = Sonivo.colors
     val playing by vm.playing.collectAsStateWithLifecycle()
     val starting by vm.starting.collectAsStateWithLifecycle()
-    var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
+    val filter by vm.filter.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val lists by vm.lists.collectAsStateWithLifecycle()
     val fetching by vm.fetching.collectAsStateWithLifecycle()
-    if (videos == null && filter == SearchFilter.VIDEOS) filter = SearchFilter.ALL
     val all = filter == SearchFilter.ALL
     val r = ui.results
     val top = r.series.firstOrNull()
@@ -321,9 +339,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
     fun kindOf(t: AudioTrack) = when { t.kind == TrackKind.RADIO -> SearchFilter.RADIO; isBook(t) -> SearchFilter.AUDIOBOOKS; t.kind == TrackKind.DISCOURSE -> SearchFilter.PODCASTS; else -> SearchFilter.MUSIC }
     fun kindOf(s: AudioSeries) = when (s.kind) { SeriesKind.STATION -> SearchFilter.RADIO; SeriesKind.AUDIOBOOK -> SearchFilter.AUDIOBOOKS; SeriesKind.PODCAST, SeriesKind.SERIES -> SearchFilter.PODCASTS; else -> SearchFilter.MUSIC }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(Space.sm)) { SearchFilter.entries.filter { it != SearchFilter.VIDEOS || videos != null }.forEach { f -> Chip(f.label, f == filter, { filter = f }) } }
         LazyColumn(Modifier.testTag("search_results"), contentPadding = PaddingValues(bottom = Space.xl)) {
-            if (filter != SearchFilter.VIDEOS && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS) item(key = "choices") { Choices(vm) }
             fun tracks(l: List<AudioTrack>) = items(l, { "t-" + it.id }) { t -> TrackRow(t, { vm.play(r.tracks, t) }, active = t.id == playing, subtitle = listOfNotNull(t.subtitle(), source(t.providerId)).joinToString(" · ")) }
             fun series(l: List<AudioSeries>) = items(l, { "s-" + it.id }) { s -> LibraryRow(if (s.altTitle.isEmpty()) s.title else "${s.title} (${s.altTitle})", s.describe(source(s.providerId)), { nav.go(Route.Series(s.id)) }, cover = { SeriesThumb(s, 48.dp) }) }
 
@@ -339,7 +355,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
             }
             // YouTube keeps to its own section; its results are never mixed with those of other sources.
             if (videos != null && (all || filter == SearchFilter.VIDEOS)) {
-                item(key = "youtube") { YouTubeTitle("YouTube videos", Modifier.padding(top = if (all && top != null) Space.xl else Space.s12, bottom = Space.s12), if (all && videos.videos.isNotEmpty()) "All" else null) { filter = SearchFilter.VIDEOS } }
+                item(key = "youtube") { YouTubeTitle("YouTube videos", Modifier.padding(top = if (all && top != null) Space.xl else Space.s12, bottom = Space.s12), if (all && videos.videos.isNotEmpty()) "All" else null) { vm.pick(SearchFilter.VIDEOS) } }
                 when {
                     videos.loading -> item(key = "youtube-loading") { VideoShelfSkeleton() }
                     videos.videos.isEmpty() && videos.problem != null -> item(key = "youtube-problem") { ShelfProblem(videos.problem!!, vm::retryVideos) }
@@ -361,7 +377,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
                 val t = r.tracks.filter { kindOf(it) == kind }; val s = (if (all) r.series.drop(1) else r.series).filter { kindOf(it) == kind }
                 if (t.isEmpty() && s.isEmpty()) return@forEach
                 val cut = all && t.size + s.size > 5
-                item(key = "group-$kind") { SectionTitle(title, Modifier.padding(top = Space.xl, bottom = Space.xs), action = if (cut) "All" else null) { filter = kind } }
+                item(key = "group-$kind") { SectionTitle(title, Modifier.padding(top = Space.xl, bottom = Space.xs), action = if (cut) "All" else null) { vm.pick(kind) } }
                 series(if (all) s.take(3) else s); tracks(if (all) t.take(4) else t)
             }
             if (filter == SearchFilter.ALBUMS) series(r.series.filter { it.kind == SeriesKind.ALBUM || it.kind == SeriesKind.KEERTAN })
@@ -371,7 +387,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
             if (videos != null && filter == SearchFilter.PLAYLISTS) onRequest("yt-lists", "YouTube playlists", "Search YouTube for playlists", lists, fetching, vm::findPlaylists) { x -> LibraryRow(x.title, listOf(x.channelTitle, count(x.size, "video")).filter { it.isNotBlank() }.joinToString(" · "), { nav.go(Route.VideoPlaylist(x.id, x.title)) }, cover = { Stack(Modifier.size(80.dp, 48.dp)) { Artwork(x.thumbnailUrl, Modifier.matchParentSize(), VideoShape, name = x.title) } }) }
 
             val nothing = when (filter) { SearchFilter.ALL, SearchFilter.VIDEOS -> false; SearchFilter.ARTISTS -> r.artists.isEmpty() && channels == null; SearchFilter.PLAYLISTS -> ui.playlists.isEmpty() && lists == null; SearchFilter.ALBUMS -> r.series.none { it.kind == SeriesKind.ALBUM || it.kind == SeriesKind.KEERTAN }; else -> r.tracks.none { kindOf(it) == filter } && r.series.none { kindOf(it) == filter } }
-            if (nothing) item(key = "none") { SText("No ${filter.label.lowercase()} match \"${ui.query}\" in your sources.", Modifier.padding(horizontal = Space.page, vertical = Space.md), color = c.textSecondary) }
+            if (nothing && !(ui.more && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS)) item(key = "none") { SText("No ${filter.label.lowercase()} match \"${ui.query}\" in your sources.", Modifier.padding(horizontal = Space.page, vertical = Space.md), color = c.textSecondary) }
             if (ui.failures.isNotEmpty()) item(key = "failures") { Notice("${ui.failures.joinToString { it.name }} didn't answer", "The other sources did.", modifier = Modifier.padding(top = Space.lg), action = "Try again") { vm.submit() } }
             if (ui.more && filter != SearchFilter.VIDEOS && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS) item(key = "more") { Pill(if (ui.loadingMore) "Loading…" else "Show more", vm::more, Modifier.padding(horizontal = Space.page, vertical = Space.lg), PillStyle.OUTLINE, !ui.loadingMore) }
         }

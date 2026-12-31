@@ -36,8 +36,10 @@ A free, open-source Android player for podcasts, audio and music videos
 - **Search that understands you:** Hindi, English or "geeta" for गीता
 - **Made for long talks:** speed, 15 s back and 30 s forward, sleep timer, continues where you stopped
 - **Made for music:** overlapping crossfade, queue, shuffle, repeat, equalizer
-- **Your library:** likes, history, playlists, saved series
-- **Music videos** in ten languages, in YouTube's own player, with search, artists and genres (needs an API key)
+- **Your library:** likes, history, playlists, saved albums, books, podcasts and videos
+- **Home like a magazine:** a cover story every day, sections for music, videos, podcasts, audiobooks and radio
+- **Recommendations** counted on your phone, from your own history
+- **Music videos** in eleven languages, in YouTube's own player, with search, artists and genres (needs an API key)
 - **Several sources at once:** one search, one player; each title shows its source and licence
 - **Two widgets**, landscape player, dark and light theme, Android Auto browsing
 - **Private:** no account, no analytics, no ads by Sonivo; YouTube shows its own in videos and is only contacted after you agree
@@ -86,7 +88,7 @@ Kotlin, Jetpack Compose, Media3, Room, DataStore, WorkManager, Hilt, Glance.
 
 <details><summary><b>Where does the audio come from?</b></summary>
 
-Directly from the sources you switch on under Settings → Audio Sources. [Sources](docs/PROVIDER_INTEGRATION_STATUS.md) · [Licences](docs/PROVIDER_LICENCE_MATRIX.md) · [Rights](docs/RIGHTS_REGISTER.md)
+Directly from the sources you switch on under Settings → Audio Sources. [Sources](docs/PROVIDER_STATUS.md) · [Licences](docs/PROVIDER_LICENCE_MATRIX.md) · [Rights](docs/RIGHTS_REGISTER.md)
 </details>
 
 <details><summary><b>Can I add my own audio source?</b></summary>

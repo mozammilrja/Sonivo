@@ -142,7 +142,7 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
 private fun Extra(icon: Int?, label: String, description: String, active: Boolean, onClick: () -> Unit) {
     val c = Sonivo.colors
     val color = if (active) c.primary else c.textSecondary
-    Column(Modifier.widthIn(min = 56.dp, max = 84.dp).heightIn(min = 56.dp).clip(AlbumShape).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = description }, Arrangement.Center, Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(min = 56.dp, max = 84.dp).heightIn(min = 56.dp).clip(AlbumShape).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = description; if (label != description) stateDescription = label }, Arrangement.Center, Alignment.CenterHorizontally) {
         Box(Modifier.height(24.dp), Alignment.Center) { if (icon != null) SIcon(icon, null, size = 21.dp, tint = color) else SText(label, style = Type.time, color = color, maxLines = 1) }
         SText(if (icon == null) "Speed" else label, Modifier.padding(top = 3.dp), Type.small, color, maxLines = 1)
     }
@@ -193,7 +193,7 @@ private fun TitleRow(t: AudioTrack, liked: Boolean, onLike: () -> Unit, onArtist
 @Composable
 private fun Scrubber(vm: PlayerViewModel, s: PlayerState, t: AudioTrack) {
     // Live streams have no position to move: the dial shows the station instead.
-    if (s.isLive) return Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }) { Dial(t.seriesId, Modifier.fillMaxWidth().height(44.dp)); SText("Live", Modifier.padding(top = Space.sm), Type.time, Sonivo.colors.highlight) }
+    if (s.isLive) return Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }) { Dial(t.seriesId, Modifier.fillMaxWidth().height(44.dp)); SText("Live", Modifier.padding(top = Space.sm), Type.time, Sonivo.colors.primary) }
     val position by vm.position.collectAsStateWithLifecycle()
     ScrubberBar(position, s.durationMs, s.isDiscourse, vm.player::seekTo)
 }
@@ -206,7 +206,7 @@ fun ScrubberBar(position: Long, duration: Long, showRemaining: Boolean, onSeek: 
     val shown = (fraction * duration).toLong()
     val seek by rememberUpdatedState(onSeek)
     Column {
-        BoxWithConstraints(
+        Box(
             Modifier.fillMaxWidth().height(Space.touch).testTag("scrubber").semantics {
                 contentDescription = "Position"; stateDescription = "${Durations.clock(shown)} of ${Durations.clock(duration)}"
                 progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)

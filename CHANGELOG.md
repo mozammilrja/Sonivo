@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 (not released yet)
+**A new look:** "Immersive Editorial Audio" in plum and marigold, dark and light, with editorial type in Latin and Devanagari. The shape of a cover tells what it is: arches for people, tall books, rounded podcasts, a dial for radio.
+
+**Home in sections:** For you, Music, Videos, Podcasts, Audiobooks, Radio, Meditation. A cover story every day, a numbered chart, recommendations from your own history.
+
+**New pages:** welcome with a choice of languages, artists, privacy with everything that can be deleted.
+
+**Search** has filters for music, videos, artists, albums, playlists, podcasts, audiobooks and radio. YouTube channels and playlists can be searched on request.
+
+**Player:** a row of bars instead of a slider, a dial for live radio, previous and next also for spoken audio.
+
+Also: Bhojpuri, playlists of the labels, new icon colours.
+
 ## 1.2.0 (not released yet)
 **Music videos from YouTube**, in builds with an API key and after you agree: popular in India, ten language shelves from Hindi to international, artists, genres, search, channels, playlists and saved videos. They play in YouTube's own player, only while you see them, and stay apart from Sonivo's audio.
 

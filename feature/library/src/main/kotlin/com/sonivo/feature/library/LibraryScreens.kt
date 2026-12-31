@@ -80,9 +80,9 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
         if (u.isEmpty) { item(key = "empty") { MessageState("Your library is empty", "Tap the heart while something plays, save an album or podcast, or create a playlist. It all appears here.", Modifier.fillParentMaxHeight(.7f), action = "Explore Sonivo", onAction = { nav.go(Route.Home) }) }; return@LazyColumn }
         if (filter == null) item(key = "tiles") {
             // At most three, so they fill the width evenly on every phone.
-            Row(Modifier.padding(horizontal = Space.page, vertical = Space.sm), Arrangement.spacedBy(Space.s12)) {
+            Row(Modifier.padding(horizontal = Space.page, vertical = Space.sm).height(IntrinsicSize.Min), Arrangement.spacedBy(Space.s12)) {
                 Tile("${u.liked}", "Liked", Tone.LIKED, Modifier.weight(1f)) { nav.go(Route.Liked) }
-                if (u.hasDownloads) Tile("${u.downloads.size}", if (u.pending > 0) "Downloaded, ${u.pending} to go" else "Downloaded", Tone.MUSIC, Modifier.weight(1f)) { nav.go(Route.Downloads) }
+                if (u.hasDownloads) Tile("${u.downloads.size}", if (u.pending > 0) "Offline, ${u.pending} to go" else "Offline", Tone.MUSIC, Modifier.weight(1f)) { nav.go(Route.Downloads) }
                 else if (u.videos > 0) Tile("${u.videos}", "Saved videos", Tone.ENGLISH, Modifier.weight(1f)) { nav.go(Route.SavedVideos) }
                 Tile(null, "History", Tone.LAKE, Modifier.weight(1f)) { nav.go(Route.History) }
             }
@@ -105,9 +105,9 @@ fun LibraryScreen(vm: LibraryViewModel = hiltViewModel()) {
 
 /** A flat field with a large figure, or the engraving where there is nothing to count. */
 @Composable
-private fun Tile(number: String?, label: String, tone: Tone, modifier: Modifier, onClick: () -> Unit) = Column(modifier.height(116.dp).clip(AlbumShape).background(tone.field(Sonivo.colors)).clickable(role = Role.Button, onClick = onClick).padding(Space.s12), Arrangement.SpaceBetween) {
+private fun Tile(number: String?, label: String, tone: Tone, modifier: Modifier, onClick: () -> Unit) = Column(modifier.heightIn(min = 116.dp).fillMaxHeight().clip(AlbumShape).background(tone.field(Sonivo.colors)).clickable(role = Role.Button, onClick = onClick).padding(Space.s12), Arrangement.SpaceBetween) {
     if (number != null) SText(number, style = Type.numeral, maxLines = 1) else Dial(label, Modifier.fillMaxWidth(.6f).height(36.dp), needle = false)
-    SText(label, style = Type.label, maxLines = 2)
+    SText(label, Modifier.padding(top = Space.sm), Type.label, maxLines = 3)
 }
 
 private val SPOKEN = setOf(SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST)

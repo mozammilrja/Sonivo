@@ -54,6 +54,8 @@ data class UserSettings(
     val languages: Set<String> = emptySet(),
     /** The welcome page was answered. */
     val welcomed: Boolean = false,
+    /** A new listener who hasn't answered it yet. */
+    val welcomePending: Boolean = false,
 )
 
 /** What was playing when the app was last used, for resuming after a restart. */

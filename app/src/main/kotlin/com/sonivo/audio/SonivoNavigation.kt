@@ -176,14 +176,14 @@ private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator,
 @Composable
 private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val c = Sonivo.colors
-    Row(Modifier.fillMaxWidth().height(64.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         Tab.entries.forEach { t ->
             val on = t == selected
-            Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).heightIn(min = 64.dp).selectable(on, role = Role.Tab) { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 // The bar of the logo marks where you are.
-                Box(Modifier.size(28.dp, 3.dp).background(if (on) c.primary else androidx.compose.ui.graphics.Color.Transparent)); Spacer(Modifier.height(9.dp))
+                Box(Modifier.size(28.dp, 3.dp).background(if (on) c.primary else androidx.compose.ui.graphics.Color.Transparent)); Spacer(Modifier.height(8.dp))
                 SIcon(if (on) when (t) { Tab.HOME -> R.drawable.ic_home_fill; Tab.SEARCH -> R.drawable.ic_search_fill; Tab.LIBRARY -> R.drawable.ic_library_music_fill } else t.icon, null, size = 23.dp, tint = if (on) c.textPrimary else c.textSecondary)
-                SText(t.label, Modifier.padding(top = Space.xs), Type.label, if (on) c.textPrimary else c.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                SText(t.label, Modifier.padding(top = Space.xs, bottom = Space.xs), Type.label, if (on) c.textPrimary else c.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
             }
         }
     }

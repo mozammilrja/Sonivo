@@ -13,7 +13,7 @@ Every title shows its source and stated licence; tracks of Jamendo without one a
 
 # Osho World
 
-Only about this source. The others: [PROVIDER_INTEGRATION_STATUS.md](PROVIDER_INTEGRATION_STATUS.md).
+Only about this source. The others: [PROVIDER_STATUS.md](PROVIDER_STATUS.md).
 
 **Blocked: no permission, no authorised feed.** Releases don't offer it, and the build leaves out its feed address and token. Technical details: API_INTEGRATION.md.
 

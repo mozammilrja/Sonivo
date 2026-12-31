@@ -168,17 +168,23 @@ fun <T> Masthead(sections: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Un
 /** The opening of a page: a picture across the full width with the title over its lower edge. */
 @Composable
 fun CoverStory(title: String, line: String, artworkUrl: String?, tone: Tone, playing: Boolean, onOpen: () -> Unit, onPlay: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val c = Sonivo.colors
-    Box(modifier.fillMaxWidth().heightIn(max = 440.dp).aspectRatio(.92f, matchHeightConstraintsFirst = false).clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpen)) {
-        Artwork(artworkUrl, Modifier.matchParentSize(), RoundedCornerShape(0.dp), name = title, tone = tone)
-        // The only shade in the app: white type has to stay readable on any picture.
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, .42f to Color.Transparent, 1f to Color(0xE60E0912))))
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Space.page, vertical = Space.page), Arrangement.spacedBy(Space.md), Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                SText(title, Modifier.semantics { heading() }, Type.cover, Color(0xFFF6EFF5), maxLines = 3)
-                SText(line, Modifier.padding(top = Space.sm), Type.body, Color(0xFFDDD2E0), maxLines = 2)
+    // Never taller than two thirds of the window, so the page below shows that it goes on: also in landscape and on tablets.
+    val window = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val height = minOf(maxWidth / .92f, 440.dp, (window * .66f).coerceAtLeast(260.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min = height).clickable(role = Role.Button, onClickLabel = "Open", onClick = onOpen), Alignment.BottomStart) {
+            Artwork(artworkUrl, Modifier.matchParentSize(), RoundedCornerShape(0.dp), name = title, tone = tone)
+            // The only shade in the app. It belongs to the text, so that every line stays readable on a white cover too.
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(72.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA80E0912)))))
+                Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xA80E0912), Color(0xE60E0912)))).padding(horizontal = Space.page).padding(bottom = Space.page), Arrangement.spacedBy(Space.md), Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        SText(title, Modifier.semantics { heading() }, Type.cover, Color(0xFFF6EFF5), maxLines = 3)
+                        SText(line, Modifier.padding(top = Space.sm), Type.body, Color(0xFFDDD2E0), maxLines = 2)
+                    }
+                    if (onPlay != null) Box(Modifier.size(56.dp).clip(CircleShape).background(DarkColors.primary).clickable(role = Role.Button, onClick = onPlay), Alignment.Center) { SIcon(if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (playing) "Pause $title" else "Play $title", size = 28.dp, tint = DarkColors.onPrimary) }
+                }
             }
-            if (onPlay != null) Box(Modifier.size(56.dp).clip(CircleShape).background(DarkColors.primary).clickable(role = Role.Button, onClick = onPlay), Alignment.Center) { SIcon(if (playing) R.drawable.ic_pause_fill else R.drawable.ic_play_arrow_fill, if (playing) "Pause $title" else "Play $title", size = 28.dp, tint = DarkColors.onPrimary) }
         }
     }
 }
