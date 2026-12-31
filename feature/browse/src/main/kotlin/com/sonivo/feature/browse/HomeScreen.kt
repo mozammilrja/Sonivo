@@ -169,7 +169,7 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
     val playing = player.state.stateIn(this, PlayerState())
 
     private val shown = listOf(CategoryIds.HINDI, CategoryIds.ENGLISH, CategoryIds.MUSIC, CategoryIds.MEDITATION, CategoryIds.NEW, CategoryIds.TRENDING, CategoryIds.POPULAR_NEW, CategoryIds.NEW_BOOKS)
-    private val content = combine(catalog.series(), combine(shown.map(catalog::seriesInCategory)) { l -> shown.zip(l.toList()).toMap() }, ::Pair)
+    private val content = combine(catalog.series(), combine(shown.map(catalog::homeShelf)) { l -> shown.zip(l.toList()).toMap() }, ::Pair)
     private val discovery = combine(catalog.firstTracks(CategoryIds.NEW, NEW_SONGS), catalog.categories()) { songs, c -> songs to c.map { it.id }.toSet().let { ids -> LanguageFilter.entries.mapNotNull { it.audio }.filter { CategoryIds.language(it) in ids } } }
     val state = combine(
         content, combine(library.history(30), catalog.newEpisodes(12), ::Pair), combine(catalog.tracksOfKinds(setOf(TrackKind.MUSIC), 8), catalog.tracksOfKinds(setOf(TrackKind.MEDITATION), 8), ::Pair),
@@ -189,7 +189,9 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
         viewModelScope.launch { videos.access.distinctUntilChanged().collect { if (it != VideoAccess.ON) shelves.clear() } }
         viewModelScope.launch { connectivity.online.collect { if (it) shelves.backOnline() } }
         // Track lists are loaded per series on demand; the music and meditation pages need a few up front.
-        viewModelScope.launch { content.map { (_, c) -> (c[CategoryIds.NEW].orEmpty().take(NEW_SONGS) + c[CategoryIds.MUSIC].orEmpty().take(2) + c[CategoryIds.MEDITATION].orEmpty().take(4)).map { it.id }.distinct() }.distinctUntilChanged().collectLatest { ids -> ids.forEach { catalog.ensureTracks(it) } } }
+        // Tried again after each refresh and when the connection returns; what is stored already costs nothing.
+        val wanted = content.map { (_, c) -> (c[CategoryIds.NEW].orEmpty().take(NEW_SONGS) + c[CategoryIds.MUSIC].orEmpty().take(2) + c[CategoryIds.MEDITATION].orEmpty().take(4)).map { it.id }.distinct() }.distinctUntilChanged()
+        viewModelScope.launch { combine(wanted, connectivity.online, catalog.sync.map { it.running }.distinctUntilChanged(), ::Triple).collectLatest { (ids, online, running) -> if (online && !running) ids.forEach { catalog.ensureTracks(it) } } }
     }
     /** Usually the splash screen has started the first sync. It hasn't when Android ended the app meanwhile and this page was restored. */
     private suspend fun firstSync() { if (settings.settings.first().lastSyncAt == 0L && catalog.sync.value.let { !it.running && it.error == null }) catalog.refresh() }
@@ -198,7 +200,7 @@ class HomeViewModel @Inject constructor(private val catalog: CatalogRepository, 
     /** Home is visible again. New titles appear without pulling, but the same answer isn't fetched over and over. */
     fun renew() { shelves.renew(); viewModelScope.launch { if (settings.settings.first().lastSyncAt > 0) catalog.refreshIfOlder(RENEW_MS) } }
     /** The listener pulled the page down. */
-    fun pull() { viewModelScope.launch { refreshing.value = true; shelves.refresh(); catalog.refreshIfOlder(PULL_MS); refreshing.value = false } }
+    fun pull() { viewModelScope.launch { refreshing.value = true; shelves.refresh(); if (catalog.sync.value.running) catalog.sync.first { !it.running } else state.value.let { s -> catalog.refreshIfOlder(if (s.failed.isNotEmpty() || s.syncError != null) 0 else PULL_MS) }; refreshing.value = false } }
     fun refresh() { viewModelScope.launch { catalog.refresh() } }
     fun play(tracks: List<AudioTrack>, index: Int, context: String) = player.play(tracks, index, context)
     fun toggle() = player.togglePlay()
@@ -251,8 +253,9 @@ fun HomeContent(s: HomeUiState, page: HomePage, language: LanguageFilter?, playi
             IconBtn(R.drawable.ic_search, stringResource(R.string.search), { nav.go(Route.SearchQuery()) })
             HeaderBadge { nav.go(Route.Settings) }
         }
-        Masthead(sections(s, page, video).map { it to stringResource(it.label) }, page, a.open)
-        PullToRefreshBox(refreshing, a.pull, Modifier.fillMaxSize()) { BoxWithConstraints {
+        val pages = sections(s, page, video)
+        Masthead(pages.map { it to stringResource(it.label) }, page, a.open)
+        PullToRefreshBox(refreshing, a.pull, Modifier.fillMaxSize().swipeSideways(onPrevious = { pages.getOrNull(pages.indexOf(page) - 1)?.let(a.open) }, onNext = { pages.getOrNull(pages.indexOf(page) + 1)?.let(a.open) })) { BoxWithConstraints {
             val tall = Modifier.fillMaxWidth().heightIn(min = maxHeight * .8f)
             // A new notice goes above the first item, where nobody at the top of the page would see it.
             LaunchedEffect(s.failed.isNotEmpty()) { if (s.failed.isNotEmpty() && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
@@ -333,7 +336,7 @@ private fun LazyListScope.forYou(s: HomeUiState, v: HomeVideos, va: HomeVideoAct
     continueListening(s.history, playing, a, nav)
     shelf(R.string.recommended_for_you, s.recommended, nav, note = R.string.from_what_you_played_on_this_phone)
     chart(v, va, nav, 5)
-    fresh(s, playing, a, nav)
+    fresh(s, s.music, playing, a, nav)
     discover(s, v, nav)
     // Few language shelves instead of all: the chosen ones, or the first three. The others wait in the Videos section.
     val first = v.favourites.filter { it !in v.hidden }.ifEmpty { LanguageFilter.entries.filter { it !in v.hidden }.take(3) }
@@ -386,22 +389,23 @@ private fun LazyListScope.languageVideos(type: HomeSectionType, v: HomeVideos, a
 }
 
 private fun LazyListScope.music(s: HomeUiState, here: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {
-    story(s, here, playing, a, nav, if (s.shelf(CategoryIds.NEW).isEmpty()) R.string.album_of_the_day else R.string.new_release); fresh(s, playing, a, nav); if (s.newSongs.isEmpty()) tracks(R.string.tracks_to_discover, s.musicTracks, playing, a); people(here, nav); grid(R.string.all_albums, here, nav)
+    story(s, here, playing, a, nav, if (s.shelf(CategoryIds.NEW).none { it in here }) R.string.album_of_the_day else R.string.new_release); fresh(s, here, playing, a, nav); if (s.newSongs.isEmpty()) tracks(R.string.tracks_to_discover, s.musicTracks, playing, a); people(here, nav); grid(R.string.all_albums, here, nav)
 }
 
 /** What the sources published last. Each part appears only when a source really delivers it. */
-private fun LazyListScope.fresh(s: HomeUiState, playing: PlayerState, a: HomeActions, nav: Navigator) {
-    val new = s.shelf(CategoryIds.NEW); val trending = s.shelf(CategoryIds.TRENDING); val popular = s.shelf(CategoryIds.POPULAR_NEW).filter { it !in new }
+private fun LazyListScope.fresh(s: HomeUiState, from: List<AudioSeries>, playing: PlayerState, a: HomeActions, nav: Navigator) {
+    val here = from.mapTo(HashSet()) { it.id }
+    val new = s.shelf(CategoryIds.NEW).filter { it.id in here }; val trending = s.shelf(CategoryIds.TRENDING).filter { it.id in here }; val popular = s.shelf(CategoryIds.POPULAR_NEW).filter { it.id in here && it !in new }
     shelf(R.string.new_releases, new, nav, note = R.string.newest_first)
-    tracks(R.string.new_songs, s.newSongs, playing, a)
+    tracks(R.string.new_songs, s.newSongs.filter { it.seriesId in here }, playing, a)
     shelf(R.string.trending_music, trending, nav)
     shelf(R.string.popular_new_music, popular, nav, note = R.string.released_lately_played_most)
-    shelf(R.string.albums_to_discover, s.music.filter { it !in new && it !in trending && it !in popular }.take(16), nav)
+    shelf(R.string.albums_to_discover, from.filter { it !in new && it !in trending && it !in popular }.take(16), nav)
 }
 
 /** Languages the sources really have, as doors to their own pages. */
 private fun LazyListScope.discover(s: HomeUiState, v: HomeVideos, nav: Navigator) {
-    val all = if (v.on) LanguageFilter.entries.filter { it !in v.hidden } else LanguageFilter.entries.filter { it.audio in s.languages }
+    val all = LanguageFilter.entries.filter { it !in v.hidden && (v.on || it.audio in s.languages) }
     if (all.size < 2) return
     item(key = "languages") {
         val res = LocalResources.current

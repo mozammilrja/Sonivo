@@ -16,6 +16,9 @@ abstract class CatalogDao {
     @Query("SELECT * FROM series WHERE atHome ORDER BY position") abstract fun series(): Flow<List<SeriesEntity>>
     @Query("SELECT s.* FROM series s JOIN series_category c ON c.seriesId = s.id WHERE c.categoryId = :categoryId ORDER BY c.place, s.position")
     abstract fun seriesInCategory(categoryId: String): Flow<List<SeriesEntity>>
+    /** Without what was only found by leafing through the category. */
+    @Query("SELECT s.* FROM series s JOIN series_category c ON c.seriesId = s.id WHERE c.categoryId = :categoryId AND s.atHome ORDER BY c.place, s.position")
+    abstract fun homeShelf(categoryId: String): Flow<List<SeriesEntity>>
     @Query("SELECT * FROM series WHERE id = :id") abstract fun seriesById(id: String): Flow<SeriesEntity?>
     @Query("SELECT * FROM series WHERE artistId = :artistId ORDER BY position") abstract fun seriesByArtist(artistId: String): Flow<List<SeriesEntity>>
     @Query("SELECT * FROM artist WHERE id = :id") abstract fun artist(id: String): Flow<ArtistEntity?>
@@ -40,6 +43,9 @@ abstract class CatalogDao {
     @Upsert abstract suspend fun putArtists(items: List<ArtistEntity>)
     @Upsert abstract suspend fun putSeries(items: List<SeriesEntity>)
     @Upsert abstract suspend fun putTracks(items: List<TrackEntity>)
+    /** The source's own order replaces the place a title got by leafing. */
+    @Upsert abstract suspend fun setLinks(items: List<SeriesCategoryEntity>)
+    @Query("DELETE FROM series_category WHERE categoryId IN (:shelves) AND seriesId IN (SELECT id FROM series WHERE NOT atHome)") abstract suspend fun dropOldPlaces(shelves: Set<String>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun putLinks(items: List<SeriesCategoryEntity>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addSeries(items: List<SeriesEntity>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addArtists(items: List<ArtistEntity>)
@@ -49,7 +55,7 @@ abstract class CatalogDao {
     /** What stays on the home page may still have left a list, for example the new releases. */
     @Query("DELETE FROM series_category WHERE categoryId NOT IN (:keep) AND seriesId NOT IN (:stay) AND seriesId IN (SELECT id FROM series WHERE atHome AND providerId = :provider)") abstract suspend fun clearHomeLinks(provider: String, keep: Set<String>, stay: Set<String>)
     /** One song of each of the first albums in a category. Mixes and recorded radio shows of an hour are no songs. */
-    @Query("SELECT t.* FROM track t JOIN series_category c ON c.seriesId = t.seriesId WHERE c.categoryId = :categoryId AND t.kind = 'MUSIC' AND t.available AND t.durationMs <= 900000 AND t.number = (SELECT MIN(n.number) FROM track n WHERE n.seriesId = t.seriesId AND n.available AND n.durationMs <= 900000) ORDER BY c.place LIMIT :limit")
+    @Query("SELECT t.* FROM track t JOIN series_category c ON c.seriesId = t.seriesId JOIN series s ON s.id = t.seriesId AND s.atHome WHERE c.categoryId = :categoryId AND t.kind = 'MUSIC' AND t.available AND t.durationMs <= 900000 AND t.number = (SELECT MIN(n.number) FROM track n WHERE n.seriesId = t.seriesId AND n.available AND n.durationMs <= 900000) ORDER BY c.place LIMIT :limit")
     abstract fun firstTracks(categoryId: String, limit: Int): Flow<List<TrackEntity>>
     @Query("UPDATE series SET atHome = 0 WHERE id IN (:ids)") abstract suspend fun leaveHome(ids: List<String>)
     @Query("SELECT id FROM series WHERE atHome AND providerId = :provider") abstract suspend fun homeIds(provider: String): List<String>
@@ -82,7 +88,7 @@ abstract class CatalogDao {
         val known = sizes().associateBy { it.id }
         putCategories(categories); putArtists(artists)
         putSeries(series.map { s -> known[s.id]?.takeIf { s.trackCount == 0 }?.let { s.copy(trackCount = it.trackCount, durationMs = if (s.durationMs > 0) s.durationMs else it.durationMs) } ?: s })
-        putLinks(links)
+        setLinks(links)
     }
     @Query("SELECT artworkUrl FROM series WHERE id = :id AND artworkUrl IS NOT NULL UNION SELECT artworkUrl FROM track WHERE seriesId = :id AND artworkUrl IS NOT NULL") abstract suspend fun covers(id: String): List<String>
     @Query("DELETE FROM saved_series WHERE seriesId = :id") abstract suspend fun unsave(id: String)
@@ -94,7 +100,7 @@ abstract class CatalogDao {
         dropEmptySeries(id); dropOrphanArtists(); dropOrphanTranscripts()
         return covers
     }
-    @Transaction open suspend fun tidy() { dropUnusedSeries(); dropOrphanTracks(); dropOrphanLinks(); dropOrphanArtists(); dropOrphanTranscripts() }
+    @Transaction open suspend fun tidy() { dropOldPlaces(com.sonivo.core.model.CategoryIds.SHELVES); dropUnusedSeries(); dropOrphanTracks(); dropOrphanLinks(); dropOrphanArtists(); dropOrphanTranscripts() }
 
     @Transaction
     open suspend fun replaceTracks(seriesId: String, items: List<TrackEntity>) {

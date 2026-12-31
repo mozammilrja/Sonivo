@@ -54,7 +54,7 @@ class VideoTest {
     private val source = PreparedVideos()
     private val audio get() = ApplicationProvider.getApplicationContext<Context>().getSystemService(AudioManager::class.java)
 
-    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); app.videoSource().fake = source; runBlocking { app.videos().switchOff(); app.settings().update { it.copy(providerChoices = emptyMap()) } } }
+    @Before fun setUp() { device.wakeUp(); device.executeShellCommand("wm dismiss-keyguard"); grantNotifications(); reset(); app.videoSource().fake = source; runBlocking { app.videos().switchOff(); app.settings().update { it.copy(providerChoices = SAMPLE_ONLY) } } }
     @After fun stop() { onMain { if (app.player().state.value.isPlaying) app.player().togglePlay() }; runBlocking { app.videos().clearSaved(); app.videos().switchOff() }; app.videoSource().fake = null }
 
     private fun agree() = runBlocking { app.videos().agree() }

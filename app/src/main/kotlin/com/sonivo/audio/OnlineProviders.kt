@@ -17,7 +17,7 @@ import okhttp3.OkHttpClient
  * Releases leave out what isn't approved or not configured; [all] keeps it for the debug build's source page.
  */
 fun onlineProviders(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider, all: Boolean = false): List<AudioProvider> = listOf(
-    InternetArchiveProvider(ProviderHttp(client, policy, pauseMs = 500), policy), podcasts, RadioBrowserProvider(ProviderHttp(client, policy), policy),
+    InternetArchiveProvider(ProviderHttp(client, policy, pauseMs = 500, parallel = 3), policy), podcasts, RadioBrowserProvider(ProviderHttp(client, policy), policy),
     AudiusProvider(ProviderHttp(client, policy, pauseMs = 150, parallel = 2), policy, BuildConfig.AUDIUS_API_KEY),
     JamendoProvider(ProviderHttp(client, policy), policy, BuildConfig.JAMENDO_CLIENT_ID),
     OshoWorldProvider(client, OshoWorldProvider.Config(BuildConfig.OSHOWORLD_FEED_URL, BuildConfig.OSHOWORLD_MEDIA_URL, downloadsPermitted = BuildConfig.OSHOWORLD_DOWNLOADS, accessToken = BuildConfig.OSHOWORLD_TOKEN)),

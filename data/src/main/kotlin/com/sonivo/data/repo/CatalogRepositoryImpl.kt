@@ -39,6 +39,7 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     override fun category(id: String) = dao.category(id).map { it?.toModel() }
     override fun series() = dao.series().visible()
     override fun seriesInCategory(categoryId: String) = dao.seriesInCategory(categoryId).visible()
+    override fun homeShelf(categoryId: String) = dao.homeShelf(categoryId).visible()
     override fun seriesById(id: String) = dao.seriesById(id).map { it?.toModel() }
     override fun tracks(seriesId: String) = dao.tracks(seriesId).map { l -> l.map { it.toModel() } }
     override fun artist(id: String) = dao.artist(id).map { it?.toModel() }
@@ -85,12 +86,16 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     /** Runs to its end even when the screen that asked for it is closed: the first sync starts on the splash screen. */
     override suspend fun refresh(): Result<Unit> = scope.async { runRefresh() }.await()
 
-    /** Set when a source failed or answered only in part. The others are fine, so this is no error of the whole. */
-    @Volatile private var incomplete = false
+    /** Refreshes in a row in which a source or a part was missing; null before the first one since the app was started. */
+    @Volatile private var troubles: Int? = null
+    @Volatile private var triedAt = 0L
+    internal var clock: () -> Long = System::currentTimeMillis
     override suspend fun refreshIfOlder(maxAgeMs: Long): Boolean {
         if (sync.value.running) return false
-        val age = System.currentTimeMillis() - settings.settings.first().lastSyncAt
-        val wait = if (incomplete || sync.value.error != null) minOf(maxAgeMs, RETRY_MS) else maxAgeMs
+        val now = clock()
+        // Also a failed attempt counts, otherwise a source in trouble would be asked again and again.
+        val age = now - maxOf(settings.settings.first().lastSyncAt, triedAt)
+        val wait = when (val n = troubles) { null -> minOf(maxAgeMs, FIRST_MS); 0 -> maxAgeMs; else -> minOf(maxAgeMs, RETRY_MS shl (n - 1).coerceAtMost(6)) }
         // A negative age means that the clock was set back.
         if (age in 0 until wait) return false
         refresh(); return true
@@ -98,13 +103,14 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
 
     private suspend fun runRefresh(): Result<Unit> = refreshLock.withLock {
         sync.value = SyncState(running = true)
+        var whole = false
         val result = attempt {
             val enabled = manager.enabled()
             if (enabled.isEmpty()) { dao.replaceHome(emptySet(), emptySet(), emptySet(), emptyMap(), emptyList(), emptyList(), emptyList(), emptyList()); throw CatalogException("No audio source is connected.") }
             val loaded = AtomicInteger()
             val answers = manager.home { n -> loaded.addAndGet(n).let { sync.value = SyncState(true, it, it) } }
             val parts = answers.mapNotNull { it.getOrNull() }
-            incomplete = parts.size < answers.size || parts.any { it.keepSeries.isNotEmpty() || it.keepCategories.isNotEmpty() }
+            whole = parts.size == answers.size && parts.all { it.missing == 0 }
             if (parts.isEmpty()) throw answers.first().exceptionOrNull()!!
             // Series of all sources take turns, so none fills the home page alone.
             val series = ProviderManager.interleave(parts.map { it.series })
@@ -115,10 +121,11 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
             )
             // Every podcast host was unreachable, for example: that was no successful sync.
             if (series.isEmpty() && parts.any { it.keepSeries.isNotEmpty() || it.keepCategories.isNotEmpty() }) throw IOException("No source delivered anything")
-            settings.update { it.copy(lastSyncAt = System.currentTimeMillis()) }
+            settings.update { it.copy(lastSyncAt = clock()) }
             // Nothing to show although a source failed: that failure is the reason, not an empty catalog.
             if (dao.seriesCount(enabled.map { it.info.id }.toSet()) == 0) answers.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
         }
+        triedAt = clock(); troubles = if (whole && result.isSuccess) 0 else (troubles ?: 0) + 1
         sync.value = SyncState(false, sync.value.done, sync.value.total, result.exceptionOrNull()?.let(::describe))
         result
     }
@@ -196,7 +203,9 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     override suspend fun stream(trackId: String) = manager.resolve(trackId)
 
     companion object {
+        /** Doubled each time, so a podcast that is gone for good doesn't keep all sources busy. */
         private const val RETRY_MS = 10 * 60_000L
+        private const val FIRST_MS = 3_600_000L
         private val NOTHING = SearchResults(emptyList(), emptyList(), emptyList())
         fun typeOf(k: SeriesKind) = when (k) { SeriesKind.STATION -> AudioType.RADIO; SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST -> AudioType.SPOKEN; else -> AudioType.MUSIC }
         fun typeOf(k: TrackKind) = when (k) { TrackKind.RADIO -> AudioType.RADIO; TrackKind.DISCOURSE -> AudioType.SPOKEN; else -> AudioType.MUSIC }

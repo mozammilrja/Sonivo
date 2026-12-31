@@ -19,8 +19,19 @@ import kotlinx.coroutines.withTimeout
 class ProviderManager(private val registry: ProviderRegistry, private val choices: Flow<Map<String, Boolean>>, private val timeoutMs: Long = 20_000, private val homeTimeoutMs: Long = 75_000, private val clock: () -> Long = System::currentTimeMillis, private val reports: SourceReports = MemoryReports()) {
     private data class Seen(val health: ProviderHealth, val detail: String = "")
     private val seen = MutableStateFlow<Map<String, Seen>>(emptyMap())
-    /** Every answer of a source is noted, also those of a search or a page. */
-    private suspend fun note(id: String, r: Result<*>, titles: Int?) = clock().let { now -> reports.note(id) { if (r.isSuccess) it.copy(lastAnswerAt = now, lastSuccessAt = now, titles = titles ?: it.titles) else it.copy(lastAnswerAt = now, lastErrorAt = now, lastError = SourceReports.reason(r.exceptionOrNull())) } }
+    /** Only what really came from a source counts as its answer: some calls need no request, and a home page may have come only in part. */
+    private suspend fun note(id: String, r: Result<*>) {
+        val now = clock()
+        fun failed(why: String): (ProviderReport) -> ProviderReport = { it.copy(lastAnswerAt = now, lastErrorAt = now, lastError = why) }
+        val change: (ProviderReport) -> ProviderReport = when (val x = r.getOrNull()) {
+            null -> if (r.isSuccess) return else failed(SourceReports.reason(r.exceptionOrNull()))
+            is HomePart -> if (x.asked == 0) return else if (x.series.isEmpty() && x.missing > 0) failed("Nothing could be loaded") else ({ it.copy(lastAnswerAt = now, lastSuccessAt = now, titles = x.series.size, lastErrorAt = if (x.missing > 0) now else it.lastErrorAt, lastError = if (x.missing > 0) "${x.missing} lists missing" else it.lastError) })
+            is ProviderPage -> if (x.series.isEmpty() && x.tracks.isEmpty()) return else ({ it.copy(lastAnswerAt = now, lastSuccessAt = now) })
+            is List<*> -> if (x.isEmpty()) return else ({ it.copy(lastAnswerAt = now, lastSuccessAt = now) })
+            else -> return
+        }
+        reports.note(id, change)
+    }
 
     val states: Flow<List<ProviderState>> = combine(choices, seen, reports.all) { chosen, seen, reports ->
         registry.all.map { p ->
@@ -37,7 +48,7 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
     fun info(id: String) = registry[id]?.info
     suspend fun enabled(): List<AudioProvider> = choices.first().let { c -> registry.all.filter { isOn(it, c) } }
 
-    private suspend fun <T> ask(p: AudioProvider, limitMs: Long = timeoutMs, block: suspend AudioProvider.() -> T): Result<T> = answer(p, limitMs, block).also { note(p.info.id, it, ((it.getOrNull() as? HomePart)?.series?.size)) }
+    private suspend fun <T> ask(p: AudioProvider, limitMs: Long = timeoutMs, block: suspend AudioProvider.() -> T): Result<T> = answer(p, limitMs, block).also { note(p.info.id, it) }
 
     private suspend fun <T> answer(p: AudioProvider, limitMs: Long, block: suspend AudioProvider.() -> T): Result<T> = try {
         // Never on the main thread: some answers take a while to read.
@@ -54,7 +65,11 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
         enabled().filter { only == null || it.info.id == only }.map { p -> async { p to ask(p, minOf(limitMs, timeoutMs), block) } }.awaitAll()
     }
 
-    class HomePart(val provider: ProviderInfo, val series: List<AudioSeries>, val categories: List<AudioCategory>, val artists: List<Artist>, val keepSeries: Set<String>, val keepCategories: Set<String>, /** Place of each id in a category. */ val places: Map<String, Map<String, Int>> = emptyMap())
+    class HomePart(val provider: ProviderInfo, val series: List<AudioSeries>, val categories: List<AudioCategory>, val artists: List<Artist>, val keepSeries: Set<String>, val keepCategories: Set<String>, /** Place of each id in a category. */ val places: Map<String, Map<String, Int>> = emptyMap()) {
+        val missing get() = keepSeries.size + keepCategories.size
+        /** Zero for a source that has nothing to ask for, such as podcasts before the first one was added. */
+        val asked get() = series.size + missing
+    }
 
     /** A source only counts as connected once it has really delivered series. */
     suspend fun home(onDone: (loaded: Int) -> Unit = {}): List<Result<HomePart>> = coroutineScope {

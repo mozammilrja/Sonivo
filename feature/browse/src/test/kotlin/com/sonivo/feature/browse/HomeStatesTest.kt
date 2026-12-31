@@ -1,6 +1,8 @@
 package com.sonivo.feature.browse
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.sonivo.core.model.*
@@ -65,5 +67,14 @@ class HomeStatesTest {
     @Test fun `recommendations come from what was played`() {
         val l = listOf(AudioSeries("a", "A", artistId = "x", artistName = "X", language = ContentLanguage.HINDI), AudioSeries("b", "B", artistId = "x", artistName = "X", language = ContentLanguage.HINDI), AudioSeries("c", "C", artistId = "y", artistName = "Y", language = ContentLanguage.HINDI), AudioSeries("d", "D", artistId = "z", artistName = "Z", kind = SeriesKind.ALBUM))
         val heard = HistoryItem(track.copy(seriesId = "a", artistId = "x", language = ContentLanguage.HINDI), 1, 1, false); assertEquals(listOf("b", "c"), Recommend.from(l, listOf(heard)).map { it.id }); assertTrue(Recommend.from(l, emptyList()).isEmpty())
+    }
+
+    /** Reported by the owner: gestures did nothing. */
+    @Test fun `a swipe turns to the next section and back`() {
+        val opened = mutableListOf<HomePage>(); val s = HomeUiState(false, series + AudioSeries("m", "Album", artistId = "a", artistName = "A", kind = SeriesKind.ALBUM)); var page by androidx.compose.runtime.mutableStateOf(HomePage.FOR_YOU)
+        rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { HomeContent(s, page, null, PlayerState(), HomeActions(open = { opened += it; page = it })) } } }
+        rule.onNodeWithTag("home").performTouchInput { swipeRight() }; assertTrue("nothing before the first", opened.isEmpty())
+        rule.onNodeWithTag("home").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .8f, height * .97f), androidx.compose.ui.geometry.Offset(width * .2f, height * .97f), 200) }; assertEquals(listOf(HomePage.MUSIC), opened)
+        rule.onNodeWithTag("home").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .2f, height * .15f), androidx.compose.ui.geometry.Offset(width * .8f, height * .15f), 200) }; assertEquals(listOf(HomePage.MUSIC, HomePage.FOR_YOU), opened)
     }
 }

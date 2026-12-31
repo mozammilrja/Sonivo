@@ -165,6 +165,6 @@ class ProvidersTest {
     @Test fun `radio has a page for every indian language`() = runBlocking {
         val ids = radio().categories().map { it.id }; listOf("hindi", "punjabi", "bengali", "marathi", "tamil", "telugu", "malayalam", "kannada", "bhojpuri").forEach { assertTrue(it, it in ids) }
         answer = { "[]" }; radio().browse("tamil", 0); assertEquals("tamil", asked.last().url.queryParameter("language"))
-        answer = { "[${station().replace("hindi,urdu", "english,tamil")}]" }; assertEquals(ContentLanguage.TAMIL, radio().browse("tamil", 0).series.single().language); assertEquals(ContentLanguage.ENGLISH, radio().browse("radio", 0).series.single().language)
+        answer = { "[${station().replace("hindi,urdu", "english,tamil")}]" }; assertEquals(ContentLanguage.TAMIL, radio().browse("tamil", 0).series.single().language); assertEquals("English is named beside it", ContentLanguage.TAMIL, radio().browse("radio", 0).series.single().language); assertEquals(ContentLanguage.HINDI, radio().search(SearchRequest("gold", language = ContentLanguage.HINDI)).tracks.single().language); assertTrue(asked.last { it.url.queryParameter("name") != null }.url.queryParameter("language") == "hindi"); radio().browse("bengali", 0); assertEquals("bengali", asked.last().url.queryParameter("language"))
     }
 }

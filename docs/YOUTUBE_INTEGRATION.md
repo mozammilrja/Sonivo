@@ -2,7 +2,7 @@
 
 31 December 2026, version 1.3.0. Found with the official **YouTube Data API v3**, played by the official **IFrame Player API**. Nothing else: no scraping, no stream addresses, no downloads, no audio extraction.
 
-**State:** complete, but switched off until the owner has an API key. Without one there is no trace of videos in the app. The search and the shelves have only run against a test server; the player has played a real video.
+**State:** complete, but switched off until the owner has an API key. Without one, debug and staging builds say so on Home; releases leave videos out until `youtube=yes`. The search and the shelves have only run against a test server; the player has played a real video.
 
 ## Setting it up (owner, about 15 minutes, free)
 1. [console.cloud.google.com](https://console.cloud.google.com): create **one** project for Sonivo. Google allows one project per app.

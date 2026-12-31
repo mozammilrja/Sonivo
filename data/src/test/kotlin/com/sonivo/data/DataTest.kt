@@ -108,9 +108,17 @@ class DataTest {
         catalog.ensureTracks("newest").getOrThrow(); assertTrue("spoken tracks are no songs", catalog.firstTracks(CategoryIds.NEW, 5).first().isEmpty())
     }
     @Test fun `the same catalogue isn't fetched again and again, but a failed source is`() = runBlocking {
-        providers = listOf(provider, second); assertTrue(catalog.refreshIfOlder(60_000)); assertFalse(catalog.refreshIfOlder(60_000)); assertEquals(1, provider.homes); assertTrue(catalog.refreshIfOlder(0)); assertEquals(2, provider.homes)
-        second.failure = IOException("x"); catalog.refresh(); settings.update { it.copy(lastSyncAt = System.currentTimeMillis() - 11 * 60_000) }; assertTrue("a source is missing", catalog.refreshIfOlder(6 * 3_600_000L)); second.failure = null; catalog.refresh()
-        settings.update { it.copy(lastSyncAt = System.currentTimeMillis() - 11 * 60_000) }; assertFalse("all answered", catalog.refreshIfOlder(6 * 3_600_000L)); settings.update { it.copy(lastSyncAt = System.currentTimeMillis() + 999_999) }; assertTrue("clock set back", catalog.refreshIfOlder(6 * 3_600_000L))
+        var now = 1_000_000_000L; val minute = 60_000L; val hours = 6 * 60 * minute; catalog.clock = { now }; providers = listOf(provider, second)
+        assertTrue(catalog.refreshIfOlder(minute)); assertFalse(catalog.refreshIfOlder(minute)); assertEquals(1, provider.homes); assertTrue("asked for by hand", catalog.refreshIfOlder(0)); assertEquals(2, provider.homes)
+        now += 5 * 60 * minute; assertFalse("all answered", catalog.refreshIfOlder(hours)); second.failure = IOException("x"); now += 2 * 60 * minute; assertTrue(catalog.refreshIfOlder(hours))
+        now += 9 * minute; assertFalse(catalog.refreshIfOlder(hours)); now += 2 * minute; assertTrue("a source is missing", catalog.refreshIfOlder(hours)); now += 11 * minute; assertFalse("waits longer each time", catalog.refreshIfOlder(hours)); now += 10 * minute; assertTrue(catalog.refreshIfOlder(hours))
+        provider.failure = IOException("y"); now += 7 * 60 * minute; assertTrue(catalog.refreshIfOlder(hours)); assertNotNull(catalog.sync.value.error); val asked = provider.homes; repeat(3) { catalog.refreshIfOlder(hours) }; assertEquals("a failed attempt counts too", asked, provider.homes)
+        provider.failure = null; second.failure = null; assertTrue(catalog.refreshIfOlder(0)); now -= 50 * minute; assertTrue("clock set back", catalog.refreshIfOlder(hours))
+    }
+    @Test fun `leafing through new releases doesn't change the home page`() = runBlocking {
+        provider.series = listOf(AudioSeries("n1", "N1", artistId = "a", artistName = "A", kind = SeriesKind.ALBUM, publishedAt = 9, categoryIds = listOf(CategoryIds.NEW))); catalog.refresh().getOrThrow(); catalog.loadMore(CategoryIds.NEW, 0).getOrThrow()
+        assertEquals(listOf("n1", "extra0"), catalog.seriesInCategory(CategoryIds.NEW).first().map { it.id }); assertEquals(listOf("n1"), catalog.homeShelf(CategoryIds.NEW).first().map { it.id })
+        provider.series = listOf(AudioSeries("extra0", "E", artistId = "b", artistName = "B", kind = SeriesKind.ALBUM, publishedAt = 10, categoryIds = listOf(CategoryIds.NEW))) + provider.series; catalog.refresh().getOrThrow(); assertEquals("its real place counts", listOf("extra0", "n1"), catalog.homeShelf(CategoryIds.NEW).first().map { it.id })
     }
     @Test fun `people are found through their titles`() = runBlocking {
         seed(); provider.found = ProviderPage(tracks = listOf(AudioTrack("x", "y", "Y", 1, "Song", "", "by/z", "Zonii Beats", kind = TrackKind.MUSIC))); val o = catalog.search(SearchRequest("zonii")); assertEquals(listOf("Zonii Beats"), o.results.artists.map { it.name }); assertTrue(catalog.search(SearchRequest("zonii", AudioType.MUSIC)).results.artists.isEmpty())

@@ -119,4 +119,12 @@ class JourneyTest {
         val p = runBlocking { app.playlists().playlists().first() }.single(); assertEquals(1, p.trackCount)
         rule.go(Route.EditPlaylist(p.id)); rule.onNodeWithContentDescription("Playlist name").performTextReplacement("Night"); rule.onNodeWithText("Save").performClick(); until("renamed") { runBlocking { app.playlists().playlist(p.id).first() }?.name == "Night" }
     }
+
+    /** Reported by the owner: gestures did nothing. */
+    @Test fun gesturesInPlayerAndHome() {
+        val t = runBlocking { app.catalog().ensureTracks("bamboo-silence").getOrThrow(); app.catalog().tracks("bamboo-silence").first() }; onMain { app.player().play(t, 1, "Bamboo Silence") }; until("plays") { state.isPlaying }
+        rule.go(Route.NowPlaying); rule.onNodeWithTag("player_cover").performTouchInput { swipeLeft() }; until("next track") { state.current?.id == t[2].id }; rule.onNodeWithTag("player_cover").performTouchInput { swipeRight() }; until("previous track") { state.current?.id == t[1].id }
+        rule.onNodeWithTag("player_cover").performTouchInput { swipeDown() }; rule.waitFor(hasTestTag("mini_player")); rule.onNodeWithTag("mini_player").performTouchInput { swipeUp(startY = bottom, endY = bottom - 400f) }; rule.waitFor(hasTestTag("player_cover")); device.pressBack()
+        rule.home(); rule.onNodeWithTag("home").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .8f, height * .15f), androidx.compose.ui.geometry.Offset(width * .2f, height * .15f), 200) }; rule.waitForIdle(); rule.onNode(hasText("Music") and isSelectable()).assertIsSelected()
+    }
 }

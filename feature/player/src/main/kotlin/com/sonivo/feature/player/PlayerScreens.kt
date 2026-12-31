@@ -73,15 +73,14 @@ fun MiniPlayer(vm: PlayerViewModel = hiltViewModel()) {
     val output by vm.output.collectAsStateWithLifecycle()
     val t = s.current ?: return
     val nav = LocalNavigator.current
-    MiniPlayerBar(s, t, position, output, { nav.go(Route.NowPlaying) }, vm.player::togglePlay, nav::audioOutput)
+    MiniPlayerBar(s, t, position, output, { nav.go(Route.NowPlaying) }, vm.player::togglePlay, nav::audioOutput, vm.player::previous, vm.player::next)
 }
 
 @Composable
-fun MiniPlayerBar(s: PlayerState, t: AudioTrack, position: Long, output: OutputDevice?, onOpen: () -> Unit, onToggle: () -> Unit, onOutput: () -> Unit) {
-    val res = LocalResources.current
+fun MiniPlayerBar(s: PlayerState, t: AudioTrack, position: Long, output: OutputDevice?, onOpen: () -> Unit, onToggle: () -> Unit, onOutput: () -> Unit, onPrevious: () -> Unit = {}, onNext: () -> Unit = {}) {
     val c = Sonivo.colors
     val external = output != null && output.kind != OutputKind.PHONE
-    Column(Modifier.fillMaxWidth().background(c.deepBg).testTag("mini_player")) {
+    Column(Modifier.fillMaxWidth().background(c.deepBg).testTag("mini_player").swipeUpDown(onUp = onOpen).swipeSideways(!s.isLive, onPrevious, onNext)) {
         ProgressLine(if (s.isLive) 1f else if (s.durationMs > 0) position.toFloat() / s.durationMs else 0f, height = 2.dp, color = c.highlight, track = c.divider)
         Row(Modifier.clickable(onClickLabel = stringResource(R.string.open_player), onClick = onOpen).padding(start = Space.page, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             Artwork(t.artworkUrl, Modifier.size(Sizing.mini), if (t.kind == TrackKind.DISCOURSE) PodcastShape else AlbumShape, name = t.title, tone = t.tone())
@@ -109,7 +108,7 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
     if (t == null) { Column(Modifier.fillMaxSize().background(c.background).systemBarsPadding()) { TopBar("", nav::back); MessageState(stringResource(R.string.nothing_is_playing), stringResource(R.string.pick_a_series_or_some_music_to), action = stringResource(R.string.explore_sonivo), onAction = { nav.go(Route.Home) }) }; return }
     val field = t.tone().field(c)
     val landscape = LocalConfiguration.current.let { it.orientation == Configuration.ORIENTATION_LANDSCAPE && it.screenHeightDp < 600 }
-    val art: @Composable (Modifier) -> Unit = { m -> PlayerArtwork(s, t, m, vm.player::retry) }
+    val art: @Composable (Modifier) -> Unit = { m -> PlayerArtwork(s, t, m.swipeSideways(!s.isLive, vm.player::previous, vm.player::next).testTag("player_cover"), vm.player::retry) }
     val controls: @Composable () -> Unit = {
         TitleRow(t, liked, vm::toggleLike) { nav.go(Route.Artist(t.artistId)) }
         Scrubber(vm, s, t)
@@ -126,14 +125,14 @@ fun NowPlayingScreen(vm: PlayerViewModel = hiltViewModel(), onSpeed: () -> Unit,
         }
     }
     if (landscape) Row(Modifier.fillMaxSize().background(c.deepBg)) {
-        Box(Modifier.fillMaxHeight().background(field).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(Space.page), Alignment.Center) { art(Modifier.fillMaxHeight().aspectRatio(1f, true)) }
+        Box(Modifier.fillMaxHeight().background(field).swipeUpDown(onDown = nav::back).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)).padding(Space.page), Alignment.Center) { art(Modifier.fillMaxHeight().aspectRatio(1f, true)) }
         Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).verticalScroll(rememberScrollState()).padding(horizontal = Space.page), Arrangement.spacedBy(Space.xs)) { Header(s, t); controls() }
     } else BoxWithConstraints(Modifier.fillMaxSize().background(c.deepBg)) {
         // The cover gives way on short screens so the controls always fit.
         val side = minOf(maxWidth - Space.page * 2, maxHeight - 448.dp, 460.dp).coerceAtLeast(120.dp)
         Column(Modifier.fillMaxSize()) {
             // Two flat grounds with a hard edge: the tone of the content above, the controls below.
-            Column(Modifier.fillMaxWidth().background(field).statusBarsPadding().padding(horizontal = Space.page).padding(bottom = Space.lg)) { Header(s, t); art(Modifier.padding(top = Space.sm).size(side)) }
+            Column(Modifier.fillMaxWidth().background(field).swipeUpDown(onDown = nav::back).statusBarsPadding().padding(horizontal = Space.page).padding(bottom = Space.lg)) { Header(s, t); art(Modifier.padding(top = Space.sm).size(side)) }
             BoxWithConstraints(Modifier.widthIn(max = 600.dp).weight(1f).navigationBarsPadding()) {
                 // Spread over the whole space; with large text it scrolls instead.
                 val space = maxHeight

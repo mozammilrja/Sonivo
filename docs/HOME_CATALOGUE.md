@@ -4,22 +4,22 @@ Home has sections, like a magazine. **A section only appears when it has content
 
 | Section | Content, in this order | Source |
 |---|---|---|
-| **For you** | Cover story, recently played, recommended, popular in India (numbered), albums, videos in your languages, artists, new episodes, podcasts, audiobooks, radio, playlists of labels, latest videos | All |
-| **Music** | Album of the day, albums, popular tracks, artists, all albums | Audio sources, without anything for meditation |
+| **For you** | Cover story, recently played, recommended, popular in India (numbered), new releases, new songs, popular new music, albums, languages, videos in your languages, artists, new episodes, podcasts, audiobooks, radio, playlists of labels, latest videos | All |
+| **Music** | New release, new releases, new songs, popular new music, albums, artists, all albums | Audio sources, without anything for meditation |
 | **Videos** | Popular in India with a large number one, latest, a shelf per language, artists, playlists, popular in the USA, genres | YouTube |
 | **Podcasts** | Continue, new episodes, your podcasts, talks in Hindi and English, add a podcast | Podcasts, talks |
-| **Audiobooks** | Book of the day, continue, Hindi, English, authors, all | Internet Archive |
+| **Audiobooks** | Book of the day, continue, new audiobooks, Hindi, English, authors, all | Internet Archive |
 | **Radio** | Station on the dial, all stations | Radio Browser |
 | **Meditation** | Cover, meditations, tracks, calm albums | Audio sources |
 
 ## Where things come from
-- **Cover story, album and book of the day:** picked from the catalogue by the date. Never invented, never a radio station.
+- **Cover story, album and book of the day:** picked by the date, first from the eight newest releases. Never invented, never a radio station.
 - **Recommended:** counted from the history on this phone: same person, same kind, same language. Nothing is sent anywhere.
 - **Numbers** only stand on lists that YouTube itself ranks.
-- "Trending" and "new releases" aren't claimed where a source has no such data: the Internet Archive has neither, so its shelf is called "Albums to discover".
+- **New releases** are sorted by the date the source states. **Trending** appears only from a source with a chart of its own. How both work: [CONTENT_PROVIDER_IMPLEMENTATION.md](CONTENT_PROVIDER_IMPLEMENTATION.md).
 
 ## Languages
-Eleven for videos: Hindi, Punjabi, English, Tamil, Telugu, Malayalam, Kannada, Bengali, Marathi, Bhojpuri, International. The first start asks which come first; "For you" shows up to four of them, or the first three without a choice. Audio sections offer Hindi and English only when both exist there.
+Eleven for videos: Hindi, Punjabi, English, Tamil, Telugu, Malayalam, Kannada, Bengali, Marathi, Bhojpuri, International. The first start asks which come first; "For you" shows up to four of them, or the first three without a choice. Audio sections offer the languages that exist there, from two on.
 
 ## Cost at YouTube
 | Shelf | Calls |

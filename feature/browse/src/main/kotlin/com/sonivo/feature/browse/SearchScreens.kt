@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.*
 @HiltViewModel
 class SearchLandingViewModel @Inject constructor(catalog: CatalogRepository, private val library: LibraryRepository, videos: VideoRepository) : ViewModel() {
     val topics = videos.access.map { if (it == VideoAccess.ON) videos.topics else emptyList() }.stateIn(this, emptyList())
-    val categories = catalog.categories().stateIn(this, emptyList())
+    val categories = catalog.categories().map { l -> l.filter { it.id !in CategoryIds.SHELVES } }.stateIn(this, emptyList())
     val recent = library.recentSearches().stateIn(this, emptyList())
     fun clear() { lasting.launch { library.clearSearches() } }
 }
@@ -379,8 +379,10 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
             if (note != null && all) item(key = "note") { Notice(note, "", modifier = Modifier.padding(top = Space.lg), action = if (failed) stringResource(R.string.try_again) else null) { vm.submit() } }
 
             val groups = listOf(SearchFilter.MUSIC to R.string.songs, SearchFilter.ALBUMS to R.string.albums, SearchFilter.PODCASTS to R.string.podcasts_and_spoken_word, SearchFilter.AUDIOBOOKS to R.string.audiobooks, SearchFilter.RADIO to R.string.radio)
+            val noSongs = r.tracks.none { kindOf(it) == SearchFilter.MUSIC } && r.series.none { kindOf(it) == SearchFilter.MUSIC }
             groups.forEach { (kind, title) ->
-                if (!all && filter != kind) return@forEach
+                // Some sources only find whole albums. Under "Songs" they are better than nothing.
+                if (!all && filter != kind && !(kind == SearchFilter.ALBUMS && filter == SearchFilter.MUSIC && noSongs)) return@forEach
                 val t = r.tracks.filter { kindOf(it) == kind }; val s = (if (all) r.series.drop(1) else r.series).filter { kindOf(it) == kind }
                 if (t.isEmpty() && s.isEmpty()) return@forEach
                 val cut = all && t.size + s.size > 5
@@ -392,7 +394,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
             if (videos != null && filter == SearchFilter.ARTISTS) onRequest("channels", R.string.channels, R.string.search_youtube_for_channels, channels, fetching, vm::findChannels) { x -> LibraryRow(x.title, stringResource(R.string.youtube_channel), { nav.go(Route.Channel(x.id)) }, cover = { Artwork(x.thumbnailUrl, Modifier.size(56.dp), CircleShape, name = x.title) }) }
             if (videos != null && filter == SearchFilter.PLAYLISTS) onRequest("yt-lists", R.string.youtube_playlists, R.string.search_youtube_for_playlists, lists, fetching, vm::findPlaylists) { x -> LibraryRow(x.title, listOf(x.channelTitle, count(R.plurals.videos, x.size)).filter { it.isNotBlank() }.joinToString(" · "), { nav.go(Route.VideoPlaylist(x.id, x.title)) }, cover = { Stack(Modifier.size(80.dp, 48.dp)) { Artwork(x.thumbnailUrl, Modifier.matchParentSize(), VideoShape, name = x.title) } }) }
 
-            val nothing = when (filter) { SearchFilter.ALL, SearchFilter.VIDEOS -> false; SearchFilter.ARTISTS -> r.artists.isEmpty() && channels == null; SearchFilter.PLAYLISTS -> ui.playlists.isEmpty() && lists == null; else -> r.tracks.none { kindOf(it) == filter } && r.series.none { kindOf(it) == filter } }
+            val nothing = when (filter) { SearchFilter.ALL, SearchFilter.VIDEOS -> false; SearchFilter.ARTISTS -> r.artists.isEmpty() && channels == null; SearchFilter.PLAYLISTS -> ui.playlists.isEmpty() && lists == null; SearchFilter.MUSIC -> noSongs && r.series.none { kindOf(it) == SearchFilter.ALBUMS }; else -> r.tracks.none { kindOf(it) == filter } && r.series.none { kindOf(it) == filter } }
             if (nothing && !(ui.more && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS)) item(key = "none") { SText(stringResource(R.string.no_match_in_your_sources, stringResource(filter.label).lowercase(), ui.query), Modifier.padding(horizontal = Space.page, vertical = Space.md), color = c.textSecondary) }
             if (ui.failures.isNotEmpty()) item(key = "failures") { Notice(stringResource(R.string.didnt_answer, ui.failures.joinToString { it.name }), stringResource(R.string.the_other_sources_did), modifier = Modifier.padding(top = Space.lg), action = stringResource(R.string.try_again)) { vm.submit() } }
             if (ui.more && filter != SearchFilter.VIDEOS && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS) item(key = "more") { Pill(if (ui.loadingMore) stringResource(R.string.loading_2) else stringResource(R.string.show_more), vm::more, Modifier.padding(horizontal = Space.page, vertical = Space.lg), PillStyle.OUTLINE, !ui.loadingMore) }

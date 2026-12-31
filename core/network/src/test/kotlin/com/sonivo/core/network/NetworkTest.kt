@@ -64,9 +64,12 @@ class NetworkTest {
     @Test fun `requests keep their distance`() = runBlocking { repeat(3) { server.enqueue(MockResponse(200, body = "x")) }; val h = http(150); val t = System.nanoTime(); (1..3).map { async(Dispatchers.IO) { h.get(url("/")) } }.awaitAll(); assertTrue((System.nanoTime() - t) / 1_000_000 >= 300) }
 
     @Test fun `a lost name lookup uses the address from before, but never one inside the home`() {
-        var now = 0L; var answer: List<java.net.InetAddress>? = listOf(java.net.InetAddress.getByName("93.184.216.34")); var asked = 0
-        val p = UrlPolicy(names = { asked++; answer ?: throw java.net.UnknownHostException(it) }, ticks = { now }); assertEquals(1, p.dns.lookup("a.example").size); p.dns.lookup("a.example"); assertEquals("asked once", 1, asked)
-        answer = null; now = 3_600_000; assertEquals(1, p.dns.lookup("a.example").size); now = 25 * 3_600_000L; assertThrows(java.net.UnknownHostException::class.java) { p.dns.lookup("a.example") }
+        var now = 0L; var answer: List<java.net.InetAddress>? = listOf(java.net.InetAddress.getByName("93.184.216.34")); var slow = 0L
+        val p = UrlPolicy(names = { Thread.sleep(slow); answer ?: throw java.net.UnknownHostException(it) }, ticks = { now }); assertEquals(1, p.dns.lookup("a.example").size)
+        answer = listOf(java.net.InetAddress.getByName("93.184.216.35")); assertEquals("a new answer wins", "93.184.216.35", p.dns.lookup("a.example").single().hostAddress)
+        slow = 6_000; val t = System.nanoTime(); assertEquals(1, p.dns.lookup("a.example").size); assertTrue((System.nanoTime() - t) / 1_000_000 < 5_000); slow = 0
+        answer = listOf(java.net.InetAddress.getByName("10.0.0.1")); assertEquals("a login page doesn't replace it", "93.184.216.35", p.dns.lookup("a.example").single().hostAddress)
+        answer = null; now = 25 * 3_600_000L; assertThrows(java.net.UnknownHostException::class.java) { p.dns.lookup("a.example") }
         answer = listOf(java.net.InetAddress.getByName("192.168.1.1")); assertThrows(java.net.UnknownHostException::class.java) { p.dns.lookup("b.example") }
     }
 }

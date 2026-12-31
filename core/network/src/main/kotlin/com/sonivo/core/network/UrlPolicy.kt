@@ -46,20 +46,26 @@ class UrlPolicy(private val testHost: String = "", private val names: Dns = Dns.
 
     private class Known(val addresses: List<InetAddress>, val at: Long)
     private val known = java.util.concurrent.ConcurrentHashMap<String, Known>()
-
-    /** Home routers lose a name lookup now and then. An address from a moment ago is as good as a new one, and one from today better than none. */
-    private fun resolve(host: String): List<InetAddress> {
-        val old = known[host]
-        if (old != null && ticks() - old.at < FRESH_MS) return old.addresses
-        return try { names.lookup(host).also { if (known.size > 200) known.clear(); known[host] = Known(it, ticks()) } } catch (e: UnknownHostException) { old?.takeIf { ticks() - it.at < DAY_MS }?.addresses ?: throw e }
-    }
+    private val lookups by lazy { java.util.concurrent.Executors.newCachedThreadPool { Thread(it, "names").apply { isDaemon = true } } }
 
     /** A public name may still point into the local network, so the resolved addresses are checked too. */
+    private fun ask(hostname: String): List<InetAddress> {
+        val all = names.lookup(hostname)
+        if (hostname == testHost || isProxy(hostname)) return all
+        return all.filter(::isPublic).ifEmpty { throw UnknownHostException("$hostname has no public address") }
+    }
+
+    /**
+     * Home routers lose a name lookup now and then, which costs 5 to 15 seconds. A name that worked today gets three seconds for a new
+     * answer; after that its last public address has to do. A new answer always wins, so a change of network is noticed.
+     */
     val dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            val all = resolve(hostname)
-            if (hostname == testHost || isProxy(hostname)) return all
-            return all.filter(::isPublic).ifEmpty { throw UnknownHostException("$hostname has no public address") }
+            val old = known[hostname]?.takeIf { ticks() - it.at < DAY_MS }
+            val new = if (old == null) ask(hostname) else try { lookups.submit(java.util.concurrent.Callable { ask(hostname) }).get(PATIENCE_MS, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: java.util.concurrent.TimeoutException) { return old.addresses } catch (_: java.util.concurrent.ExecutionException) { return old.addresses } catch (e: InterruptedException) { throw java.io.InterruptedIOException("Interrupted").initCause(e) as IOException }
+            if (known.size > 200) known.clear()
+            known[hostname] = Known(new, ticks())
+            return new
         }
     }
 
@@ -69,7 +75,7 @@ class UrlPolicy(private val testHost: String = "", private val names: Dns = Dns.
     } catch (_: RuntimeException) { false }
 
     companion object {
-        private const val FRESH_MS = 5 * 60_000L
+        private const val PATIENCE_MS = 3_000L
         private const val DAY_MS = 24 * 3_600_000L
         private val NAT64 = listOf(0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0)
         private val NAT64_LOCAL = listOf(0, 0x64, 0xff, 0x9b, 0, 1)

@@ -40,4 +40,9 @@ class PlayerUiTest {
         rule.onNodeWithTag("scrubber").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(.5f) }; assertEquals(50_000, to)
         rule.onNodeWithTag("scrubber").performTouchInput { click(centerLeft) }; assertTrue(to < 2_000)
     }
+    @Test fun `mini player follows the finger`() {
+        var way = 0; rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { MiniPlayerBar(PlayerState(track), track, 0, null, { opened++ }, { toggled++ }, {}, { way-- }, { way++ }) } } }
+        val m = rule.onNodeWithTag("mini_player"); m.performTouchInput { swipeLeft() }; assertEquals(1, way); m.performTouchInput { swipeRight() }; assertEquals(0, way); m.performTouchInput { swipeUp(startY = bottom, endY = bottom - 300f) }; assertEquals(1, opened); assertEquals("a swipe is no tap", 0, toggled)
+        m.performTouchInput { swipe(center, center.copy(x = center.x + 20f), 100) }; assertEquals("a short slip does nothing", 0, way)
+    }
 }

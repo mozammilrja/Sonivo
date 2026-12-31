@@ -7,6 +7,12 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeParseException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -55,10 +61,16 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         val wanted = shelves.filter { it.atHome > 0 }
         val pages = HashMap<String, List<AudioSeries>>()
         val end = System.nanoTime() / 1_000_000 + HOME_MS
-        suspend fun load(s: Shelf) = try { pages[s.id] = withTimeoutOrNull(SHELF_MS) { shelf(s, 0, s.atHome) }?.series ?: throw IOException("Too slow"); failed -= s.id } catch (e: IOException) { error = e; failed += s.id } catch (e: CatalogException) { error = e; failed += s.id }
-        wanted.forEach { load(it) }
+        val lock = Mutex()
+        suspend fun load(s: Shelf) {
+            val r = try { Result.success(if (System.nanoTime() / 1_000_000 > end) throw IOException("Too slow") else withTimeoutOrNull(SHELF_MS) { shelf(s, 0, s.atHome) }?.series ?: throw IOException("Too slow")) } catch (e: IOException) { Result.failure(e) } catch (e: CatalogException) { Result.failure(e) }
+            lock.withLock { r.onSuccess { pages[s.id] = it; failed -= s.id }.onFailure { error = it as Exception; failed += s.id } }
+        }
+        /** A few at once: one slow answer must not hold up all the others. */
+        suspend fun all(shelves: List<Shelf>) = coroutineScope { val turns = Semaphore(PARALLEL); shelves.forEach { launch { turns.withPermit { load(it) } } } }
+        all(wanted)
         // A lost request must not cost a whole shelf until the next refresh. When nothing at all came, there is no point in asking on.
-        if (pages.isNotEmpty()) wanted.filter { it.id in failed }.forEach { if (System.nanoTime() / 1_000_000 < end) load(it) }
+        if (pages.isNotEmpty()) all(wanted.filter { it.id in failed })
         for (s in wanted) pages[s.id]?.let { l ->
             order[s.id] = l.map { it.id }
             for (item in l) found[item.id] = (found[item.id] ?: item).let { it.copy(categoryIds = it.categoryIds + s.id) }
@@ -181,8 +193,9 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
     private companion object {
         const val PAGE = 30
         const val SHELF_MS = 14_000L
-        /** No second attempts after this; the whole page has 75 seconds. */
+        /** Nothing is asked after this; the whole page has 75 seconds. */
         const val HOME_MS = 58_000L
+        const val PARALLEL = 3
         const val PER_ARTIST = 2
         /** Letters and a number in brackets, such as "(PCR 113)", "[NS0010]", "[treetrunk 810]". Years stay: "(2026)" has no letters. */
         private const val CODE = "(?=[^)\\]]*\\p{L})(?=[^)\\]]*\\d)[\\p{L}\\d./_-]{2,20}(?: [\\p{L}\\d./_-]{1,12})?"

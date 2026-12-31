@@ -13,6 +13,8 @@
 
 **More reliable:** likes, deletions, "Undo" and new podcasts are completed even when you leave the page. Clearing the history also forgets the queue. Removing a podcast removes its episodes.
 
+**Really new:** new releases, new songs and new audiobooks on Home, refreshed by themselves. Pages for ten languages. Search groups songs, albums and artists. A page that says what each source answered.
+
 **One look and one language:** the same titles, spacing, corners and words on every page. Larger touch areas, better use of small screens and very large text, one sign for loading. Clear tabs, and a page of languages with a letter of each script.
 
 Also: Bhojpuri, playlists of the labels, new icon colours.

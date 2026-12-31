@@ -18,6 +18,8 @@ interface AudioCatalogueRepository {
     fun category(id: String): Flow<AudioCategory?>
     fun series(): Flow<List<AudioSeries>>
     fun seriesInCategory(categoryId: String): Flow<List<AudioSeries>>
+    /** What the sources put into this category for the home page. */
+    fun homeShelf(categoryId: String): Flow<List<AudioSeries>>
     fun seriesById(id: String): Flow<AudioSeries?>
     fun tracks(seriesId: String): Flow<List<AudioTrack>>
     fun artist(id: String): Flow<Artist?>

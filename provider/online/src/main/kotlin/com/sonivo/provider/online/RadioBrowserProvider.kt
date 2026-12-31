@@ -27,7 +27,7 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
         Shelf("radio-news", "News radio", "News stations", 0xFF777777, 0, "tag" to "news"), Shelf("jazz", "Jazz", "Jazz stations", 0xFF0D73EC, 0, "tag" to "jazz"), Shelf("classical", "Classical and piano", "Classical stations", 0xFF27856A, 0, "tag" to "classical"),
         Shelf("radio-india", "Radio from India", "Stations from India", 0xFFBC5900, 0, "countrycode" to "IN"),
     ) + listOf(ContentLanguage.PUNJABI, ContentLanguage.BENGALI, ContentLanguage.MARATHI, ContentLanguage.TAMIL, ContentLanguage.TELUGU, ContentLanguage.MALAYALAM, ContentLanguage.KANNADA, ContentLanguage.BHOJPURI).map { l ->
-        l.stated.last().let { name -> Shelf(CategoryIds.language(l), name.replaceFirstChar { it.uppercase() }, "Stations in this language", 0xFF503750, 0, "language" to name) }
+        l.name.lowercase().let { name -> Shelf(CategoryIds.language(l), name.replaceFirstChar { it.uppercase() }, "Stations in this language", 0xFF503750, 0, "language" to name) }
     }
 
     override suspend fun categories() = shelves.map { AudioCategory(it.id, it.title, it.description, it.color) }
@@ -48,12 +48,12 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
 
     override suspend fun search(request: SearchRequest): ProviderPage {
         if (request.type == AudioType.MUSIC || request.type == AudioType.SPOKEN) return ProviderPage()
-        val language = request.language?.stated?.lastOrNull()?.let { arrayOf("language" to it) } ?: emptyArray()
+        val language = request.language?.takeIf { it != ContentLanguage.NONE }?.let { arrayOf("language" to it.name.lowercase()) } ?: emptyArray()
         val byName = stations(request.page, PAGE, "name" to request.query.trim(), *language)
         // Words such as "jazz", "hindi" or "india" describe stations better than they name them.
         val word = request.query.trim().lowercase()
         val more = if (request.page > 0 || byName.size >= 10 || ' ' in word) emptyList() else stations(0, 15, "tag" to word) + stations(0, 15, "language" to word) + stations(0, 15, "country" to word)
-        return ProviderPage(tracks = (byName + more).distinctBy { it["stationuuid"].text() }.map { it.track() }, hasMore = byName.size == PAGE)
+        return ProviderPage(tracks = (byName + more).distinctBy { it["stationuuid"].text() }.map { x -> x.track().let { t -> request.language?.let { t.copy(language = it) } ?: t } }, hasMore = byName.size == PAGE)
     }
 
     private suspend fun stations(page: Int, size: Int, vararg filter: Pair<String, String>): List<JsonObject> =

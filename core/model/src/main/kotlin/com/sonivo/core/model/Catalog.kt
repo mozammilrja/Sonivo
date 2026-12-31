@@ -9,8 +9,8 @@ enum class ContentLanguage(val code: String, private vararg val names: String) {
     val stated: List<String> get() = names.filter { n -> n.all { it in 'a'..'z' } }
 
     companion object {
-        /** From what a source states: "hin", "Tamil", "en-GB", "Hindi, English". Whole words only; the first known one counts. */
-        fun of(stated: String): ContentLanguage = stated.lowercase().split(Regex("[^\\p{L}\\p{M}]+")).firstNotNullOfOrNull { w -> entries.firstOrNull { it != NONE && (w == it.code || w in it.names) } } ?: NONE
+        /** From what a source states: "hin", "Tamil", "en-GB", "Hindi, English". Whole words only. English is often named beside the real one, so any other counts first. */
+        fun of(stated: String): ContentLanguage = stated.lowercase().split(Regex("[^\\p{L}\\p{M}]+")).mapNotNull { w -> entries.firstOrNull { it != NONE && (w == it.code || w in it.names) } }.let { l -> l.firstOrNull { it != ENGLISH } ?: l.firstOrNull() ?: NONE }
     }
 }
 
@@ -112,7 +112,7 @@ object CategoryIds {
     /** Released lately and already played a lot. Not a chart: the period of the counts isn't known. */
     const val POPULAR_NEW = "popular-new"
     const val NEW_BOOKS = "new-audiobooks"
-    /** Shelves of Home. They are lists of the moment, not categories to browse by. */
+    /** Lists of the moment: a title belongs to them only as long as its source says so. */
     val SHELVES = setOf(NEW, TRENDING, POPULAR_NEW, NEW_BOOKS)
     /** The category with everything in one language: "hindi", "tamil". */
     fun language(l: ContentLanguage) = l.name.lowercase()
