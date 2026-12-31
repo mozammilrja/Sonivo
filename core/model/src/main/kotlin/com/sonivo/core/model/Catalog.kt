@@ -1,8 +1,20 @@
 package com.sonivo.core.model
 
-enum class ContentLanguage { HINDI, ENGLISH, NONE }
+/** Language of a recording. [NONE]: not stated, or without words. Stored by name, so names never change. */
+enum class ContentLanguage(val code: String, private vararg val names: String) {
+    HINDI("hi", "hin", "hindi", "हिन्दी", "हिंदी"), ENGLISH("en", "eng", "english"), NONE(""), PUNJABI("pa", "pan", "punjabi", "panjabi"), BENGALI("bn", "ben", "bengali", "bangla"), MARATHI("mr", "mar", "marathi"),
+    TAMIL("ta", "tam", "tamil"), TELUGU("te", "tel", "telugu"), MALAYALAM("ml", "mal", "malayalam"), KANNADA("kn", "kan", "kannada"), BHOJPURI("bho", "bhojpuri");
 
-enum class SeriesKind { SERIES, ALBUM, KEERTAN, MEDITATION, AUDIOBOOK, PODCAST, STATION }
+    /** The Latin-script spellings catalogues use, for searching. */
+    val stated: List<String> get() = names.filter { n -> n.all { it in 'a'..'z' } }
+
+    companion object {
+        /** From what a source states: "hin", "Tamil", "en-GB", "Hindi, English". Whole words only; the first known one counts. */
+        fun of(stated: String): ContentLanguage = stated.lowercase().split(Regex("[^\\p{L}\\p{M}]+")).firstNotNullOfOrNull { w -> entries.firstOrNull { it != NONE && (w == it.code || w in it.names) } } ?: NONE
+    }
+}
+
+enum class SeriesKind { SERIES, ALBUM, KEERTAN, MEDITATION, AUDIOBOOK, PODCAST, STATION, SINGLE }
 
 /** DISCOURSE covers everything spoken: talks, audiobooks and podcasts. RADIO is live and cannot be seeked. */
 enum class TrackKind { DISCOURSE, MUSIC, MEDITATION, RADIO }
@@ -46,6 +58,8 @@ data class AudioSeries(
     val sourceUrl: String? = null,
     val providerId: String = "",
     val rights: Rights = Rights(),
+    /** When it was released or added at the source; 0 when the source doesn't say. */
+    val publishedAt: Long = 0,
 )
 
 data class AudioTrack(
@@ -91,4 +105,15 @@ object CategoryIds {
     const val KEERTANS = "keertans"
     const val PODCASTS = "podcasts"
     const val RADIO = "radio"
+    /** Newest first, by the date the source states. */
+    const val NEW = "new-releases"
+    /** Most played at the source in the last days, by the source's own count. */
+    const val TRENDING = "trending"
+    /** Released lately and already played a lot. Not a chart: the period of the counts isn't known. */
+    const val POPULAR_NEW = "popular-new"
+    const val NEW_BOOKS = "new-audiobooks"
+    /** Shelves of Home. They are lists of the moment, not categories to browse by. */
+    val SHELVES = setOf(NEW, TRENDING, POPULAR_NEW, NEW_BOOKS)
+    /** The category with everything in one language: "hindi", "tamil". */
+    fun language(l: ContentLanguage) = l.name.lowercase()
 }

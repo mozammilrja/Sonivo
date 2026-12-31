@@ -50,6 +50,24 @@ class OnlineTest {
         assertTrue(state.current!!.rights.licence, state.current!!.rights.licence.startsWith("CC ") || "Public" in state.current!!.rights.licence); until("history") { runBlocking { app.library().history().first() }.isNotEmpty() }; assertFalse(state.current!!.downloadable)
     }
 
+    /** What a new listener sees: real releases of the last days, songs that sound, and the same again without another download. */
+    @Test fun newMusicAppearsAndPlays() {
+        use("archive", "radio"); rule.go(Route.Home); rule.home(); val new = runBlocking { app.catalog().seriesInCategory(CategoryIds.NEW).first() }; val age = (System.currentTimeMillis() - new.first().publishedAt) / 86_400_000
+        say("new releases ${new.size}, newest $age days old: ${new.take(3).map { it.title }}"); assertTrue(new.size >= 10 && age <= 7); assertTrue(new.none { it.providerId == "mock" })
+        rule.onNodeWithTag("home").performScrollToNode(hasText("New releases")); shot("d01_new_releases"); until("songs", 60_000) { runBlocking { app.catalog().firstTracks(CategoryIds.NEW, 8).first() }.size >= 3 }
+        rule.onNodeWithTag("home").performScrollToNode(hasText("New songs")); shot("d02_new_songs"); val songs = runBlocking { app.catalog().firstTracks(CategoryIds.NEW, 8).first() }; assertTrue(songs.all { it.durationMs in 1..900_000 })
+        val albums = new.map { it.title }.toSet(); val song = songs.first { it.title !in albums } // an album may have the name of its first song
+        rule.onNodeWithTag("home").performScrollToNode(hasText(song.title)); rule.onNodeWithText(song.title).performClick(); until("the tapped song", 5_000) { state.current?.id == song.id }; hear("New song"); rule.go(Route.NowPlaying); rule.waitFor(hasText("Internet Archive", substring = true)); shot("d03_new_song"); onMain { player.togglePlay() }
+        rule.go(Route.Home); rule.onNodeWithTag("home").performScrollToNode(hasText("Discover by language")); shot("d04_languages"); val before = runBlocking { app.settings().settings.first().lastSyncAt }
+        assertFalse("asked again at once", runBlocking { app.catalog().refreshIfOlder(60_000) }); runBlocking { app.catalog().refresh().getOrThrow() }; assertTrue(runBlocking { app.settings().settings.first().lastSyncAt } > before)
+    }
+    @Test fun languagesHaveStations() {
+        use("radio"); rule.go(Route.Category("tamil")); rule.waitFor(hasText("Tamil")); until("stations", 30_000) { runBlocking { app.catalog().seriesInCategory("tamil").first() }.size > 5 }; rule.waitFor(hasText("Live", substring = true)); shot("d05_tamil")
+        assertTrue(runBlocking { app.catalog().seriesInCategory("tamil").first() }.all { it.language == ContentLanguage.TAMIL }); val s = runBlocking { app.catalog().seriesInCategory("tamil").first() }
+        var ok = false; for (x in s.take(4)) { runBlocking { app.catalog().ensureTracks(x.id) }; val t = runBlocking { app.catalog().tracks(x.id).first() }; if (t.isEmpty()) continue; onMain { player.play(t, 0, x.title) }; try { hear("Tamil radio", 20_000); ok = true; break } catch (e: AssertionError) { say("${x.title}: ${e.message}") } }; assertTrue(ok)
+    }
+    @Test fun diagnosticsNameTheReason() { use("archive"); rule.go(Route.Diagnostics); rule.waitFor(hasText("Internet Archive", substring = true)); rule.waitFor(hasText("Needs an app registration at Jamendo", substring = true)); shot("d06_diagnostics"); assertFalse(rule.texts().contains("https://")) }
+
     @Test fun categoryLoadsFurtherPages() { use("archive"); rule.go(Route.Category("philosophy")); rule.waitFor(hasText("All in Philosophy"), 30_000); val before = runBlocking { app.catalog().seriesInCategory("philosophy").first() }.size; runBlocking { app.catalog().loadMore("philosophy", 1).getOrThrow() }; val after = runBlocking { app.catalog().seriesInCategory("philosophy").first() }.size; say("philosophy: $before then $after titles"); assertTrue(after > before) }
 
     @Test fun podcastFromAddress() {

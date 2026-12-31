@@ -4,6 +4,9 @@ import com.sonivo.core.model.*
 import com.sonivo.core.network.ProviderHttp
 import com.sonivo.core.network.UrlPolicy
 import java.io.IOException
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -12,16 +15,21 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  * Two curated collections of the Internet Archive: LibriVox audiobooks (public domain) and netlabel music (Creative Commons).
  * Other uploads are left out on purpose: anyone can claim a licence there. An item without a licence address is never shown.
  */
-class InternetArchiveProvider(private val http: ProviderHttp, private val policy: UrlPolicy, baseUrl: String = "https://archive.org/") : AudioProvider {
+class InternetArchiveProvider(private val http: ProviderHttp, private val policy: UrlPolicy, baseUrl: String = "https://archive.org/", private val today: () -> LocalDate = { LocalDate.now(ZoneOffset.UTC) }) : AudioProvider {
     private val base = baseUrl.toHttpUrl()
     override val info = ProviderInfo(
         "archive", "Internet Archive", "Public-domain audiobooks from LibriVox volunteers and Creative Commons music from independent netlabels",
         "Audiobooks read by LibriVox volunteers (librivox.org) and netlabel music, hosted by the Internet Archive (archive.org).", "https://archive.org",
+        licensing = "Creative Commons or public domain, stated per title. Titles without a licence are left out.",
     )
 
-    private class Shelf(val id: String, val title: String, val description: String, val color: Long, val query: String, val atHome: Int, val music: Boolean, val artwork: String? = null)
+    private class Shelf(val id: String, val title: String, val description: String, val color: Long, val query: String, val atHome: Int, val music: Boolean, val sort: String = POPULAR, /** Only what was released in the last so many days. */ val days: Long = 0)
 
     private val shelves = listOf(
+        // What is new comes first: when the time runs out, only the timeless shelves are missing.
+        Shelf(CategoryIds.NEW, "New releases", "The latest from independent labels", 0xFFE8115B, NETLABELS, 24, true, NEWEST, RECENT_DAYS),
+        Shelf(CategoryIds.POPULAR_NEW, "Popular new music", "Released in the last months and played most", 0xFFB02897, NETLABELS, 16, true, POPULAR, RECENT_DAYS),
+        Shelf(CategoryIds.NEW_BOOKS, "New audiobooks", "Just finished by LibriVox volunteers", 0xFF27856A, LIBRIVOX, 20, false, "addeddate desc"),
         Shelf(CategoryIds.HINDI, "Hindi", "Audiobooks read in Hindi", 0xFF8D67AB, "$LIBRIVOX AND (language:(hin OR hindi) OR subject:hindi)", 20, false),
         Shelf(CategoryIds.ENGLISH, "English", "Classic audiobooks in English", 0xFF1E3264, "$LIBRIVOX AND language:(eng OR english)", 24, false),
         Shelf(CategoryIds.MUSIC, "Music", "Free music from independent labels", 0xFFE8115B, NETLABELS, 24, true),
@@ -41,19 +49,34 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
     /** Every shelf has its own time limit; a slow one never costs the others. */
     override suspend fun home(): ProviderHome {
         val found = LinkedHashMap<String, AudioSeries>()
+        val order = HashMap<String, List<String>>()
         val failed = mutableSetOf<String>()
         var error: Exception? = null
         val wanted = shelves.filter { it.atHome > 0 }
-        for (s in wanted) {
-            val page = try { withTimeoutOrNull(SHELF_MS) { query(s.query, 0, s.atHome, s.music) } ?: throw IOException("Too slow") } catch (e: IOException) { error = e; null } catch (e: CatalogException) { error = e; null }
-            if (page == null) { failed += s.id; continue }
-            for (item in page.series) found[item.id] = (found[item.id] ?: item).let { it.copy(categoryIds = it.categoryIds + s.id) }
+        val pages = HashMap<String, List<AudioSeries>>()
+        val end = System.nanoTime() / 1_000_000 + HOME_MS
+        suspend fun load(s: Shelf) = try { pages[s.id] = withTimeoutOrNull(SHELF_MS) { shelf(s, 0, s.atHome) }?.series ?: throw IOException("Too slow"); failed -= s.id } catch (e: IOException) { error = e; failed += s.id } catch (e: CatalogException) { error = e; failed += s.id }
+        wanted.forEach { load(it) }
+        // A lost request must not cost a whole shelf until the next refresh. When nothing at all came, there is no point in asking on.
+        if (pages.isNotEmpty()) wanted.filter { it.id in failed }.forEach { if (System.nanoTime() / 1_000_000 < end) load(it) }
+        for (s in wanted) pages[s.id]?.let { l ->
+            order[s.id] = l.map { it.id }
+            for (item in l) found[item.id] = (found[item.id] ?: item).let { it.copy(categoryIds = it.categoryIds + s.id) }
         }
         if (failed.size == wanted.size) throw error!!
-        return ProviderHome(found.values.toList(), keepCategories = failed)
+        return ProviderHome(found.values.toList(), keepCategories = failed, order = order)
     }
 
-    override suspend fun browse(categoryId: String, page: Int): ProviderPage = shelves.firstOrNull { it.id == categoryId }?.let { s -> query(s.query, page, PAGE, s.music).let { p -> p.copy(series = p.series.map { it.copy(categoryIds = listOf(s.id)) }) } } ?: ProviderPage()
+    override suspend fun browse(categoryId: String, page: Int): ProviderPage = shelves.firstOrNull { it.id == categoryId }?.let { s -> shelf(s, page, PAGE, all = true).let { p -> p.copy(series = p.series.map { it.copy(categoryIds = listOf(s.id)) }) } } ?: ProviderPage()
+
+    private suspend fun shelf(s: Shelf, page: Int, size: Int, all: Boolean = false): ProviderPage {
+        val now = today()
+        val q = if (s.days > 0) "${s.query} AND date:[${now.minusDays(s.days)} TO $now]" else s.query
+        // Some artists upload every day. On Home each gets [PER_ARTIST] places, so others are seen too.
+        if (all || s.sort != NEWEST) return query(q, page, size, s.music, s.sort)
+        val p = query(q, page, size * 4, s.music, s.sort)
+        return p.copy(series = p.series.groupBy { it.artistId }.values.flatMap { it.take(PER_ARTIST) }.toSet().let { keep -> p.series.filter { it in keep } }.take(size))
+    }
 
     override suspend fun search(request: SearchRequest): ProviderPage {
         if (request.type == AudioType.RADIO) return ProviderPage()
@@ -62,14 +85,14 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         if (words.isEmpty()) return ProviderPage()
         // Each word may be in another field: "tolstoy war peace" is an author and a title.
         val terms = words.joinToString(" AND ") { "(title:$it OR creator:$it OR subject:$it)" }
-        val language = when (request.language) { ContentLanguage.HINDI -> " AND language:(hin OR hindi)"; ContentLanguage.ENGLISH -> " AND language:(eng OR english)"; else -> "" }
+        val language = request.language?.let { l -> l.stated.takeIf { it.isNotEmpty() } }?.let { " AND language:(${it.joinToString(" OR ")})" }.orEmpty()
         val where = when (request.type) { AudioType.MUSIC -> NETLABELS; AudioType.SPOKEN -> LIBRIVOX; else -> "(($LIBRIVOX) OR ($NETLABELS))" }
-        return query("$where AND $terms$language", request.page, PAGE, null)
+        return query("$where AND $terms$language", request.page, PAGE, null, POPULAR)
     }
 
-    private suspend fun query(q: String, page: Int, rows: Int, music: Boolean?): ProviderPage {
+    private suspend fun query(q: String, page: Int, rows: Int, music: Boolean?, sort: String): ProviderPage {
         val url = base.newBuilder().addPathSegment("advancedsearch.php").addQueryParameter("q", "$q AND mediatype:audio").apply { FIELDS.forEach { addQueryParameter("fl[]", it) } }
-            .addQueryParameter("sort[]", "downloads desc").addQueryParameter("rows", rows.toString()).addQueryParameter("page", (page + 1).toString()).addQueryParameter("output", "json").build()
+            .addQueryParameter("sort[]", sort).addQueryParameter("rows", rows.toString()).addQueryParameter("page", (page + 1).toString()).addQueryParameter("output", "json").build()
         val r = parse(http.get(url)).obj()?.get("response").obj() ?: throw CatalogException("The Internet Archive didn't understand the request")
         val docs = r["docs"].list()
         return ProviderPage(docs.mapNotNull { series(it, music) }, hasMore = docs.size == rows && (page + 1L) * rows < (r["numFound"].text().toLongOrNull() ?: 0))
@@ -80,14 +103,24 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
         val rights = rights(d) ?: return null
         val spoken = if (music != null) !music else "librivoxaudio" in d["collection"].texts()
         val creators = d["creator"].texts().joinToString(", ").ifEmpty { if (spoken) "LibriVox" else "Various artists" }
-        val language = d["language"].texts().flatMap { it.lowercase().split(Regex("[^\\p{L}]+")) }.toSet()
         return AudioSeries(
-            id, plain(d["title"].text()).ifEmpty { id }, description = plain(d["description"].texts().joinToString("\n")).take(600), artistId = "by/" + creators.lowercase(), artistName = creators,
+            id, title(plain(d["title"].text()), creators).ifEmpty { id }, description = plain(d["description"].texts().joinToString("\n")).take(600), artistId = "by/" + creators.lowercase(), artistName = creators,
             artworkUrl = base.newBuilder().addPathSegments("services/img").addPathSegment(id).build().toString(), kind = if (spoken) SeriesKind.AUDIOBOOK else SeriesKind.ALBUM,
-            language = when { !spoken -> ContentLanguage.NONE; "hin" in language || "hindi" in language -> ContentLanguage.HINDI; "eng" in language || "english" in language -> ContentLanguage.ENGLISH; else -> ContentLanguage.NONE },
+            language = ContentLanguage.of(d["language"].texts().joinToString(",")),
             durationMs = Durations.parse(d["runtime"].text()), sourceUrl = base.newBuilder().addPathSegment("details").addPathSegment(id).build().toString(), rights = rights,
+            publishedAt = listOf("date", "addeddate").firstNotNullOfOrNull { day(d[it].text()) } ?: 0,
         )
     }
+
+    /** Labels put their catalogue number and the artist into the title: "(PCR 113) Sascha Müller - Aphrodite [pcr113]". The artist is shown anyway. */
+    private fun title(full: String, creator: String): String {
+        val bare = full.replace(CATALOGUE_FIRST, "").replace(CATALOGUE_LAST, "").trim()
+        val name = listOf(" - ", " – ", ": ").firstNotNullOfOrNull { dash -> bare.takeIf { it.startsWith(creator + dash, true) }?.substring(creator.length + dash.length)?.trim() } ?: bare
+        return name.ifEmpty { full }
+    }
+
+    /** "2026-12-31T04:12:00Z" or "2026-12-31". A date in the future is a typing error or a trick to stand first. */
+    private fun day(s: String): Long? = try { LocalDate.parse(s.take(10)).takeIf { it <= today().plusDays(1) && it.year > 1900 }?.atStartOfDay()?.toInstant(ZoneOffset.UTC)?.toEpochMilli() } catch (_: DateTimeParseException) { null }
 
     /** Null unless the item states a Creative Commons licence or public-domain mark. */
     private fun rights(d: JsonObject): Rights? {
@@ -148,11 +181,22 @@ class InternetArchiveProvider(private val http: ProviderHttp, private val policy
     private companion object {
         const val PAGE = 30
         const val SHELF_MS = 14_000L
+        /** No second attempts after this; the whole page has 75 seconds. */
+        const val HOME_MS = 58_000L
+        const val PER_ARTIST = 2
+        /** Letters and a number in brackets, such as "(PCR 113)", "[NS0010]", "[treetrunk 810]". Years stay: "(2026)" has no letters. */
+        private const val CODE = "(?=[^)\\]]*\\p{L})(?=[^)\\]]*\\d)[\\p{L}\\d./_-]{2,20}(?: [\\p{L}\\d./_-]{1,12})?"
+        val CATALOGUE_FIRST = Regex("^[(\\[]$CODE[)\\]]\\s*")
+        val CATALOGUE_LAST = Regex("\\s*\\[$CODE]$")
+        /** Free labels publish about 80 records a month. */
+        const val RECENT_DAYS = 180L
+        const val POPULAR = "downloads desc"
+        const val NEWEST = "date desc"
         const val CC = "licenseurl:*creativecommons.org*"
         const val LIBRIVOX = "collection:librivoxaudio AND $CC"
         const val NETLABELS = "collection:netlabels AND $CC"
         val COLLECTIONS = setOf("librivoxaudio", "netlabels")
-        val FIELDS = listOf("identifier", "title", "creator", "licenseurl", "language", "runtime", "collection", "description")
+        val FIELDS = listOf("identifier", "title", "creator", "licenseurl", "language", "runtime", "collection", "description", "date", "addeddate")
         /** Lower is better: good quality without wasting mobile data. */
         val FORMATS = mapOf("VBR MP3" to 0, "128Kbps MP3" to 1, "MP3" to 2, "Ogg Vorbis" to 3, "256Kbps MP3" to 4, "192Kbps MP3" to 4, "160Kbps MP3" to 4, "320Kbps MP3" to 5, "64Kbps MP3" to 6, "Flac" to 9)
     }

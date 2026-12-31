@@ -22,10 +22,11 @@ data class SeriesEntity(
     @ColumnInfo(defaultValue = "") val providerId: String = "", @ColumnInfo(defaultValue = "") val licence: String = "", val licenceUrl: String? = null, @ColumnInfo(defaultValue = "") val attribution: String = "",
     /** False for series that were only found by searching or browsing, or that the listener keeps although the source dropped them. */
     @ColumnInfo(defaultValue = "1") val atHome: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val publishedAt: Long = 0,
 )
 
 @Entity(tableName = "series_category", primaryKeys = ["seriesId", "categoryId"], indices = [Index("categoryId")])
-data class SeriesCategoryEntity(val seriesId: String, val categoryId: String)
+data class SeriesCategoryEntity(val seriesId: String, val categoryId: String, /** Place within the category, such as in a chart. */ @ColumnInfo(defaultValue = "0") val place: Int = 0)
 
 @Entity(tableName = "track", indices = [Index("seriesId"), Index("artistId"), Index("kind")])
 data class TrackEntity(
@@ -69,6 +70,9 @@ data class TranscriptEntity(val trackId: String, val startMs: Long, val text: St
 /** Added in schema 3. */
 @Entity(tableName = "podcast_feed") data class PodcastFeedEntity(@PrimaryKey val url: String, val title: String, val addedAt: Long)
 
+/** Added in schema 5: what the diagnostics page shows about each source. */
+@Entity(tableName = "source_report") data class SourceReportEntity(@PrimaryKey val providerId: String, val lastAnswerAt: Long, val lastSuccessAt: Long, val lastError: String, val lastErrorAt: Long, val titles: Int)
+
 data class PlaylistRow(@Embedded val playlist: PlaylistEntity, val trackCount: Int, val durationMs: Long, val artworkUrl: String?)
 data class HistoryRow(@Embedded val track: TrackEntity, val playedAt: Long, val positionMs: Long, val completed: Boolean)
 data class DownloadRow(@Embedded val track: TrackEntity, val status: DownloadStatus, val bytesDone: Long, val bytesTotal: Long, val error: DownloadError?, val updatedAt: Long)
@@ -77,9 +81,9 @@ fun CategoryEntity.toModel() = AudioCategory(id, title, description, color, artw
 fun AudioCategory.toEntity(position: Int) = CategoryEntity(id, title, description, colorArgb, artworkUrl, position)
 fun ArtistEntity.toModel() = Artist(id, name, role, imageUrl, summary)
 fun Artist.toEntity() = ArtistEntity(id, name, role, imageUrl, summary, SearchText.key(name))
-fun SeriesEntity.toModel() = AudioSeries(id, title, altTitle, description, artistId, artistName, artworkUrl, kind, language, trackCount, durationMs, emptyList(), sourceUrl, providerId, Rights(licence, licenceUrl, attribution))
+fun SeriesEntity.toModel() = AudioSeries(id, title, altTitle, description, artistId, artistName, artworkUrl, kind, language, trackCount, durationMs, emptyList(), sourceUrl, providerId, Rights(licence, licenceUrl, attribution), publishedAt)
 fun AudioSeries.toEntity(position: Int, atHome: Boolean = true) =
-    SeriesEntity(id, title, altTitle, description, artistId, artistName, artworkUrl, kind, language, trackCount, durationMs, sourceUrl, position, SearchText.key(title, altTitle, artistName), providerId, rights.licence, rights.licenceUrl, rights.attribution, atHome)
+    SeriesEntity(id, title, altTitle, description, artistId, artistName, artworkUrl, kind, language, trackCount, durationMs, sourceUrl, position, SearchText.key(title, altTitle, artistName), providerId, rights.licence, rights.licenceUrl, rights.attribution, atHome, publishedAt)
 fun TrackEntity.toModel() = AudioTrack(id, seriesId, seriesTitle, number, title, altTitle, artistId, artistName, durationMs, artworkUrl, kind, language, available, providerId, Rights(licence, licenceUrl, attribution), streamType, downloadable, publishedAt)
 fun AudioTrack.toEntity() =
     TrackEntity(id, seriesId, seriesTitle, number, title, altTitle, artistId, artistName, durationMs, artworkUrl, kind, language, available, SearchText.key(title, altTitle, seriesTitle), providerId, rights.licence, rights.licenceUrl, rights.attribution, streamType, downloadable, publishedAt)

@@ -16,16 +16,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** Asks the sources, several at once and each with its own time limit, so a slow or broken one never holds up the rest. */
-class ProviderManager(private val registry: ProviderRegistry, private val choices: Flow<Map<String, Boolean>>, private val timeoutMs: Long = 20_000, private val homeTimeoutMs: Long = 75_000) {
+class ProviderManager(private val registry: ProviderRegistry, private val choices: Flow<Map<String, Boolean>>, private val timeoutMs: Long = 20_000, private val homeTimeoutMs: Long = 75_000, private val clock: () -> Long = System::currentTimeMillis, private val reports: SourceReports = MemoryReports()) {
     private data class Seen(val health: ProviderHealth, val detail: String = "")
     private val seen = MutableStateFlow<Map<String, Seen>>(emptyMap())
+    /** Every answer of a source is noted, also those of a search or a page. */
+    private suspend fun note(id: String, r: Result<*>, titles: Int?) = clock().let { now -> reports.note(id) { if (r.isSuccess) it.copy(lastAnswerAt = now, lastSuccessAt = now, titles = titles ?: it.titles) else it.copy(lastAnswerAt = now, lastErrorAt = now, lastError = SourceReports.reason(r.exceptionOrNull())) } }
 
-    val states: Flow<List<ProviderState>> = combine(choices, seen) { chosen, seen ->
+    val states: Flow<List<ProviderState>> = combine(choices, seen, reports.all) { chosen, seen, reports ->
         registry.all.map { p ->
             val on = isOn(p, chosen)
             val blocked = p.access as? ProviderAccess.Blocked
             val s = seen[p.info.id] ?: Seen(ProviderHealth.NOT_LOADED)
-            ProviderState(p.info, on, if (blocked != null) ProviderHealth.BLOCKED else if (!on) ProviderHealth.OFF else s.health, blocked?.reason ?: if (on) s.detail else "")
+            ProviderState(p.info, on, if (blocked != null) ProviderHealth.BLOCKED else if (!on) ProviderHealth.OFF else s.health, blocked?.reason ?: if (on) s.detail else "", blocked?.need, reports[p.info.id] ?: ProviderReport())
         }
     }
 
@@ -35,7 +37,9 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
     fun info(id: String) = registry[id]?.info
     suspend fun enabled(): List<AudioProvider> = choices.first().let { c -> registry.all.filter { isOn(it, c) } }
 
-    private suspend fun <T> ask(p: AudioProvider, limitMs: Long = timeoutMs, block: suspend AudioProvider.() -> T): Result<T> = try {
+    private suspend fun <T> ask(p: AudioProvider, limitMs: Long = timeoutMs, block: suspend AudioProvider.() -> T): Result<T> = answer(p, limitMs, block).also { note(p.info.id, it, ((it.getOrNull() as? HomePart)?.series?.size)) }
+
+    private suspend fun <T> answer(p: AudioProvider, limitMs: Long, block: suspend AudioProvider.() -> T): Result<T> = try {
         // Never on the main thread: some answers take a while to read.
         Result.success(withContext(Dispatchers.Default) { withTimeout(limitMs) { p.block() } })
     } catch (e: TimeoutCancellationException) {
@@ -46,11 +50,11 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
         Result.failure(e)
     }
 
-    private suspend fun <T> askAll(only: String? = null, block: suspend AudioProvider.() -> T): List<Pair<AudioProvider, Result<T>>> = coroutineScope {
-        enabled().filter { only == null || it.info.id == only }.map { p -> async { p to ask(p, block = block) } }.awaitAll()
+    private suspend fun <T> askAll(only: String? = null, limitMs: Long = timeoutMs, block: suspend AudioProvider.() -> T): List<Pair<AudioProvider, Result<T>>> = coroutineScope {
+        enabled().filter { only == null || it.info.id == only }.map { p -> async { p to ask(p, minOf(limitMs, timeoutMs), block) } }.awaitAll()
     }
 
-    class HomePart(val provider: ProviderInfo, val series: List<AudioSeries>, val categories: List<AudioCategory>, val artists: List<Artist>, val keepSeries: Set<String>, val keepCategories: Set<String>)
+    class HomePart(val provider: ProviderInfo, val series: List<AudioSeries>, val categories: List<AudioCategory>, val artists: List<Artist>, val keepSeries: Set<String>, val keepCategories: Set<String>, /** Place of each id in a category. */ val places: Map<String, Map<String, Int>> = emptyMap())
 
     /** A source only counts as connected once it has really delivered series. */
     suspend fun home(onDone: (loaded: Int) -> Unit = {}): List<Result<HomePart>> = coroutineScope {
@@ -58,7 +62,7 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
             async {
                 val id = p.info.id
                 seen.update { it + (id to Seen(ProviderHealth.LOADING)) }
-                val r = ask(p, homeTimeoutMs) { val h = home(); HomePart(info, h.series.map { it.global(info) }, categories(), artists().map { a -> a.copy(id = ProviderIds.global(id, a.id)) }, h.keepSeries.map { ProviderIds.global(id, it) }.toSet(), h.keepCategories) }
+                val r = ask(p, homeTimeoutMs) { val h = home(); HomePart(info, h.series.map { it.global(info) }, categories(), artists().map { a -> a.copy(id = ProviderIds.global(id, a.id)) }, h.keepSeries.map { ProviderIds.global(id, it) }.toSet(), h.keepCategories, h.order.mapValues { (_, l) -> l.withIndex().associate { (i, x) -> ProviderIds.global(id, x) to i } }) }
                 val part = r.getOrNull()
                 seen.update { it + (id to when {
                     part == null -> Seen(ProviderHealth.FAILED, describe(r.exceptionOrNull()))
@@ -73,7 +77,7 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
     }
 
     suspend fun search(request: SearchRequest, only: String? = null): SearchOutcome {
-        val answers = askAll(only) { search(request) }
+        val answers = askAll(only, SEARCH_MS) { search(request) }
         val pages = answers.mapNotNull { (p, r) -> r.getOrNull()?.let { p to it } }
         return SearchOutcome(
             // One from each source in turn, so a big catalog doesn't bury the others.
@@ -109,6 +113,8 @@ class ProviderManager(private val registry: ProviderRegistry, private val choice
     private fun AudioTrack.global(p: ProviderInfo) = copy(id = ProviderIds.global(p.id, id), seriesId = ProviderIds.global(p.id, seriesId), artistId = ProviderIds.global(p.id, artistId), providerId = p.id)
 
     companion object {
+        /** Nobody waits longer for a slow source while the others have answered. */
+        private const val SEARCH_MS = 12_000L
         fun describe(e: Throwable?) = when (e) {
             is CatalogException -> e.message ?: "Unexpected answer"
             is IOException -> "Couldn't be reached"

@@ -11,9 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedSeriesEntity::class, FollowedArtistEntity::class, HistoryEntity::class, RecentSearchEntity::class, PlaylistEntity::class,
         PlaylistTrackEntity::class, DownloadEntity::class, QueueItemEntity::class, QueueStateEntity::class,
         TranscriptEntity::class, PodcastFeedEntity::class,
-        VideoEntity::class, VideoChannelEntity::class, VideoPageEntity::class, SavedVideoEntity::class,
+        VideoEntity::class, VideoChannelEntity::class, VideoPageEntity::class, SavedVideoEntity::class, SourceReportEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class SonivoDatabase : RoomDatabase() {
@@ -23,6 +23,7 @@ abstract class SonivoDatabase : RoomDatabase() {
     abstract fun downloads(): DownloadDao
     abstract fun feeds(): FeedDao
     abstract fun videos(): VideoDao
+    abstract fun reports(): ReportDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -58,6 +59,14 @@ abstract class SonivoDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `saved_video` (`videoId` TEXT NOT NULL, `savedAt` INTEGER NOT NULL, PRIMARY KEY(`videoId`))")
             }
         }
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        /** Dates and places, so that new and popular titles can be told apart from the others. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `series` ADD COLUMN `publishedAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `series_category` ADD COLUMN `place` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `source_report` (`providerId` TEXT NOT NULL, `lastAnswerAt` INTEGER NOT NULL, `lastSuccessAt` INTEGER NOT NULL, `lastError` TEXT NOT NULL, `lastErrorAt` INTEGER NOT NULL, `titles` INTEGER NOT NULL, PRIMARY KEY(`providerId`))")
+            }
+        }
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }

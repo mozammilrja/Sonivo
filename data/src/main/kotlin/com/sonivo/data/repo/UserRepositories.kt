@@ -6,6 +6,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 
 private val now get() = System.currentTimeMillis()
 private const val PASSING_MS = 5_000L
@@ -64,4 +65,12 @@ class PlaylistRepositoryImpl @Inject constructor(private val dao: PlaylistDao) :
     override suspend fun removeTrack(id: Long, trackId: String) = dao.remove(id, trackId)
     override suspend fun setTracks(id: Long, trackIds: List<String>) = dao.replace(id, trackIds)
     private fun clean(name: String) = name.trim().take(80).ifEmpty { "My playlist" }
+}
+
+@Singleton
+class SourceReportsImpl @Inject constructor(private val dao: ReportDao) : SourceReports {
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    private fun SourceReportEntity.model() = ProviderReport(lastAnswerAt, lastSuccessAt, lastError, lastErrorAt, titles)
+    override val all = dao.all().map { l -> l.associate { it.providerId to it.model() } }
+    override suspend fun note(providerId: String, change: (ProviderReport) -> ProviderReport) = lock.withLock { change(dao.of(providerId)?.model() ?: ProviderReport()).let { dao.put(SourceReportEntity(providerId, it.lastAnswerAt, it.lastSuccessAt, it.lastError, it.lastErrorAt, it.titles)) } }
 }

@@ -31,7 +31,7 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     private fun visible(provider: String, language: ContentLanguage, s: UserSettings) = manager.isEnabled(provider, s.providerChoices) && when (language) {
         ContentLanguage.HINDI -> s.showHindi
         ContentLanguage.ENGLISH -> s.showEnglish
-        ContentLanguage.NONE -> true
+        else -> true
     }
     private fun Flow<List<SeriesEntity>>.visible() = combine(settings.settings) { list, s -> list.filter { visible(it.providerId, it.language, s) }.map(SeriesEntity::toModel) }
 
@@ -44,6 +44,7 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     override fun artist(id: String) = dao.artist(id).map { it?.toModel() }
     override fun seriesByArtist(artistId: String) = dao.seriesByArtist(artistId).visible()
     override fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int) = dao.tracksOfKinds(kinds, limit * 3).combine(settings.settings) { l, s -> l.filter { visible(it.providerId, it.language, s) }.take(limit).map { it.toModel() } }
+    override fun firstTracks(categoryId: String, limit: Int) = dao.firstTracks(categoryId, limit * 2).combine(settings.settings) { l, s -> l.filter { visible(it.providerId, it.language, s) }.take(limit).map { it.toModel() } }
     override fun newEpisodes(limit: Int) = dao.newestTracks(limit * 3).combine(settings.settings) { l, s -> l.filter { visible(it.providerId, it.language, s) }.take(limit).map { it.toModel() } }
     override suspend fun track(id: String) = tracksByIds(listOf(id)).firstOrNull()
     override suspend fun tracksByIds(ids: List<String>): List<AudioTrack> {
@@ -77,12 +78,23 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     override suspend fun loadMore(categoryId: String, page: Int): Result<CategoryPage> = attempt {
         val p = manager.browse(categoryId, page)
         remember(p.series, 1_000_000 + page * 1_000)
-        dao.putLinks(p.series.map { SeriesCategoryEntity(it.id, categoryId) })
+        dao.putLinks(p.series.mapIndexed { i, s -> SeriesCategoryEntity(s.id, categoryId, 1_000_000 + page * 1_000 + i) })
         CategoryPage(p.hasMore, p.incomplete)
     }
 
     /** Runs to its end even when the screen that asked for it is closed: the first sync starts on the splash screen. */
     override suspend fun refresh(): Result<Unit> = scope.async { runRefresh() }.await()
+
+    /** Set when a source failed or answered only in part. The others are fine, so this is no error of the whole. */
+    @Volatile private var incomplete = false
+    override suspend fun refreshIfOlder(maxAgeMs: Long): Boolean {
+        if (sync.value.running) return false
+        val age = System.currentTimeMillis() - settings.settings.first().lastSyncAt
+        val wait = if (incomplete || sync.value.error != null) minOf(maxAgeMs, RETRY_MS) else maxAgeMs
+        // A negative age means that the clock was set back.
+        if (age in 0 until wait) return false
+        refresh(); return true
+    }
 
     private suspend fun runRefresh(): Result<Unit> = refreshLock.withLock {
         sync.value = SyncState(running = true)
@@ -92,13 +104,14 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
             val loaded = AtomicInteger()
             val answers = manager.home { n -> loaded.addAndGet(n).let { sync.value = SyncState(true, it, it) } }
             val parts = answers.mapNotNull { it.getOrNull() }
+            incomplete = parts.size < answers.size || parts.any { it.keepSeries.isNotEmpty() || it.keepCategories.isNotEmpty() }
             if (parts.isEmpty()) throw answers.first().exceptionOrNull()!!
             // Series of all sources take turns, so none fills the home page alone.
             val series = ProviderManager.interleave(parts.map { it.series })
             val named = parts.flatMap { it.artists }.map { it.toEntity() }
             dao.replaceHome(
                 enabled.map { it.info.id }.toSet(), parts.map { it.provider.id }.toSet(), parts.flatMap { it.keepSeries }.toSet(), parts.associate { it.provider.id to it.keepCategories }, parts.flatMap { it.categories }.distinctBy { it.id }.mapIndexed { i, c -> c.toEntity(i) },
-                (named + artistsOf(series)).distinctBy { it.id }, series.mapIndexed { i, s -> s.toEntity(i) }, series.flatMap { s -> s.categoryIds.map { SeriesCategoryEntity(s.id, it) } },
+                (named + artistsOf(series)).distinctBy { it.id }, series.mapIndexed { i, s -> s.toEntity(i) }, links(series, parts.flatMap { it.places.entries }),
             )
             // Every podcast host was unreachable, for example: that was no successful sync.
             if (series.isEmpty() && parts.any { it.keepSeries.isNotEmpty() || it.keepCategories.isNotEmpty() }) throw IOException("No source delivered anything")
@@ -108,6 +121,13 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
         }
         sync.value = SyncState(false, sync.value.done, sync.value.total, result.exceptionOrNull()?.let(::describe))
         result
+    }
+
+    /** New releases of all sources are sorted by date; charts keep the places their source gave them. */
+    private fun links(series: List<AudioSeries>, places: List<Map.Entry<String, Map<String, Int>>>): List<SeriesCategoryEntity> {
+        val chart = places.groupBy({ it.key }, { it.value })
+        val newest = series.filter { CategoryIds.NEW in it.categoryIds }.sortedByDescending { it.publishedAt }.withIndex().associate { (i, s) -> s.id to i }
+        return series.flatMapIndexed { i, s -> s.categoryIds.distinct().map { c -> SeriesCategoryEntity(s.id, c, if (c == CategoryIds.NEW) newest.getValue(s.id) else chart[c]?.firstNotNullOfOrNull { it[s.id] } ?: i) } }
     }
 
     override suspend fun isEmpty() = dao.seriesCount(manager.enabled().map { it.info.id }.toSet()) == 0
@@ -126,7 +146,14 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
         val series = (known.series + remote.results.series).distinctBy { it.id }.filter { fits(it.providerId, it.language, typeOf(it.kind)) }
         // Stored titles are limited, so a long podcast can't push out what the sources found.
         val tracks = (known.tracks.filter { fits(it.providerId, it.language, typeOf(it.kind)) }.take(60) + remote.results.tracks.filter { fits(it.providerId, it.language, typeOf(it.kind)) }).distinctBy { it.id }
-        return remote.copy(results = SearchResults(tracks, series, if (request.type == AudioType.ALL && provider == null) known.artists else emptyList()))
+        return remote.copy(results = SearchResults(tracks, series, if (request.page == 0 && request.type == AudioType.ALL) people(request.query, known.artists.filter { provider == null || ProviderIds.provider(it.id) == provider }, series, tracks) else emptyList()))
+    }
+
+    /** Sources rarely list people, but every title names one: those whose name fits the words. */
+    private fun people(query: String, known: List<Artist>, series: List<AudioSeries>, tracks: List<AudioTrack>): List<Artist> {
+        val words = SearchText.fold(query).split(' ').filter { it.isNotEmpty() }
+        val found = artistsOf(series).map { it.toModel() } + tracks.filter { it.kind == TrackKind.MUSIC }.map { Artist(it.artistId, it.artistName, "Artist", it.artworkUrl) }
+        return (known + found.filter { a -> SearchText.key(a.name).let { k -> words.isNotEmpty() && words.all { it in k } } }).distinctBy { it.id }.take(20)
     }
 
     override suspend fun search(query: String, limit: Int): Result<SearchResults> = attempt {
@@ -169,6 +196,7 @@ class CatalogRepositoryImpl @Inject constructor(private val manager: ProviderMan
     override suspend fun stream(trackId: String) = manager.resolve(trackId)
 
     companion object {
+        private const val RETRY_MS = 10 * 60_000L
         private val NOTHING = SearchResults(emptyList(), emptyList(), emptyList())
         fun typeOf(k: SeriesKind) = when (k) { SeriesKind.STATION -> AudioType.RADIO; SeriesKind.SERIES, SeriesKind.AUDIOBOOK, SeriesKind.PODCAST -> AudioType.SPOKEN; else -> AudioType.MUSIC }
         fun typeOf(k: TrackKind) = when (k) { TrackKind.RADIO -> AudioType.RADIO; TrackKind.DISCOURSE -> AudioType.SPOKEN; else -> AudioType.MUSIC }

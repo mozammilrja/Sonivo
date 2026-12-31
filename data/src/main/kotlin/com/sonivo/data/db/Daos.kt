@@ -14,7 +14,7 @@ abstract class CatalogDao {
     @Query("SELECT * FROM category ORDER BY position") abstract fun categories(): Flow<List<CategoryEntity>>
     @Query("SELECT * FROM category WHERE id = :id") abstract fun category(id: String): Flow<CategoryEntity?>
     @Query("SELECT * FROM series WHERE atHome ORDER BY position") abstract fun series(): Flow<List<SeriesEntity>>
-    @Query("SELECT s.* FROM series s JOIN series_category c ON c.seriesId = s.id WHERE c.categoryId = :categoryId ORDER BY s.position")
+    @Query("SELECT s.* FROM series s JOIN series_category c ON c.seriesId = s.id WHERE c.categoryId = :categoryId ORDER BY c.place, s.position")
     abstract fun seriesInCategory(categoryId: String): Flow<List<SeriesEntity>>
     @Query("SELECT * FROM series WHERE id = :id") abstract fun seriesById(id: String): Flow<SeriesEntity?>
     @Query("SELECT * FROM series WHERE artistId = :artistId ORDER BY position") abstract fun seriesByArtist(artistId: String): Flow<List<SeriesEntity>>
@@ -46,6 +46,11 @@ abstract class CatalogDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addCategories(items: List<CategoryEntity>)
     @Query("DELETE FROM category") abstract suspend fun clearCategories()
     @Query("DELETE FROM series_category WHERE seriesId IN (:ids)") abstract suspend fun clearLinks(ids: List<String>)
+    /** What stays on the home page may still have left a list, for example the new releases. */
+    @Query("DELETE FROM series_category WHERE categoryId NOT IN (:keep) AND seriesId NOT IN (:stay) AND seriesId IN (SELECT id FROM series WHERE atHome AND providerId = :provider)") abstract suspend fun clearHomeLinks(provider: String, keep: Set<String>, stay: Set<String>)
+    /** One song of each of the first albums in a category. Mixes and recorded radio shows of an hour are no songs. */
+    @Query("SELECT t.* FROM track t JOIN series_category c ON c.seriesId = t.seriesId WHERE c.categoryId = :categoryId AND t.kind = 'MUSIC' AND t.available AND t.durationMs <= 900000 AND t.number = (SELECT MIN(n.number) FROM track n WHERE n.seriesId = t.seriesId AND n.available AND n.durationMs <= 900000) ORDER BY c.place LIMIT :limit")
+    abstract fun firstTracks(categoryId: String, limit: Int): Flow<List<TrackEntity>>
     @Query("UPDATE series SET atHome = 0 WHERE id IN (:ids)") abstract suspend fun leaveHome(ids: List<String>)
     @Query("SELECT id FROM series WHERE atHome AND providerId = :provider") abstract suspend fun homeIds(provider: String): List<String>
     @Query("SELECT DISTINCT c.seriesId FROM series_category c JOIN series s ON s.id = c.seriesId WHERE s.providerId = :provider AND c.categoryId IN (:categories)") abstract suspend fun idsIn(provider: String, categories: Set<String>): List<String>
@@ -71,6 +76,7 @@ abstract class CatalogDao {
         val gone = providersAtHome().filter { it !in active }
         val leaving = answered.flatMap { homeIds(it) }.filter { it !in keep } + gone.flatMap { homeIds(it) }
         leaving.chunked(500).forEach { clearLinks(it); leaveHome(it) }
+        answered.forEach { p -> clearHomeLinks(p, keepCategories[p].orEmpty(), keepSeries) }
         if (answered.containsAll(active)) clearCategories()
         // Sources often don't tell the size of a series; what was counted when it was opened stays valid.
         val known = sizes().associateBy { it.id }
@@ -196,4 +202,11 @@ interface DownloadDao {
     @Query("UPDATE download SET status = 'FAILED', error = :error, updatedAt = :now WHERE trackId = :id AND status = 'RUNNING'") suspend fun fail(id: String, error: DownloadError, now: Long)
     @Query("DELETE FROM download WHERE trackId = :id") suspend fun delete(id: String)
     @Query("DELETE FROM download") suspend fun deleteAll()
+}
+
+@Dao
+interface ReportDao {
+    @Query("SELECT * FROM source_report") fun all(): Flow<List<SourceReportEntity>>
+    @Query("SELECT * FROM source_report WHERE providerId = :id") suspend fun of(id: String): SourceReportEntity?
+    @Upsert suspend fun put(e: SourceReportEntity)
 }

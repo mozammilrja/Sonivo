@@ -30,6 +30,7 @@ WANTED=$(sed -nE 's/^[[:space:]]*([a-z]+)[[:space:]]*[=:][[:space:]]*yes[[:space
 check "contains exactly the approved sources: $(value APPROVED_SOURCES)" '[ "$(value APPROVED_SOURCES)" = "$WANTED" ] && [ ! "$CONFIG" -nt "$APK" ]'
 case ",$WANTED," in *,oshoworld,*) ;; *) check "no address or token of Osho World" '[ -z "$(value OSHOWORLD_FEED_URL)$(value OSHOWORLD_TOKEN)" ]' ;; esac
 case ",$WANTED," in *,youtube,*) check "YouTube key present" '[ -n "$(value YOUTUBE_API_KEY)" ]' ;; *) check "no YouTube key" '[ -z "$(value YOUTUBE_API_KEY)" ]' ;; esac
+case ",$WANTED," in *,audius,*) ;; *) check "no Audius key" '[ -z "$(value AUDIUS_API_KEY)" ]' ;; esac
 case ",$WANTED," in *,jamendo,*) ;; *) check "no Jamendo id" '[ -z "$(value JAMENDO_CLIENT_ID)" ]' ;; esac
 echo "permissions:"; grep uses-permission: <<<"$badging" | sed "s/.*name='\([^']*\)'.*/      \1/"
 if "$BT/apksigner" verify "$APK" >/dev/null 2>&1; then echo "ok    signed: $("$BT/apksigner" verify --print-certs "$APK" | head -1)"; 

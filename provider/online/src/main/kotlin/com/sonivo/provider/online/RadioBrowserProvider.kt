@@ -16,6 +16,7 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
     override val info = ProviderInfo(
         "radio", "Internet radio", "Live stations from the community directory Radio Browser", "Station directory: radio-browser.info. Programmes belong to their broadcasters.", "https://www.radio-browser.info",
         onByDefault = false, notice = "Stations are run by independent broadcasters. Sonivo can't check whether each one may be heard in your country.",
+        licensing = "The directory is free to use. No permission from the stations.",
     )
     private var server = 0
 
@@ -25,7 +26,9 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
         Shelf(CategoryIds.ENGLISH, "English", "English stations", 0xFF1E3264, 0, "language" to "english"), Shelf(CategoryIds.MEDITATION, "Meditation", "Calm stations", 0xFF148A08, 6, "tag" to "meditation"),
         Shelf("radio-news", "News radio", "News stations", 0xFF777777, 0, "tag" to "news"), Shelf("jazz", "Jazz", "Jazz stations", 0xFF0D73EC, 0, "tag" to "jazz"), Shelf("classical", "Classical and piano", "Classical stations", 0xFF27856A, 0, "tag" to "classical"),
         Shelf("radio-india", "Radio from India", "Stations from India", 0xFFBC5900, 0, "countrycode" to "IN"),
-    )
+    ) + listOf(ContentLanguage.PUNJABI, ContentLanguage.BENGALI, ContentLanguage.MARATHI, ContentLanguage.TAMIL, ContentLanguage.TELUGU, ContentLanguage.MALAYALAM, ContentLanguage.KANNADA, ContentLanguage.BHOJPURI).map { l ->
+        l.stated.last().let { name -> Shelf(CategoryIds.language(l), name.replaceFirstChar { it.uppercase() }, "Stations in this language", 0xFF503750, 0, "language" to name) }
+    }
 
     override suspend fun categories() = shelves.map { AudioCategory(it.id, it.title, it.description, it.color) }
 
@@ -38,12 +41,14 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
     override suspend fun browse(categoryId: String, page: Int): ProviderPage {
         val s = shelves.firstOrNull { it.id == categoryId } ?: return ProviderPage()
         val l = stations(page, PAGE, *s.filter)
-        return ProviderPage(l.map { it.series().copy(categoryIds = listOf(s.id)) }, hasMore = l.isNotEmpty())
+        // Many stations state several languages; on the page of one language they belong to that one.
+        val language = ContentLanguage.entries.firstOrNull { it != ContentLanguage.NONE && CategoryIds.language(it) == s.id }
+        return ProviderPage(l.map { x -> x.series().let { it.copy(categoryIds = listOf(s.id), language = language ?: it.language) } }, hasMore = l.isNotEmpty())
     }
 
     override suspend fun search(request: SearchRequest): ProviderPage {
         if (request.type == AudioType.MUSIC || request.type == AudioType.SPOKEN) return ProviderPage()
-        val language = when (request.language) { ContentLanguage.HINDI -> arrayOf("language" to "hindi"); ContentLanguage.ENGLISH -> arrayOf("language" to "english"); else -> emptyArray() }
+        val language = request.language?.stated?.lastOrNull()?.let { arrayOf("language" to it) } ?: emptyArray()
         val byName = stations(request.page, PAGE, "name" to request.query.trim(), *language)
         // Words such as "jazz", "hindi" or "india" describe stations better than they name them.
         val word = request.query.trim().lowercase()
@@ -72,7 +77,7 @@ class RadioBrowserProvider(private val http: ProviderHttp, private val policy: U
     }
 
     private fun JsonObject.place() = listOf(this["country"].text(), this["language"].text().split(',').firstOrNull().orEmpty().replaceFirstChar { it.uppercase() }).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "Live radio" }
-    private fun JsonObject.language() = this["language"].text().lowercase().let { when { "hindi" in it -> ContentLanguage.HINDI; "english" in it -> ContentLanguage.ENGLISH; else -> ContentLanguage.NONE } }
+    private fun JsonObject.language() = ContentLanguage.of(this["language"].text())
     private fun JsonObject.credit() = Rights(attribution = "Programme: ${this["name"].text().trim()}. Directory: radio-browser.info")
 
     private fun JsonObject.series(): AudioSeries = this["stationuuid"].text().let { id ->

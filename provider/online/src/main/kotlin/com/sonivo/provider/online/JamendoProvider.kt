@@ -11,13 +11,17 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  * devportal.jamendo.com. Without one this source stays off. Offline storage is forbidden by the API terms.
  */
 class JamendoProvider(private val http: ProviderHttp, private val policy: UrlPolicy, private val clientId: String, private val baseUrl: String = "https://api.jamendo.com/v3.0/") : AudioProvider {
-    override val info = ProviderInfo("jamendo", "Jamendo", "Independent artists with Creative Commons music", "Music provided by Jamendo (jamendo.com) and its artists.", "https://www.jamendo.com")
+    override val info = ProviderInfo("jamendo", "Jamendo", "Independent artists with Creative Commons music", "Music provided by Jamendo (jamendo.com) and its artists.", "https://www.jamendo.com", licensing = "Creative Commons, stated per track. The API is free for non-commercial apps only.")
     override val access get() = if (clientId.isEmpty()) ProviderAccess.Blocked("Needs an app registration at Jamendo", Need.REGISTRATION) else ProviderAccess.Ready
 
     private val shelves = listOf(Triple(CategoryIds.MUSIC, "", 0xFFE8115B to "Music"), Triple(CategoryIds.MEDITATION, "meditation+relaxation+ambient", 0xFF148A08 to "Meditation"), Triple("jazz", "jazz", 0xFF0D73EC to "Jazz"), Triple("electronic", "electronic", 0xFFB02897 to "Electronic"), Triple("classical", "classical", 0xFF27856A to "Classical and piano"))
     override suspend fun categories() = shelves.map { AudioCategory(it.first, it.third.second, "Creative Commons music", it.third.first) }
 
-    override suspend fun home() = ProviderHome(albums(0, 24).map { it.copy(categoryIds = listOf(CategoryIds.MUSIC)) })
+    override suspend fun home(): ProviderHome {
+        val lists = linkedMapOf(CategoryIds.NEW to albums(0, 24, "releasedate_desc"), CategoryIds.TRENDING to albums(0, 24, "popularity_week"), CategoryIds.MUSIC to albums(0, 24))
+        val all = lists.flatMap { (id, l) -> l.map { it to id } }.groupBy({ it.first.id }, { it }).values.map { same -> same.first().first.copy(categoryIds = same.map { it.second }) }
+        return ProviderHome(all, order = lists.mapValues { (_, l) -> l.map { it.id } })
+    }
 
     override suspend fun browse(categoryId: String, page: Int): ProviderPage {
         val s = shelves.firstOrNull { it.first == categoryId } ?: return ProviderPage()
@@ -35,10 +39,10 @@ class JamendoProvider(private val http: ProviderHttp, private val policy: UrlPol
     }
 
     private fun paging(page: Int) = arrayOf("limit" to PAGE.toString(), "offset" to (page * PAGE).toString())
-    private suspend fun albums(page: Int, size: Int) = call("albums", "order" to "popularity_month", "limit" to size.toString(), "offset" to (page * size).toString()).map { album(it["id"].text(), it["name"].text(), it) }
+    private suspend fun albums(page: Int, size: Int, order: String = "popularity_month") = call("albums", "order" to order, "limit" to size.toString(), "offset" to (page * size).toString()).map { album(it["id"].text(), it["name"].text(), it) }
 
     private fun album(id: String, name: String, x: JsonObject) = AudioSeries(id, name, artistId = "artist/" + x["artist_id"].text(), artistName = x["artist_name"].text(), artworkUrl = policy.secured(x["image"].text().ifEmpty { x["album_image"].text() }), kind = SeriesKind.ALBUM,
-        sourceUrl = policy.secured("https://www.jamendo.com/album/$id"), rights = Rights("Creative Commons, see each track", null, "${x["artist_name"].text()} via Jamendo"))
+        sourceUrl = policy.secured("https://www.jamendo.com/album/$id"), rights = Rights("Creative Commons, see each track", null, "${x["artist_name"].text()} via Jamendo"), publishedAt = try { java.time.LocalDate.parse(x["releasedate"].text()).toEpochDay() * 86_400_000 } catch (_: java.time.format.DateTimeParseException) { 0 })
 
     /** Tracks without a stated licence are left out. */
     private fun track(x: JsonObject, albumId: String, albumName: String, artistId: String = x["artist_id"].text(), artist: String = x["artist_name"].text(), image: String = x["image"].text(), number: Int = x["position"].text().toIntOrNull() ?: 1): AudioTrack? {

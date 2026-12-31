@@ -30,4 +30,17 @@ class LiveCheck {
         val ok = s.take(6).count { x -> runCatching { hear(p.resolveStream(x.id)) }.onSuccess { say("radio '${x.title}': $it") }.onFailure { say("radio '${x.title}': ${it.javaClass.simpleName} ${it.message}") }.isSuccess }; assertTrue(ok > 0)
     }
     @Test fun podcast() = runBlocking { live(); val f = MemoryFeeds(); val p = PodcastProvider(http(), policy, f); val id = ProviderIds.local(p.add(System.getenv("SONIVO_LIVE_FEED") ?: "https://feeds.npr.org/510289/podcast.xml")); val t = p.tracks(id); say("podcast '${f.list.value[0].title}' ${t.size} episodes, '${t[0].title}' ${Durations.clock(t[0].durationMs)}: ${hear(p.resolveStream(t[0].id))}") }
+    /** New music has to be new, and has to sound. */
+    @Test fun newReleases() = runBlocking {
+        live(); val p = InternetArchiveProvider(http(), policy); val h = p.home(); val byId = h.series.associateBy { it.id }; val now = System.currentTimeMillis()
+        fun age(id: String) = (now - byId.getValue(id).publishedAt) / 86_400_000
+        val new = h.order.getValue(CategoryIds.NEW); say("new releases ${new.size}, days old: ${new.map(::age)}"); new.take(5).forEach { say("  '${byId.getValue(it).title}' by ${byId.getValue(it).artistName}, ${byId.getValue(it).rights.licence}") }
+        assertTrue(new.size >= 10); assertTrue("newest is ${age(new.first())} days old", age(new.first()) <= 7); assertTrue(new.all { age(it) <= 181 })
+        val popular = h.order.getValue(CategoryIds.POPULAR_NEW); say("popular new ${popular.size}, days old: ${popular.map(::age)}"); val books = h.order.getValue(CategoryIds.NEW_BOOKS); say("new audiobooks ${books.size}, days old: ${books.map(::age)}"); assertTrue(age(books.first()) <= 14)
+        val ok = new.take(4).count { id -> runCatching { val t = p.tracks(id); hear(p.resolveStream(t.first().id)) }.onSuccess { say("  sound of '$id': $it") }.onFailure { say("  '$id': ${it.javaClass.simpleName} ${it.message}") }.isSuccess }; assertTrue("$ok of 4 play", ok >= 2)
+        val next = p.browse(CategoryIds.NEW, 1); assertTrue("second page", next.series.isNotEmpty() && next.series.none { it.id == new.first() })
+    }
+    @Test fun languages() = runBlocking {
+        live(); val p = RadioBrowserProvider(http(), policy); val n = ContentLanguage.entries.filter { it != ContentLanguage.NONE }.associateWith { l -> runCatching { p.browse(CategoryIds.language(l), 0).series.size }.getOrDefault(-1) }; say("radio stations on the first page: $n"); assertTrue(n.values.all { it > 0 })
+    }
 }

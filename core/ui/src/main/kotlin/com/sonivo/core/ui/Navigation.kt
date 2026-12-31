@@ -51,6 +51,7 @@ sealed interface Route {
     @Serializable data object Licenses : Route
     @Serializable data object Terms : Route
     @Serializable data object Developer : Route
+    @Serializable data object Diagnostics : Route
 }
 
 interface Navigator {

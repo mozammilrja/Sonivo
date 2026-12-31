@@ -48,8 +48,8 @@ class VideoException(val problem: VideoProblem, cause: Throwable? = null) : Cata
 
 /** The languages of Home. Adding one here and in YouTubeHomeDataSource is all it takes. */
 enum class LanguageFilter(val code: String, val audio: ContentLanguage? = null) {
-    HINDI("hi", ContentLanguage.HINDI), PUNJABI("pa"), ENGLISH("en", ContentLanguage.ENGLISH), TAMIL("ta"), TELUGU("te"),
-    MALAYALAM("ml"), KANNADA("kn"), BENGALI("bn"), MARATHI("mr"), BHOJPURI("bho"), INTERNATIONAL(""),
+    HINDI("hi", ContentLanguage.HINDI), PUNJABI("pa", ContentLanguage.PUNJABI), ENGLISH("en", ContentLanguage.ENGLISH), TAMIL("ta", ContentLanguage.TAMIL), TELUGU("te", ContentLanguage.TELUGU),
+    MALAYALAM("ml", ContentLanguage.MALAYALAM), KANNADA("kn", ContentLanguage.KANNADA), BENGALI("bn", ContentLanguage.BENGALI), MARATHI("mr", ContentLanguage.MARATHI), BHOJPURI("bho", ContentLanguage.BHOJPURI), INTERNATIONAL(""),
 }
 
 /** The video shelves of Home, in their order. */
@@ -98,8 +98,11 @@ interface VideoSource {
     suspend fun searchPlaylists(query: String): List<VideoPlaylist>
 }
 
-/** MISSING: not part of this build. ASK: the listener hasn't agreed yet, so nothing is requested. */
-enum class VideoAccess { MISSING, ASK, OFF, ON }
+/** MISSING: this version leaves videos out. NO_KEY: they belong to it, but the build has no API key. ASK: the listener hasn't agreed yet, so nothing is requested. */
+enum class VideoAccess { MISSING, NO_KEY, ASK, OFF, ON;
+    /** Videos can be used, or could be after the listener agrees. */
+    val possible get() = this != MISSING && this != NO_KEY
+}
 
 /** The shelves of Home. */
 interface HomeRepository {

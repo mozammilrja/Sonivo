@@ -18,7 +18,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Podcasts the listener adds by address. Nothing is preset: publishers offer feeds for listening, not for redistribution. */
 class PodcastProvider(private val http: ProviderHttp, private val policy: UrlPolicy, private val store: FeedStore, private val now: () -> Long = System::currentTimeMillis) : AudioProvider, PodcastSubscriptions {
-    override val info = ProviderInfo("podcast", "Podcasts", "Podcasts you add with their RSS address", "Episodes stream directly from their publishers.", null)
+    override val info = ProviderInfo("podcast", "Podcasts", "Podcasts you add with their RSS address", "Episodes stream directly from their publishers.", null, licensing = "Feeds the listener adds. Each publisher's terms apply.")
     private class Cached(val at: Long, val feed: ParsedFeed, val complete: Boolean)
     private val cache = ConcurrentHashMap<String, Cached>()
     private fun ticks() = System.nanoTime() / 1_000_000 // unlike the wall clock, never set back
@@ -82,9 +82,9 @@ class PodcastProvider(private val http: ProviderHttp, private val policy: UrlPol
     private fun ParsedFeed.rights() = Rights(copyright, null, listOf(author, "streamed from the publisher").filter { it.isNotBlank() }.joinToString(", "))
     private fun ParsedFeed.series(url: String) = AudioSeries(
         id(url), title, description = description, artistId = "by/" + author.ifEmpty { title }.lowercase(), artistName = author.ifEmpty { title }, artworkUrl = artwork, kind = SeriesKind.PODCAST, language = contentLanguage(),
-        trackCount = episodes.size, durationMs = episodes.sumOf { it.durationMs }, categoryIds = listOf(CategoryIds.PODCASTS) + listOfNotNull(when (contentLanguage()) { ContentLanguage.HINDI -> CategoryIds.HINDI; ContentLanguage.ENGLISH -> CategoryIds.ENGLISH; else -> null }), sourceUrl = website, rights = rights(),
+        trackCount = episodes.size, durationMs = episodes.sumOf { it.durationMs }, categoryIds = listOf(CategoryIds.PODCASTS) + listOfNotNull(when (contentLanguage()) { ContentLanguage.HINDI -> CategoryIds.HINDI; ContentLanguage.ENGLISH -> CategoryIds.ENGLISH; else -> null }), sourceUrl = website, rights = rights(), publishedAt = episodes.maxOfOrNull { it.publishedAt } ?: 0,
     )
-    private fun ParsedFeed.contentLanguage() = when { language.startsWith("hi", true) -> ContentLanguage.HINDI; language.startsWith("en", true) -> ContentLanguage.ENGLISH; else -> ContentLanguage.NONE }
+    private fun ParsedFeed.contentLanguage() = ContentLanguage.of(language.substringBefore('-').substringBefore('_'))
 
     override suspend fun series(id: String) = url(id).let { load(it).series(it) }
 

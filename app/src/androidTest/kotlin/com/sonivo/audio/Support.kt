@@ -29,11 +29,13 @@ fun Rule.go(r: Route) { activity.requested.value = r; waitForIdle(); Thread.slee
 fun shot(name: String): Bitmap { Thread.sleep(450); val f = File(ApplicationProvider.getApplicationContext<Context>().getExternalFilesDir("shots"), "$name.png"); device.takeScreenshot(f, .4f, 90); return android.graphics.BitmapFactory.decodeFile(f.path) }
 /** Runs any test in the light theme: `-e theme light`. */
 private val light get() = InstrumentationRegistry.getArguments().getString("theme") == "light"
+/** Tests know the sample catalogue; the real sources are off unless a test asks for them. */
+val SAMPLE_ONLY = mapOf("mock" to true, "archive" to false, "podcast" to false)
 fun reset() = runBlocking {
     onMain { app.player().cancelSleepTimer() }
     app.provider().failStreams = false; app.provider().failCatalog = false; app.provider().streams.clear(); app.videoSource().fake = null
     app.downloads().removeAll(); app.videos().clearSaved(); app.library().clearHistory(); app.library().clearSearches(); app.playlists().let { p -> p.playlists().first().forEach { p.delete(it.id) } }
-    val real = app.settings().settings.first().providerChoices.isNotEmpty(); app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt, welcomed = true).let { s -> if (light) s.copy(theme = ThemeMode.LIGHT) else s } }; if (real) app.catalog().refresh()
+    val real = app.settings().settings.first().providerChoices != SAMPLE_ONLY; app.settings().update { UserSettings(lastSyncAt = it.lastSyncAt, welcomed = true, providerChoices = SAMPLE_ONLY).let { s -> if (light) s.copy(theme = ThemeMode.LIGHT) else s } }; if (real) app.catalog().refresh()
 }
 
 /** What the app was doing when a test waited in vain. */

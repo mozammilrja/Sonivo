@@ -53,7 +53,7 @@ class ProvidersTest {
         answer = { meta(licence = "") }; assertThrows(CatalogException::class.java) { runBlocking { archive().tracks("gita_librivox") } }
     }
     @Test fun `languages are whole words`() = runBlocking {
-        for ((given, wanted) in listOf("Chinese" to ContentLanguage.NONE, "Bengali" to ContentLanguage.NONE, "Hindi; English" to ContentLanguage.HINDI, "eng" to ContentLanguage.ENGLISH)) { answer = { """{"response":{"numFound":1,"docs":[${book.replace("\"hin\"", "\"$given\"")}]}}""" }; assertEquals(given, wanted, archive().browse("philosophy", 0).series.single().language) }
+        for ((given, wanted) in listOf("Chinese" to ContentLanguage.NONE, "Bengali" to ContentLanguage.BENGALI, "Chinese, Tamil" to ContentLanguage.TAMIL, "Hindi; English" to ContentLanguage.HINDI, "eng" to ContentLanguage.ENGLISH)) { answer = { """{"response":{"numFound":1,"docs":[${book.replace("\"hin\"", "\"$given\"")}]}}""" }; assertEquals(given, wanted, archive().browse("philosophy", 0).series.single().language) }
     }
     @Test fun `archive search can't be steered by query syntax`() = runBlocking {
         answer = { """{"response":{"numFound":0,"docs":[]}}""" }; archive().search(SearchRequest("jazz) OR collection:(evil", AudioType.MUSIC)); val q = asked.last().url.queryParameter("q")!!
@@ -131,5 +131,40 @@ class ProvidersTest {
         answer = { """{"headers":{"code":0},"results":[{"id":"5","name":"Album","artist_id":"9","artist_name":"Band","image":"https://i.example.org/a.jpg","tracks":[{"id":"1","position":"1","name":"Song","duration":"200","license_ccurl":"http://creativecommons.org/licenses/by-nc-nd/3.0/","audio":"https://s.example.org/1"},{"id":"2","position":"2","name":"No licence","duration":"1","audio":"https://s.example.org/2"}]}]}""" }
         val t = j.tracks("5").single(); assertEquals("CC BY-NC-ND 3.0", t.rights.licence); assertEquals("Band via Jamendo", t.rights.attribution); assertFalse(t.downloadable); assertEquals("key", asked.last().url.queryParameter("client_id"))
         answer = { """{"headers":{"code":5},"results":[]}""" }; assertThrows(CatalogException::class.java) { runBlocking { j.tracks("5") } }; answer = { 500 }; assertThrows(IOException::class.java) { runBlocking { j.home() } }; Unit
+    }
+
+    // What is new
+    private fun item(id: String, by: String, date: String, language: String = "") = """{"identifier":"$id","title":"$id","creator":"$by","collection":["netlabels"],"licenseurl":"http://creativecommons.org/licenses/by/4.0/","date":"$date","addeddate":"2026-12-31T04:00:00Z","language":"$language"}"""
+    @Test fun `new releases are asked for by date and shared fairly`() = runBlocking {
+        answer = { r -> """{"response":{"numFound":5,"docs":[${listOf(item("a1", "A", "2026-12-31T00:00:00Z"), item("a2", "A", "2026-12-30"), item("a3", "A", "2026-12-29"), item("b1", "B", "2026-12-28", "Tamil"), item("c1", "C", "2031-01-01")).joinToString()}]}}""" }
+        val p = InternetArchiveProvider(http(), policy, base, { java.time.LocalDate.of(2026, 12, 31) }); val h = p.home(); assertEquals("two per artist", listOf("a1", "a2", "b1", "c1"), h.order[CategoryIds.NEW])
+        val first = asked.first().url; assertEquals("date desc", first.queryParameter("sort[]")); assertTrue(first.queryParameter("q")!!, "date:[2026-07-04 TO 2026-12-31]" in first.queryParameter("q")!!)
+        val byId = h.series.associateBy { it.id }; assertEquals(java.time.Instant.parse("2026-12-31T00:00:00Z").toEpochMilli(), byId.getValue("a1").publishedAt); assertEquals(ContentLanguage.TAMIL, byId.getValue("b1").language)
+        assertEquals("a date in the future doesn't count", java.time.Instant.parse("2026-12-31T00:00:00Z").toEpochMilli(), byId.getValue("c1").publishedAt)
+        assertEquals("the page of the shelf shows everything", 5, p.browse(CategoryIds.NEW, 0).series.size)
+    }
+    @Test fun `titles lose catalogue numbers and the repeated artist`() = runBlocking {
+        for ((given, wanted) in listOf("(PCR 113) Sascha Müller - Aphrodite" to "Aphrodite", "Ghost Radio - zOOOmworld [phokes161]" to "Ghost Radio - zOOOmworld", "Toucan Music presents 2026" to "Toucan Music presents 2026", "The New Blood (EP)(2026)" to "The New Blood (EP)(2026)", "[45rpm039/2010] Nameless Dancers - Rain Cafe" to "Nameless Dancers - Rain Cafe", "(DFS 045)" to "(DFS 045)", "(I Can't Get No) 7 Songs" to "(I Can't Get No) 7 Songs", "Sascha Müller" to "Sascha Müller")) {
+            answer = { """{"response":{"numFound":1,"docs":[${item("x", "Sascha Müller", "2026-12-01").replace("\"title\":\"x\"", "\"title\":\"$given\"")}]}}""" }; assertEquals(wanted, archive().browse(CategoryIds.MUSIC, 0).series.single().title)
+        }
+    }
+    @Test fun `a lost request gets a second chance`() = runBlocking {
+        var lost = 0; answer = { r -> if (r.url.queryParameter("sort[]") == "date desc" && lost++ < 1) 500 else """{"response":{"numFound":1,"docs":[$book]}}""" }; val h = archive().home(); assertTrue(CategoryIds.NEW in h.order); assertTrue(h.keepCategories.isEmpty())
+    }
+    private fun song(id: String, extra: String = "", verified: Boolean = true, title: String = "Song $id") = """{"id":"$id","title":"$title","duration":200,"user":{"id":"U$id","name":"Artist $id","is_verified":$verified},"access":{"stream":true},"release_date":"2026-12-24T23:51:03Z","created_at":"2026-12-24T23:51:03Z","permalink":"/x/$id","license":null,"allowed_api_keys":null,"remix_of":{"tracks":[]},"artwork":{"480x480":"https://i.example.org/$id.jpg"}$extra}"""
+    @Test fun `audius needs a key and shows only what may be played`() = runBlocking {
+        assertTrue(AudiusProvider(http(), policy, "").access is ProviderAccess.Blocked); val p = AudiusProvider(http(), policy, "key", base); assertFalse(p.info.onByDefault)
+        val bad = listOf(song("bad1", verified = false), song("bad2", ""","is_stream_gated":true"""), song("bad3", ""","allowed_api_keys":["other"]""").replace("\"allowed_api_keys\":null,", ""), song("bad4", ""","license":"All rights reserved"""").replace("\"license\":null,", ""),
+            song("bad5", ""","remix_of":{"tracks":[{"parent_track_id":"1"}]}""").replace("\"remix_of\":{\"tracks\":[]},", ""), song("bad6", title = "Hit (Somebody Remix)"), song("bad7", ""","access":{"stream":false}""").replace("\"access\":{\"stream\":true},", ""), song("bad8", ""","is_unlisted":true"""))
+        answer = { r -> if ("playlists" in r.url.encodedPath) """{"data":[]}""" else """{"data":[${(bad + song("good")).joinToString()}]}""" }
+        val h = p.home(); assertEquals(listOf("s/good"), h.series.map { it.id }); val s = h.series.single(); assertEquals(SeriesKind.SINGLE, s.kind); assertEquals("Open Music License", s.rights.licence); assertEquals("Artist good, via Audius", s.rights.attribution); assertEquals(setOf(CategoryIds.TRENDING, CategoryIds.NEW), s.categoryIds.toSet())
+        assertEquals("key", asked.last().url.queryParameter("api_key")); assertEquals(listOf("good"), p.search(SearchRequest("song")).tracks.map { it.id }); assertTrue("no language is promised", p.search(SearchRequest("song", language = ContentLanguage.TAMIL)).tracks.isEmpty())
+        answer = { """{"data":${song("good")}}""" }; assertEquals("Song good", p.tracks("s/good").single().title); assertTrue((p.resolveStream("good") as StreamResult.Available).url.contains("tracks/good/stream"))
+        answer = { """{"data":${song("good", ""","is_stream_gated":true""")}}""" }; assertTrue("sold meanwhile", p.resolveStream("good") is StreamResult.Unavailable); assertTrue(p.resolveStream("../x") is StreamResult.Unavailable)
+    }
+    @Test fun `radio has a page for every indian language`() = runBlocking {
+        val ids = radio().categories().map { it.id }; listOf("hindi", "punjabi", "bengali", "marathi", "tamil", "telugu", "malayalam", "kannada", "bhojpuri").forEach { assertTrue(it, it in ids) }
+        answer = { "[]" }; radio().browse("tamil", 0); assertEquals("tamil", asked.last().url.queryParameter("language"))
+        answer = { "[${station().replace("hindi,urdu", "english,tamil")}]" }; assertEquals(ContentLanguage.TAMIL, radio().browse("tamil", 0).series.single().language); assertEquals(ContentLanguage.ENGLISH, radio().browse("radio", 0).series.single().language)
     }
 }

@@ -84,7 +84,7 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
 }
 
 @Composable
-private fun Page(title: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().imePadding()) {
+internal fun Page(title: String, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().imePadding()) {
     TopBar(title, LocalNavigator.current::back, trailing = trailing)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.page).padding(bottom = Space.xl), content = content)
 }
@@ -326,7 +326,7 @@ fun AboutScreen(version: String, vm: SettingsViewModel = hiltViewModel()) {
         }
         if (sources.none { it.enabled }) SText(stringResource(R.string.no_audio_source_is_connected), color = c.textSecondary)
         val youTube by vm.youTube.collectAsStateWithLifecycle()
-        if (youTube != VideoAccess.MISSING) {
+        if (youTube.possible) {
             SText(stringResource(R.string.youtube), Modifier.padding(top = Space.sm), weight = FontWeight.SemiBold); SText(stringResource(R.string.music_videos_are_found_with_youtube_api), style = Type.label, color = c.textSecondary)
             TextAction(stringResource(R.string.youtube_terms_of_service), { open(YouTubeLinks.TERMS) }, Modifier.offset(x = -Space.sm), c.primary)
         }
@@ -368,8 +368,8 @@ fun TermsScreen(vm: SettingsViewModel = hiltViewModel()) = Page(stringResource(R
     val open = rememberOpenWeb()
     @Composable fun part(title: String, body: String, first: Boolean = false) { Heading(title, Modifier.padding(top = if (first) 0.dp else Space.xl)); SText(body, Modifier.padding(top = Space.xs), color = Sonivo.colors.textSecondary) }
     part(stringResource(R.string.what_stays_on_your_device), stringResource(R.string.likes_playlists_history_searches_podcast_addresses_f), first = true)
-    part(stringResource(R.string.what_is_sent), (if ("archive" in LocalProviders.current) stringResource(R.string.the_internet_archive_is_switched_on_from) else "") + stringResource(R.string.sonivo_contacts_the_sources_that_are_switched) + (if (LocalProviders.current.keys.any { it in setOf("archive", "radio", "jamendo") }) stringResource(R.string.search_words_are_sent_to_the_sources) else stringResource(R.string.your_searches_stay_on_the_phone) + (if (youTube != VideoAccess.MISSING) stringResource(R.string.unless_you_switch_on_youtube_videos) else ".")) + (if ("radio" in LocalProviders.current) stringResource(R.string.for_radio_the_directory_radio_browser_info) else ""))
-    if (youTube != VideoAccess.MISSING) {
+    part(stringResource(R.string.what_is_sent), (if ("archive" in LocalProviders.current) stringResource(R.string.the_internet_archive_is_switched_on_from) else "") + stringResource(R.string.sonivo_contacts_the_sources_that_are_switched) + (if (LocalProviders.current.keys.any { it in setOf("archive", "radio", "jamendo") }) stringResource(R.string.search_words_are_sent_to_the_sources) else stringResource(R.string.your_searches_stay_on_the_phone) + (if (youTube.possible) stringResource(R.string.unless_you_switch_on_youtube_videos) else ".")) + (if ("radio" in LocalProviders.current) stringResource(R.string.for_radio_the_directory_radio_browser_info) else ""))
+    if (youTube.possible) {
         part(stringResource(R.string.music_videos_from_youtube), stringResource(R.string.sonivo_uses_youtube_api_services_by_switching))
         FlowRow(Modifier.offset(x = -Space.sm)) { TextAction(stringResource(R.string.youtube_terms_of_service), { open(YouTubeLinks.TERMS) }, color = Sonivo.colors.primary); TextAction(stringResource(R.string.google_privacy_policy), { open(YouTubeLinks.GOOGLE_PRIVACY) }, color = Sonivo.colors.primary) }
     }
@@ -417,10 +417,12 @@ fun SourcesContent(sources: List<ProviderState>, feeds: List<PodcastFeed>, addin
             Toggle(p.info.name, p.info.description, p.enabled, !blocked, status) { on -> if (on && p.info.notice.isNotEmpty()) asking = p.info else onEnable(p.info.id, on) }
             Hairline()
         }
-        if (youTube != VideoAccess.MISSING) {
+        if (youTube == VideoAccess.NO_KEY) { Heading(stringResource(R.string.videos), Modifier.padding(top = Space.xl)); Toggle(stringResource(R.string.youtube_music_videos), stringResource(R.string.youtubes_own_search_and_player_videos_only), false, false, stringResource(R.string.videos_need_a_key) to c.textSecondary) { } }
+        if (youTube.possible) {
             Heading(stringResource(R.string.videos), Modifier.padding(top = Space.xl))
             Toggle(stringResource(R.string.youtube_music_videos), stringResource(R.string.youtubes_own_search_and_player_videos_only), youTube == VideoAccess.ON, status = if (youTube == VideoAccess.ON) stringResource(R.string.on) to c.textSecondary else stringResource(R.string.off) to c.textSecondary) { on -> if (on) terms = true else onYouTube(false) }
         }
+        LocalNavigator.current.let { nav -> LinkRow(stringResource(R.string.source_diagnostics), stringResource(R.string.why_a_source_shows_nothing)) { nav.go(Route.Diagnostics) } }
         Heading(stringResource(R.string.add_a_podcast), Modifier.padding(top = Space.xl))
         SText(stringResource(R.string.paste_the_rss_address_from_the_publishers), Modifier.padding(top = Space.xs), Type.label, c.textSecondary)
         Column(Modifier.bringIntoViewRequester(entry)) {

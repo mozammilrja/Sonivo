@@ -35,7 +35,10 @@ android {
         buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
         buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
         buildConfigField("String", "APPROVED_SOURCES", "\"*\"")
+        // What a release would contain; shown on the diagnostics page of every build.
+        buildConfigField("String", "RELEASE_SOURCES", "\"${approvedSources.joinToString(",")}\"")
         buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${setting("SONIVO_JAMENDO_CLIENT_ID")}\"")
+        buildConfigField("String", "AUDIUS_API_KEY", "\"${setting("SONIVO_AUDIUS_API_KEY")}\"")
         buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")
         buildConfigField("String", "YOUTUBE_API_KEY", "\"${setting("SONIVO_YOUTUBE_API_KEY")}\"")
         buildConfigField("boolean", "OSHOWORLD_DOWNLOADS", setting("SONIVO_OSHOWORLD_DOWNLOADS_PERMITTED", "false"))
@@ -55,6 +58,7 @@ android {
             buildConfigField("String", "APPROVED_SOURCES", "\"${approvedSources.joinToString(",")}\"")
             // Private addresses, tokens and ids of sources that aren't approved must not end up in the APK.
             if ("jamendo" !in approvedSources) buildConfigField("String", "JAMENDO_CLIENT_ID", "\"\"")
+            if ("audius" !in approvedSources) buildConfigField("String", "AUDIUS_API_KEY", "\"\"")
             if ("youtube" !in approvedSources) buildConfigField("String", "YOUTUBE_API_KEY", "\"\"")
             if ("oshoworld" !in approvedSources) { buildConfigField("String", "OSHOWORLD_FEED_URL", "\"\""); buildConfigField("String", "OSHOWORLD_TOKEN", "\"\""); buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"https://oshoworld.com/\""); buildConfigField("boolean", "OSHOWORLD_DOWNLOADS", "false") }
             isShrinkResources = true
@@ -66,6 +70,7 @@ android {
             initWith(getByName("release"))
             buildConfigField("String", "APPROVED_SOURCES", "\"*\"")
             buildConfigField("String", "JAMENDO_CLIENT_ID", "\"${setting("SONIVO_JAMENDO_CLIENT_ID")}\"")
+            buildConfigField("String", "AUDIUS_API_KEY", "\"${setting("SONIVO_AUDIUS_API_KEY")}\"")
             buildConfigField("String", "OSHOWORLD_FEED_URL", "\"${setting("SONIVO_OSHOWORLD_FEED_URL")}\"")
             buildConfigField("String", "OSHOWORLD_MEDIA_URL", "\"${setting("SONIVO_OSHOWORLD_MEDIA_URL", "https://oshoworld.com/")}\"")
             buildConfigField("String", "OSHOWORLD_TOKEN", "\"${setting("SONIVO_OSHOWORLD_TOKEN")}\"")

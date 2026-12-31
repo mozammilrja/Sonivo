@@ -102,7 +102,7 @@ fun Stack(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Uni
 }
 
 fun AudioSeries.tone() = when (kind) {
-    SeriesKind.STATION, SeriesKind.MEDITATION -> Tone.LAKE; SeriesKind.ALBUM, SeriesKind.KEERTAN -> Tone.MUSIC
+    SeriesKind.STATION, SeriesKind.MEDITATION -> Tone.LAKE; SeriesKind.ALBUM, SeriesKind.SINGLE, SeriesKind.KEERTAN -> Tone.MUSIC
     else -> if (language == ContentLanguage.ENGLISH) Tone.ENGLISH else Tone.HINDI
 }
 fun AudioTrack.tone() = when (kind) { TrackKind.RADIO, TrackKind.MEDITATION -> Tone.LAKE; TrackKind.MUSIC -> Tone.MUSIC; TrackKind.DISCOURSE -> if (language == ContentLanguage.ENGLISH) Tone.ENGLISH else Tone.HINDI }

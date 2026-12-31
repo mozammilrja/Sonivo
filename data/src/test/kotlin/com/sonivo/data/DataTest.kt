@@ -43,7 +43,8 @@ private class FakeProvider(id: String = "mock", private val prefix: String = "s"
     override suspend fun categories() = guarded(listOf(AudioCategory("hindi", "Hindi"), AudioCategory("english", "English")))
     override suspend fun artists() = guarded(listOf(Artist("a", "Osho", "Speaker")))
     var keep = emptySet<String>(); var keepShelves = emptySet<String>()
-    override suspend fun home() = guarded(ProviderHome(series, keep, keepShelves))
+    var order = emptyMap<String, List<String>>(); var homes = 0
+    override suspend fun home() = guarded(ProviderHome(series, keep, keepShelves, order)).also { homes++ }
     override suspend fun browse(categoryId: String, page: Int) = guarded(ProviderPage(listOf(AudioSeries("extra$page", "Extra $page", artistId = "b", artistName = "B")), hasMore = page < 1))
     override suspend fun series(id: String) = series.firstOrNull { it.id == id }
     override suspend fun tracks(seriesId: String): List<AudioTrack> { trackLoads++; return guarded((1..3).map { AudioTrack("$seriesId-$it", seriesId, "Series", it, "Track $it", "", "a", "Osho", 60_000, language = series.firstOrNull { s -> s.id == seriesId }?.language ?: ContentLanguage.NONE, downloadable = true, rights = Rights("CC BY 4.0")) }) }
@@ -97,6 +98,28 @@ class DataTest {
         assertTrue("wildcards are literal", catalog.search("%", 10).getOrThrow().isEmpty)
     }
     @Test fun `transcripts are kept for offline use`() = runBlocking { assertEquals(1, catalog.transcript("s1-1").size); provider.failure = IOException(); assertEquals("Line", catalog.transcript("s1-1").single().text) }
+
+    // What is new
+    @Test fun `new releases are sorted by date and leave when they are no longer new`() = runBlocking {
+        fun album(id: String, day: Long, vararg c: String) = AudioSeries(id, id, artistId = "a", artistName = "A", kind = SeriesKind.ALBUM, publishedAt = day * 86_400_000, categoryIds = c.toList())
+        providers = listOf(provider, second); provider.series = listOf(album("old", 1, "music"), album("mid", 5, CategoryIds.NEW, "music"), album("hit", 2, CategoryIds.TRENDING)); second.series = listOf(album("fresh", 9, CategoryIds.NEW), album("hit2", 3, CategoryIds.TRENDING))
+        provider.order = mapOf(CategoryIds.TRENDING to listOf("hit")); catalog.refresh().getOrThrow(); assertEquals(listOf("two:fresh", "mid"), catalog.seriesInCategory(CategoryIds.NEW).first().map { it.id }); assertEquals(9 * 86_400_000L, catalog.seriesById("two:fresh").first()!!.publishedAt)
+        provider.series = listOf(album("mid", 5, "music"), album("newest", 12, CategoryIds.NEW)); catalog.refresh().getOrThrow(); assertEquals(listOf("newest", "two:fresh"), catalog.seriesInCategory(CategoryIds.NEW).first().map { it.id }); assertTrue(catalog.seriesInCategory("music").first().any { it.id == "mid" })
+        catalog.ensureTracks("newest").getOrThrow(); assertTrue("spoken tracks are no songs", catalog.firstTracks(CategoryIds.NEW, 5).first().isEmpty())
+    }
+    @Test fun `the same catalogue isn't fetched again and again, but a failed source is`() = runBlocking {
+        providers = listOf(provider, second); assertTrue(catalog.refreshIfOlder(60_000)); assertFalse(catalog.refreshIfOlder(60_000)); assertEquals(1, provider.homes); assertTrue(catalog.refreshIfOlder(0)); assertEquals(2, provider.homes)
+        second.failure = IOException("x"); catalog.refresh(); settings.update { it.copy(lastSyncAt = System.currentTimeMillis() - 11 * 60_000) }; assertTrue("a source is missing", catalog.refreshIfOlder(6 * 3_600_000L)); second.failure = null; catalog.refresh()
+        settings.update { it.copy(lastSyncAt = System.currentTimeMillis() - 11 * 60_000) }; assertFalse("all answered", catalog.refreshIfOlder(6 * 3_600_000L)); settings.update { it.copy(lastSyncAt = System.currentTimeMillis() + 999_999) }; assertTrue("clock set back", catalog.refreshIfOlder(6 * 3_600_000L))
+    }
+    @Test fun `people are found through their titles`() = runBlocking {
+        seed(); provider.found = ProviderPage(tracks = listOf(AudioTrack("x", "y", "Y", 1, "Song", "", "by/z", "Zonii Beats", kind = TrackKind.MUSIC))); val o = catalog.search(SearchRequest("zonii")); assertEquals(listOf("Zonii Beats"), o.results.artists.map { it.name }); assertTrue(catalog.search(SearchRequest("zonii", AudioType.MUSIC)).results.artists.isEmpty())
+    }
+    @Test fun `reports survive a restart and name the kind of failure only`() = runBlocking {
+        val r = SourceReportsImpl(db.reports()); val m = ProviderManager(ProviderRegistry { listOf(provider) }, settings.settings.map { it.providerChoices }, reports = r); m.home(); assertEquals(5, r.all.first().getValue("mock").titles); assertTrue(r.all.first().getValue("mock").lastSuccessAt > 0)
+        provider.failure = java.net.UnknownHostException("secret.example.org"); m.home(); SourceReportsImpl(db.reports()).all.first().getValue("mock").let { assertEquals("Name not found (DNS)", it.lastError); assertEquals(5, it.titles); assertTrue(it.lastErrorAt >= it.lastSuccessAt) }
+        assertEquals("Network failure", SourceReports.reason(IOException("https://secret.example.org/?key=1")))
+    }
 
     // Several sources
     @Test fun `a failing source keeps its old titles and the others are updated`() = runBlocking {
@@ -253,12 +276,12 @@ class DataTest {
     @get:Rule val migrations = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), SonivoDatabase::class.java)
     @Test fun `after an update from 1_0 the catalog is loaded again`() = runBlocking {
         migrations.createDatabase("u", 2).use { it.execSQL("INSERT INTO series VALUES ('old','Old','','','a','A',NULL,'SERIES','HINDI',3,5,NULL,0,'old')"); it.execSQL("INSERT INTO track VALUES ('old-1','old','Old',1,'T','','a','A',5,NULL,'DISCOURSE','HINDI',1,'t')"); it.execSQL("INSERT INTO liked VALUES ('old-1', 5)") }
-        migrations.runMigrationsAndValidate("u", 4, true, *SonivoDatabase.MIGRATIONS).close()
+        migrations.runMigrationsAndValidate("u", 5, true, *SonivoDatabase.MIGRATIONS).close()
         val updated = Room.databaseBuilder(context, SonivoDatabase::class.java, context.getDatabasePath("u").path).addMigrations(*SonivoDatabase.MIGRATIONS).allowMainThreadQueries().build()
         try { val c = CatalogRepositoryImpl(ProviderManager(ProviderRegistry { providers }, settings.settings.map { it.providerChoices }), updated.catalog(), settings); assertTrue(c.isEmpty()); c.tidy(); assertEquals("old-1", LibraryRepositoryImpl(updated.library()).liked().first().single().id); c.refresh().getOrThrow(); assertEquals(5, c.series().first().size) } finally { updated.close() }
     }
     @Test fun `version 1 data survives the update`() {
         migrations.createDatabase("m", 1).use { it.execSQL("INSERT INTO liked VALUES ('x', 5)"); it.execSQL("INSERT INTO playlist (name, createdAt) VALUES ('P', 1)"); it.execSQL("INSERT INTO track VALUES ('x','s','S',1,'T','','a','A',5,NULL,'DISCOURSE','HINDI',1,'t')") }
-        migrations.runMigrationsAndValidate("m", 4, true, *SonivoDatabase.MIGRATIONS).use { d -> d.query("SELECT trackId FROM liked").use { c -> assertTrue(c.moveToFirst()); assertEquals("x", c.getString(0)) }; d.query("SELECT streamType, downloadable, title FROM track").use { c -> assertTrue(c.moveToFirst()); assertEquals("PROGRESSIVE", c.getString(0)); assertEquals(0, c.getInt(1)); assertEquals("T", c.getString(2)) }; d.query("SELECT COUNT(*) FROM transcript_line").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) } }
+        migrations.runMigrationsAndValidate("m", 5, true, *SonivoDatabase.MIGRATIONS).use { d -> d.query("SELECT trackId FROM liked").use { c -> assertTrue(c.moveToFirst()); assertEquals("x", c.getString(0)) }; d.query("SELECT streamType, downloadable, title FROM track").use { c -> assertTrue(c.moveToFirst()); assertEquals("PROGRESSIVE", c.getString(0)); assertEquals(0, c.getInt(1)); assertEquals("T", c.getString(2)) }; d.query("SELECT COUNT(*) FROM transcript_line").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) } }
     }
 }

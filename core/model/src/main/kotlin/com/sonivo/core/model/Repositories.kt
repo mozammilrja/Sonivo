@@ -25,17 +25,21 @@ interface AudioCatalogueRepository {
     fun tracksOfKinds(kinds: Set<TrackKind>, limit: Int): Flow<List<AudioTrack>>
     /** Podcast episodes, newest first. */
     fun newEpisodes(limit: Int): Flow<List<AudioTrack>>
+    /** One song from each of the first albums in a category, as far as their tracks are known. */
+    fun firstTracks(categoryId: String, limit: Int): Flow<List<AudioTrack>>
     /** Loads the tracks of a series from its source when they aren't stored yet or may have changed. */
     suspend fun ensureTracks(seriesId: String): Result<Unit>
     /** Fetches another page of a category. Returns whether there may be more. */
     suspend fun loadMore(categoryId: String, page: Int): Result<CategoryPage>
     suspend fun refresh(): Result<Unit>
+    /** Asks the sources only when the stored answer is older than [maxAgeMs]; much sooner when one of them failed last time. Returns whether it asked. */
+    suspend fun refreshIfOlder(maxAgeMs: Long): Boolean
     suspend fun isEmpty(): Boolean
     /** Deletes titles that are neither on the home page nor needed by the library. Only for the start of the app. */
     suspend fun tidy()
-    /** Forgets the catalog; the library stays. */
     /** Deletes a removed series. Tracks the listener liked, played, downloaded or put in a playlist stay. Returns the addresses of its covers. */
     suspend fun forget(seriesId: String): List<String>
+    /** Forgets the catalog; the library stays. */
     suspend fun clearMetadata()
 }
 

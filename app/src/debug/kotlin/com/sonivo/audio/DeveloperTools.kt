@@ -66,6 +66,7 @@ object DeveloperTools {
                 SText("Network: ${if (online) "online" else "offline"} · Version ${BuildConfig.VERSION_NAME}", style = Type.label, color = c.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) { SText("Break all streams", Modifier.weight(1f)); SSwitch(fail, vm::failStreams, label = "Break all streams") }
                 val nav = LocalNavigator.current
+                Pill("Source diagnostics", { nav.go(Route.Diagnostics) }, Modifier.fillMaxWidth().padding(vertical = Space.xs))
                 Pill("Choose audio sources", { nav.go(Route.Sources) }, Modifier.fillMaxWidth().padding(vertical = Space.xs))
                 listOf("Check catalog connectivity" to vm::checkCatalog, "Test a stream" to vm::stream, "Inspect database" to vm::database, "Refresh catalog" to vm::refresh).forEach { (label, act) -> Pill(label, { act() }, Modifier.fillMaxWidth().padding(vertical = Space.xs), PillStyle.ELEVATED) }
                 log.forEach { SText(it, Modifier.padding(top = Space.sm), Type.label, if ("FAILED" in it) c.error else c.textPrimary, FontWeight.Normal) }

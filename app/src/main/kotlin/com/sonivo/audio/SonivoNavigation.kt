@@ -52,7 +52,7 @@ private enum class Tab(val label: Int, val route: Route, val icon: Int) { HOME(R
 /** Screens without bottom navigation, as in the design. */
 private val fullScreen = listOf(Route.Splash::class, Route.Welcome::class, Route.NowPlaying::class, Route.Queue::class, Route.Transcript::class, Route.CreatePlaylist::class, Route.AddToPlaylist::class, Route.EditPlaylist::class, Route.Video::class)
 /** Settings pages keep the tabs away too, but still show what is playing. */
-private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Sources::class, Route.Storage::class, Route.Privacy::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.ActiveDownloads::class)
+private val settingsPages = listOf(Route.Settings::class, Route.Appearance::class, Route.PlaybackSettings::class, Route.Equalizer::class, Route.Sources::class, Route.Storage::class, Route.Privacy::class, Route.About::class, Route.Licenses::class, Route.Terms::class, Route.Developer::class, Route.Diagnostics::class, Route.ActiveDownloads::class)
 /** Headers of these reach under the status bar. */
 private val edgeToEdge = listOf(Route.Category::class, Route.Series::class, Route.Artist::class, Route.Liked::class, Route.Playlist::class) + fullScreen
 private val sheetEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
@@ -175,6 +175,7 @@ private fun NavGraphBuilder.graph(controller: NavHostController, nav: Navigator,
     composable<Route.Licenses> { LicensesScreen() }
     composable<Route.Terms> { TermsScreen() }
     composable<Route.Developer> { DeveloperTools.Screen() }
+    composable<Route.Diagnostics> { DiagnosticsScreen() }
 }
 
 @Composable

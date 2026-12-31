@@ -7,6 +7,7 @@
     <string name="kind_meditation">Meditation</string>
     <string name="kind_audiobook">Audiobook</string>
     <string name="kind_podcast">Podcast</string>
+    <string name="kind_single">Song</string>
     <string name="kind_station">Radio station</string>
     <string name="language_hindi">Hindi</string>
     <string name="language_punjabi">Punjabi</string>

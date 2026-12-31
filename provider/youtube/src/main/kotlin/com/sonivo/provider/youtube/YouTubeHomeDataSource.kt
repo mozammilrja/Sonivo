@@ -12,8 +12,8 @@ import kotlinx.coroutines.sync.withLock
  * search: a language shows the newest uploads of official label and artist channels, which costs four to six of 10,000 units. The curated
  * searches in [query] only run when the listener opens them.
  */
-class YouTubeHomeDataSource(private val api: YouTubeApi) : VideoSource {
-    override val access get() = if (api.configured) ProviderAccess.Ready else ProviderAccess.Blocked("Needs an API key", Need.API_KEY)
+class YouTubeHomeDataSource(private val api: YouTubeApi, /** False in versions that leave videos out on purpose. */ private val included: Boolean = true) : VideoSource {
+    override val access get() = if (api.configured) ProviderAccess.Ready else if (included) ProviderAccess.Blocked("Needs an API key", Need.API_KEY) else ProviderAccess.Blocked("Not part of this version", Need.LICENCE)
     override val topics = Curated.topics
     override fun query(section: HomeSectionType) = section.language?.let { Curated.searches[it] }
 

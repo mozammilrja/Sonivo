@@ -18,15 +18,15 @@ import kotlinx.coroutines.sync.withLock
  * latest. Each list is fetched once even when several screens ask for it at the same moment.
  */
 @Singleton
-class VideoRepositoryImpl(private val source: VideoSource, private val dao: VideoDao, private val settings: SettingsRepository, private val country: () -> String, private val clock: () -> Long) : VideoRepository {
-    @Inject constructor(source: VideoSource, dao: VideoDao, settings: SettingsRepository) : this(source, dao, settings, { Locale.getDefault().country }, System::currentTimeMillis)
+class VideoRepositoryImpl(private val source: VideoSource, private val dao: VideoDao, private val settings: SettingsRepository, private val country: () -> String, private val clock: () -> Long, private val reports: SourceReports = MemoryReports()) : VideoRepository {
+    @Inject constructor(source: VideoSource, dao: VideoDao, settings: SettingsRepository, reports: SourceReports) : this(source, dao, settings, { Locale.getDefault().country }, System::currentTimeMillis, reports)
 
     override val region get() = country().uppercase(Locale.ROOT).takeIf { it.length == 2 } ?: "IN"
     override val topics get() = source.topics
     override fun query(section: HomeSectionType) = source.query(section)
     override val access = settings.settings.map { s ->
         when {
-            source.access != ProviderAccess.Ready -> VideoAccess.MISSING
+            source.access != ProviderAccess.Ready -> if ((source.access as? ProviderAccess.Blocked)?.need == Need.API_KEY) VideoAccess.NO_KEY else VideoAccess.MISSING
             s.providerChoices[ID] == false -> VideoAccess.OFF
             s.youTubeAgreedAt == 0L -> VideoAccess.ASK
             else -> VideoAccess.ON
@@ -35,8 +35,17 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
     override suspend fun agree() = settings.update { it.copy(youTubeAgreedAt = clock(), providerChoices = it.providerChoices + (ID to true)) }
     override suspend fun switchOff() { settings.update { it.copy(youTubeAgreedAt = 0, providerChoices = it.providerChoices + (ID to false)) }; lists.clear(); dao.drop(Long.MAX_VALUE, Long.MAX_VALUE) }
 
+    /** Notes what YouTube answered, for the diagnostics page: kind of failure and number of results, never words or addresses. */
+    private suspend fun <T> asked(load: suspend () -> T): T {
+        val r = try { Result.success(load()) } catch (e: CatalogException) { Result.failure(e) }
+        val now = clock()
+        val n = when (val x = r.getOrNull()) { is VideoPage -> x.videos.size; is List<*> -> x.size; else -> null }
+        reports.note(ID) { if (r.isSuccess) it.copy(lastAnswerAt = now, lastSuccessAt = now, titles = n ?: it.titles) else it.copy(lastAnswerAt = now, lastErrorAt = now, lastError = SourceReports.reason(r.exceptionOrNull())) }
+        return r.getOrThrow()
+    }
+
     private val locks = ConcurrentHashMap<String, Mutex>()
-    private suspend fun allowed() = when (access.first()) { VideoAccess.ON -> Unit; VideoAccess.MISSING -> throw VideoException(VideoProblem.NOT_CONFIGURED); else -> throw VideoException(VideoProblem.OFF) }
+    private suspend fun allowed() = when (access.first()) { VideoAccess.ON -> Unit; VideoAccess.MISSING, VideoAccess.NO_KEY -> throw VideoException(VideoProblem.NOT_CONFIGURED); else -> throw VideoException(VideoProblem.OFF) }
 
     /**
      * The stored answer while it is younger than [maxAge], otherwise a new one. When that fails, an older answer is better than none.
@@ -48,7 +57,7 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
             val now = clock()
             val old = dao.page(key)?.takeIf { now - it.fetchedAt in 0 until KEEP_MS }
             if (old != null && now - old.fetchedAt < (if (refresh) minOf(maxAge, REFRESH_MS) else maxAge)) return@withLock read(old)
-            try { load().also { allowed(); store(it, clock()) } } catch (e: CatalogException) {
+            try { asked(load).also { allowed(); store(it, clock()) } } catch (e: CatalogException) {
                 val problem = (e as? VideoException)?.problem ?: VideoProblem.UNEXPECTED
                 if (old == null || problem == VideoProblem.OFF) throw e else outdated(read(old), problem)
             }
@@ -82,7 +91,7 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T : Any> remembered(key: String, maxAge: Long, load: suspend () -> List<T>): Result<List<T>> = attempt {
         allowed()
-        locks.getOrPut(key) { Mutex() }.withLock { lists[key]?.takeIf { clock() - it.first in 0 until maxAge }?.second as List<T>? ?: load().also { allowed(); lists[key] = clock() to it } }
+        locks.getOrPut(key) { Mutex() }.withLock { lists[key]?.takeIf { clock() - it.first in 0 until maxAge }?.second as List<T>? ?: asked(load).also { allowed(); lists[key] = clock() to it } }
     }
     override suspend fun labelPlaylists(refresh: Boolean) = remembered("label-playlists", if (refresh) REFRESH_MS else LIST_MS) { source.labelPlaylists() }
     override suspend fun searchChannels(query: String) = remembered("channels:" + query.trim().lowercase(), DAY_MS) { source.searchChannels(query.trim().take(150)) }
@@ -94,7 +103,7 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
         val now = clock()
         val old = dao.videos(listOf(id)).firstOrNull()?.takeIf { now - it.fetchedAt in 0 until KEEP_MS }
         if (old != null && now - old.fetchedAt < DAY_MS) return@attempt old.toModel()
-        val new = try { source.videos(listOf(id)).firstOrNull() ?: throw VideoException(VideoProblem.NOT_FOUND) } catch (e: VideoException) { if (old == null || e.problem == VideoProblem.NOT_FOUND) throw e else return@attempt old.toModel() }
+        val new = try { asked { source.videos(listOf(id)) }.firstOrNull() ?: throw VideoException(VideoProblem.NOT_FOUND) } catch (e: VideoException) { if (old == null || e.problem == VideoProblem.NOT_FOUND) throw e else return@attempt old.toModel() }
         allowed(); dao.putVideos(listOf(new.toEntity(clock()))); new
     }
     override suspend fun channel(id: String): Result<VideoChannel> = channelList("channel:$id", false) { listOf(source.channel(id) ?: throw VideoException(VideoProblem.NOT_FOUND)) }.mapCatching { it.firstOrNull() ?: throw VideoException(VideoProblem.NOT_FOUND) }
@@ -103,7 +112,7 @@ class VideoRepositoryImpl(private val source: VideoSource, private val dao: Vide
     override suspend fun playlists(channelId: String) = attempt { allowed(); source.playlists(channelId) }
     override suspend fun playlist(id: String, page: String?) = page("playlist:$id" + following(page)) { source.playlist(id, page) }
 
-    override fun saved() = combine(dao.saved(), access) { l, a -> if (a == VideoAccess.MISSING) emptyList() else clock().let { now -> l.map { it.videoId to it.video?.takeIf { v -> now - v.fetchedAt in 0 until KEEP_MS }?.toModel() } } }
+    override fun saved() = combine(dao.saved(), access) { l, a -> if (!a.possible) emptyList() else clock().let { now -> l.map { it.videoId to it.video?.takeIf { v -> now - v.fetchedAt in 0 until KEEP_MS }?.toModel() } } }
     override fun isSaved(id: String) = dao.isSaved(id)
     override suspend fun setSaved(id: String, saved: Boolean) = if (saved) dao.save(SavedVideoEntity(id, removed?.takeIf { it.videoId == id }?.savedAt ?: clock())) else { removed = dao.savedVideo(id); dao.unsave(id) }
     override suspend fun clearSaved() { removed = null; dao.unsaveAll() }

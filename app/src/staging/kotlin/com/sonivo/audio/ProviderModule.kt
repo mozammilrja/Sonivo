@@ -23,7 +23,7 @@ object ProviderModule {
     @Provides @Singleton fun policy() = UrlPolicy("127.0.0.1")
     @Provides @Singleton fun podcasts(client: OkHttpClient, policy: UrlPolicy, feeds: FeedStore) = PodcastProvider(ProviderHttp(client, policy, pauseMs = 50, parallel = 4), policy, feeds)
     @Provides fun subscriptions(p: PodcastProvider): PodcastSubscriptions = p
-    @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider) = onlineProviders(client, policy, podcasts).let { l -> ProviderRegistry { l } }
+    @Provides @Singleton fun registry(client: OkHttpClient, policy: UrlPolicy, podcasts: PodcastProvider) = onlineProviders(client, policy, podcasts).let { l -> ProviderRegistry(BuildConfig.RELEASE_SOURCES.split(',').toSet()) { l } }
     @Provides @Singleton fun videos(client: OkHttpClient, @ApplicationContext context: Context): VideoSource = youTube(client, context)
 }
 

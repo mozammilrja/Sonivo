@@ -103,7 +103,7 @@ fun BrowseAllScreen(vm: SearchLandingViewModel = hiltViewModel()) {
     Column(Modifier.fillMaxSize()) { TopBar(stringResource(R.string.categories), nav::back); LazyColumn(contentPadding = PaddingValues(bottom = Space.xl)) { categoryGrid(categories, nav, columns) } }
 }
 
-enum class SearchFilter(val label: Int) { ALL(R.string.all), MUSIC(R.string.music), VIDEOS(R.string.videos), ARTISTS(R.string.artists), ALBUMS(R.string.albums), PLAYLISTS(R.string.playlists), PODCASTS(R.string.podcasts), AUDIOBOOKS(R.string.audiobooks), RADIO(R.string.radio) }
+enum class SearchFilter(val label: Int) { ALL(R.string.all), MUSIC(R.string.songs), VIDEOS(R.string.videos), ARTISTS(R.string.artists), ALBUMS(R.string.albums), PLAYLISTS(R.string.playlists), PODCASTS(R.string.podcasts), AUDIOBOOKS(R.string.audiobooks), RADIO(R.string.radio) }
 
 data class SearchChoice(val type: AudioType = AudioType.ALL, val language: ContentLanguage? = null, val provider: String? = null)
 
@@ -174,7 +174,7 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
     /** Runs beside the audio sources and only for submitted words: the daily number of searches is small. */
     private fun searchVideos(q: String, page: String? = null) {
         val c = choice.value
-        val code = when (c.language) { ContentLanguage.HINDI -> "hi"; ContentLanguage.ENGLISH -> "en"; else -> null }
+        val code = c.language?.code?.takeIf { it.isNotEmpty() }
         val included = c.provider == null || c.provider == YOUTUBE
         // The same search is already on its way. Starting it again would cost another of the few searches per day.
         if (included && videoJob?.isActive == true && running == listOf(q, code, page)) return
@@ -203,7 +203,7 @@ class SearchViewModel @Inject constructor(private val catalog: CatalogRepository
     val filter = MutableStateFlow(SearchFilter.ALL)
     fun pick(f: SearchFilter) {
         filter.value = f
-        val type = when (f) { SearchFilter.MUSIC -> AudioType.MUSIC; SearchFilter.PODCASTS, SearchFilter.AUDIOBOOKS -> AudioType.SPOKEN; SearchFilter.RADIO -> AudioType.RADIO; else -> AudioType.ALL }
+        val type = when (f) { SearchFilter.MUSIC, SearchFilter.ALBUMS -> AudioType.MUSIC; SearchFilter.PODCASTS, SearchFilter.AUDIOBOOKS -> AudioType.SPOKEN; SearchFilter.RADIO -> AudioType.RADIO; else -> AudioType.ALL }
         if (type != choice.value.type) choose(choice.value.copy(type = type))
     }
     fun choose(c: SearchChoice) { choice.value = c; saved["type"] = c.type.ordinal; saved["language"] = c.language?.name; saved["provider"] = c.provider; if (submitted != null) submit() }
@@ -274,7 +274,7 @@ private fun Choices(vm: SearchViewModel) {
     val choice by vm.choice.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     ChipRow {
-        ChoiceChip(stringResource(R.string.language), listOf<Pair<ContentLanguage?, String>>(null to stringResource(R.string.all_languages), ContentLanguage.HINDI to stringResource(R.string.hindi), ContentLanguage.ENGLISH to stringResource(R.string.english)), choice.language, null) { vm.choose(choice.copy(language = it)) }
+        ChoiceChip(stringResource(R.string.language), listOf<Pair<ContentLanguage?, String>>(null to stringResource(R.string.all_languages)) + LanguageFilter.entries.mapNotNull { l -> l.audio?.let { it to stringResource(l.label) } }, choice.language, null) { vm.choose(choice.copy(language = it)) }
         if (sources.size > 1) ChoiceChip(stringResource(R.string.source_2), listOf<Pair<String?, String>>(null to stringResource(R.string.all_sources)) + sources, choice.provider, null) { vm.choose(choice.copy(provider = it)) }
     }
 }
@@ -344,7 +344,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
     val books = r.series.filter { it.kind == SeriesKind.AUDIOBOOK }.map { it.id }.toSet()
     fun isBook(t: AudioTrack) = t.kind == TrackKind.DISCOURSE && (t.seriesId in books || t.providerId == "archive")
     fun kindOf(t: AudioTrack) = when { t.kind == TrackKind.RADIO -> SearchFilter.RADIO; isBook(t) -> SearchFilter.AUDIOBOOKS; t.kind == TrackKind.DISCOURSE -> SearchFilter.PODCASTS; else -> SearchFilter.MUSIC }
-    fun kindOf(s: AudioSeries) = when (s.kind) { SeriesKind.STATION -> SearchFilter.RADIO; SeriesKind.AUDIOBOOK -> SearchFilter.AUDIOBOOKS; SeriesKind.PODCAST, SeriesKind.SERIES -> SearchFilter.PODCASTS; else -> SearchFilter.MUSIC }
+    fun kindOf(s: AudioSeries) = when (s.kind) { SeriesKind.STATION -> SearchFilter.RADIO; SeriesKind.AUDIOBOOK -> SearchFilter.AUDIOBOOKS; SeriesKind.PODCAST, SeriesKind.SERIES -> SearchFilter.PODCASTS; SeriesKind.SINGLE -> SearchFilter.MUSIC; else -> SearchFilter.ALBUMS }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.testTag("search_results"), contentPadding = PaddingValues(bottom = Space.xl)) {
             fun tracks(l: List<AudioTrack>) = items(l, { "t-" + it.id }) { t -> TrackRow(t, { vm.play(r.tracks, t, context) }, active = t.id == playing, subtitle = listOfNotNull(t.subtitle(), source(t.providerId)).joinToString(" · ")) }
@@ -378,7 +378,7 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
             }
             if (note != null && all) item(key = "note") { Notice(note, "", modifier = Modifier.padding(top = Space.lg), action = if (failed) stringResource(R.string.try_again) else null) { vm.submit() } }
 
-            val groups = listOf(SearchFilter.MUSIC to R.string.music, SearchFilter.PODCASTS to R.string.podcasts_and_spoken_word, SearchFilter.AUDIOBOOKS to R.string.audiobooks, SearchFilter.RADIO to R.string.radio)
+            val groups = listOf(SearchFilter.MUSIC to R.string.songs, SearchFilter.ALBUMS to R.string.albums, SearchFilter.PODCASTS to R.string.podcasts_and_spoken_word, SearchFilter.AUDIOBOOKS to R.string.audiobooks, SearchFilter.RADIO to R.string.radio)
             groups.forEach { (kind, title) ->
                 if (!all && filter != kind) return@forEach
                 val t = r.tracks.filter { kindOf(it) == kind }; val s = (if (all) r.series.drop(1) else r.series).filter { kindOf(it) == kind }
@@ -387,13 +387,12 @@ private fun Results(ui: SearchUi.Results, vm: SearchViewModel, videos: HomeSecti
                 item(key = "group-$kind") { SectionTitle(stringResource(title), Modifier.padding(top = Space.xl, bottom = Space.xs), action = if (cut) stringResource(R.string.all) else null) { vm.pick(kind) } }
                 series(if (all) s.take(3) else s); tracks(if (all) t.take(4) else t)
             }
-            if (filter == SearchFilter.ALBUMS) series(r.series.filter { it.kind == SeriesKind.ALBUM || it.kind == SeriesKind.KEERTAN })
             if ((all || filter == SearchFilter.ARTISTS) && r.artists.isNotEmpty()) { item(key = "artists") { SectionTitle(stringResource(R.string.artists), Modifier.padding(top = Space.xl, bottom = Space.xs)) }; items(r.artists, { "a-" + it.id }) { a -> LibraryRow(a.name, a.role, { nav.go(Route.Artist(a.id)) }, artworkUrl = a.imageUrl, round = true) } }
             if ((all || filter == SearchFilter.PLAYLISTS) && ui.playlists.isNotEmpty()) { item(key = "playlists") { SectionTitle(stringResource(R.string.your_playlists), Modifier.padding(top = Space.xl, bottom = Space.xs)) }; items(ui.playlists, { "p-${it.id}" }) { p -> LibraryRow(p.name, stringResource(R.string.playlist, count(R.plurals.tracks, p.trackCount)), { nav.go(Route.Playlist(p.id)) }, cover = { Stack(Modifier.size(48.dp)) { Artwork(p.artworkUrl, Modifier.matchParentSize(), name = p.name) } }) } }
             if (videos != null && filter == SearchFilter.ARTISTS) onRequest("channels", R.string.channels, R.string.search_youtube_for_channels, channels, fetching, vm::findChannels) { x -> LibraryRow(x.title, stringResource(R.string.youtube_channel), { nav.go(Route.Channel(x.id)) }, cover = { Artwork(x.thumbnailUrl, Modifier.size(56.dp), CircleShape, name = x.title) }) }
             if (videos != null && filter == SearchFilter.PLAYLISTS) onRequest("yt-lists", R.string.youtube_playlists, R.string.search_youtube_for_playlists, lists, fetching, vm::findPlaylists) { x -> LibraryRow(x.title, listOf(x.channelTitle, count(R.plurals.videos, x.size)).filter { it.isNotBlank() }.joinToString(" · "), { nav.go(Route.VideoPlaylist(x.id, x.title)) }, cover = { Stack(Modifier.size(80.dp, 48.dp)) { Artwork(x.thumbnailUrl, Modifier.matchParentSize(), VideoShape, name = x.title) } }) }
 
-            val nothing = when (filter) { SearchFilter.ALL, SearchFilter.VIDEOS -> false; SearchFilter.ARTISTS -> r.artists.isEmpty() && channels == null; SearchFilter.PLAYLISTS -> ui.playlists.isEmpty() && lists == null; SearchFilter.ALBUMS -> r.series.none { it.kind == SeriesKind.ALBUM || it.kind == SeriesKind.KEERTAN }; else -> r.tracks.none { kindOf(it) == filter } && r.series.none { kindOf(it) == filter } }
+            val nothing = when (filter) { SearchFilter.ALL, SearchFilter.VIDEOS -> false; SearchFilter.ARTISTS -> r.artists.isEmpty() && channels == null; SearchFilter.PLAYLISTS -> ui.playlists.isEmpty() && lists == null; else -> r.tracks.none { kindOf(it) == filter } && r.series.none { kindOf(it) == filter } }
             if (nothing && !(ui.more && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS)) item(key = "none") { SText(stringResource(R.string.no_match_in_your_sources, stringResource(filter.label).lowercase(), ui.query), Modifier.padding(horizontal = Space.page, vertical = Space.md), color = c.textSecondary) }
             if (ui.failures.isNotEmpty()) item(key = "failures") { Notice(stringResource(R.string.didnt_answer, ui.failures.joinToString { it.name }), stringResource(R.string.the_other_sources_did), modifier = Modifier.padding(top = Space.lg), action = stringResource(R.string.try_again)) { vm.submit() } }
             if (ui.more && filter != SearchFilter.VIDEOS && filter != SearchFilter.ARTISTS && filter != SearchFilter.PLAYLISTS) item(key = "more") { Pill(if (ui.loadingMore) stringResource(R.string.loading_2) else stringResource(R.string.show_more), vm::more, Modifier.padding(horizontal = Space.page, vertical = Space.lg), PillStyle.OUTLINE, !ui.loadingMore) }

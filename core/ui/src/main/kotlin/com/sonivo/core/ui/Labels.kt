@@ -11,13 +11,13 @@ import com.sonivo.core.model.*
 
 val SeriesKind.label get() = when (this) {
     SeriesKind.SERIES -> R.string.kind_series; SeriesKind.ALBUM -> R.string.kind_album; SeriesKind.KEERTAN -> R.string.kind_keertan; SeriesKind.MEDITATION -> R.string.kind_meditation
-    SeriesKind.AUDIOBOOK -> R.string.kind_audiobook; SeriesKind.PODCAST -> R.string.kind_podcast; SeriesKind.STATION -> R.string.kind_station
+    SeriesKind.AUDIOBOOK -> R.string.kind_audiobook; SeriesKind.PODCAST -> R.string.kind_podcast; SeriesKind.STATION -> R.string.kind_station; SeriesKind.SINGLE -> R.string.kind_single
 }
 /** What such a title consists of. */
 @get:PluralsRes
 val SeriesKind.parts get() = when (this) { SeriesKind.SERIES, SeriesKind.PODCAST -> R.plurals.episodes; SeriesKind.AUDIOBOOK -> R.plurals.chapters; SeriesKind.MEDITATION -> R.plurals.stages; else -> R.plurals.tracks }
 
-val ContentLanguage.label get() = when (this) { ContentLanguage.HINDI -> R.string.language_hindi; ContentLanguage.ENGLISH -> R.string.language_english; ContentLanguage.NONE -> null }
+val ContentLanguage.label get() = LanguageFilter.entries.firstOrNull { it.audio == this }?.label
 
 val LanguageFilter.label get() = when (this) {
     LanguageFilter.HINDI -> R.string.language_hindi; LanguageFilter.PUNJABI -> R.string.language_punjabi; LanguageFilter.ENGLISH -> R.string.language_english; LanguageFilter.TAMIL -> R.string.language_tamil; LanguageFilter.TELUGU -> R.string.language_telugu

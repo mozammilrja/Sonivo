@@ -18,7 +18,7 @@ class UnsafeUrlException(message: String) : IOException(message)
  * is allowed: no other scheme, no embedded passwords and nothing inside the listener's own network.
  * [testHost] is the one exception for local test servers; release builds leave it empty.
  */
-class UrlPolicy(private val testHost: String = "") {
+class UrlPolicy(private val testHost: String = "", private val names: Dns = Dns.SYSTEM, private val ticks: () -> Long = { System.nanoTime() / 1_000_000 }) {
     fun check(url: String): HttpUrl = check(url.trim().toHttpUrlOrNull() ?: throw UnsafeUrlException("Not a web address"))
 
     fun check(url: HttpUrl): HttpUrl {
@@ -44,10 +44,20 @@ class UrlPolicy(private val testHost: String = "") {
         return https.takeIf(::isAllowed)
     }
 
+    private class Known(val addresses: List<InetAddress>, val at: Long)
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Known>()
+
+    /** Home routers lose a name lookup now and then. An address from a moment ago is as good as a new one, and one from today better than none. */
+    private fun resolve(host: String): List<InetAddress> {
+        val old = known[host]
+        if (old != null && ticks() - old.at < FRESH_MS) return old.addresses
+        return try { names.lookup(host).also { if (known.size > 200) known.clear(); known[host] = Known(it, ticks()) } } catch (e: UnknownHostException) { old?.takeIf { ticks() - it.at < DAY_MS }?.addresses ?: throw e }
+    }
+
     /** A public name may still point into the local network, so the resolved addresses are checked too. */
     val dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            val all = Dns.SYSTEM.lookup(hostname)
+            val all = resolve(hostname)
             if (hostname == testHost || isProxy(hostname)) return all
             return all.filter(::isPublic).ifEmpty { throw UnknownHostException("$hostname has no public address") }
         }
@@ -59,6 +69,8 @@ class UrlPolicy(private val testHost: String = "") {
     } catch (_: RuntimeException) { false }
 
     companion object {
+        private const val FRESH_MS = 5 * 60_000L
+        private const val DAY_MS = 24 * 3_600_000L
         private val NAT64 = listOf(0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0)
         private val NAT64_LOCAL = listOf(0, 0x64, 0xff, 0x9b, 0, 1)
         fun isPublic(a: InetAddress): Boolean {

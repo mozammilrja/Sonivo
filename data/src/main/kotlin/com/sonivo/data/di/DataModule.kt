@@ -33,6 +33,7 @@ abstract class DataModule {
     @Binds abstract fun streams(i: CatalogRepositoryImpl): AudioStreamRepository
     @Binds abstract fun metadata(i: CatalogRepositoryImpl): AudioMetadataRepository
     @Binds abstract fun feeds(i: FeedStoreImpl): FeedStore
+    @Binds abstract fun reports(i: SourceReportsImpl): SourceReports
     @Binds abstract fun videos(i: VideoRepositoryImpl): VideoRepository
     @Binds abstract fun home(i: VideoRepositoryImpl): HomeRepository
     @Binds abstract fun playlists(i: PlaylistRepositoryImpl): PlaylistRepository
@@ -50,6 +51,7 @@ abstract class DataModule {
         @Provides fun videoDao(d: SonivoDatabase) = d.videos()
         @Provides fun feedDao(d: SonivoDatabase) = d.feeds()
         @Provides @Singleton fun http(policy: UrlPolicy): OkHttpClient = SecureHttp.client(policy)
-        @Provides @Singleton fun providers(registry: ProviderRegistry, settings: SettingsRepository) = ProviderManager(registry, settings.settings.map { it.providerChoices }.distinctUntilChanged())
+        @Provides @Singleton fun providers(registry: ProviderRegistry, settings: SettingsRepository, reports: SourceReports) = ProviderManager(registry, settings.settings.map { it.providerChoices }.distinctUntilChanged(), reports = reports)
+        @Provides fun reportDao(d: SonivoDatabase) = d.reports()
     }
 }

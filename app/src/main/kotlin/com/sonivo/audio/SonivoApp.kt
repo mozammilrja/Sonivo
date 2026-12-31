@@ -41,8 +41,8 @@ class SonivoApp : Application(), Configuration.Provider, SingletonImageLoader.Fa
         // Version 1.0 kept a stream cache here.
         scope.launch(Dispatchers.IO) { java.io.File(cacheDir, "stream").deleteRecursively() }
         scope.launch { downloads.forgetMissing() }
-        scope.launch { videos.tidy(); if (videos.access.first() != com.sonivo.core.model.VideoAccess.MISSING) com.sonivo.data.repo.VideoCleanup.schedule(this@SonivoApp) }
-        // The first sync belongs to the splash screen; afterwards the catalog is refreshed quietly once a day.
-        scope.launch { catalog.tidy(); val last = settings.settings.first().lastSyncAt; if (last > 0 && System.currentTimeMillis() - last !in 0..24 * 3_600_000L) catalog.refresh() }
+        scope.launch { videos.tidy(); if (videos.access.first().possible) com.sonivo.data.repo.VideoCleanup.schedule(this@SonivoApp) }
+        // The first sync belongs to the splash screen; Home renews the catalogue when it is opened later.
+        scope.launch { catalog.tidy() }
     }
 }
