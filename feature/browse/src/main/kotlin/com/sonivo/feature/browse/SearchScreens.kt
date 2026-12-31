@@ -71,9 +71,7 @@ fun SearchLandingScreen(vm: SearchLandingViewModel = hiltViewModel()) {
         }
         if (recent.isNotEmpty()) {
             item(key = "recent") { SectionTitle(stringResource(R.string.recent_searches), Modifier.padding(top = Space.s12), action = stringResource(R.string.clear), onAction = vm::clear) }
-            items(recent.take(4), { "r-$it" }) { q ->
-                Row(Modifier.fillMaxWidth().heightIn(min = Sizing.field).clickable(role = Role.Button) { nav.go(Route.SearchQuery(q)) }.padding(horizontal = Space.page), Arrangement.spacedBy(Space.gap), Alignment.CenterVertically) { SIcon(R.drawable.ic_history, null, size = Sizing.icon, tint = c.textMuted); SText(q, Modifier.weight(1f), maxLines = 1) }
-            }
+            items(recent.take(4), { "r-$it" }) { q -> RecentRow(q, { nav.go(Route.SearchQuery(q)) }) }
         }
         if (topics.isNotEmpty()) {
             item(key = "languages") { SectionTitle(stringResource(R.string.music_videos_by_language), Modifier.padding(top = Space.xl)) }
@@ -108,6 +106,8 @@ enum class SearchFilter(val label: Int) { ALL(R.string.all), MUSIC(R.string.song
 
 data class SearchChoice(val type: AudioType = AudioType.ALL, val language: ContentLanguage? = null, val provider: String? = null)
 
+data class SearchStart(val recent: List<String> = emptyList(), val new: List<AudioSeries> = emptyList(), val categories: List<AudioCategory> = emptyList())
+
 sealed interface SearchUi {
     data object Idle : SearchUi
     data class Suggestions(val query: String, val results: SearchResults) : SearchUi
@@ -120,6 +120,9 @@ sealed interface SearchUi {
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(private val catalog: CatalogRepository, private val library: LibraryRepository, private val playlists: PlaylistRepository, private val player: PlayerController, private val videos: VideoRepository, private val saved: androidx.lifecycle.SavedStateHandle) : ViewModel() {
+    /** What the page offers before anything is typed. */
+    val start = combine(library.recentSearches(), catalog.homeShelf(CategoryIds.NEW), catalog.categories()) { recent, new, categories -> SearchStart(recent.take(6), new.take(12), categories.filter { it.id !in CategoryIds.SHELVES }) }.stateIn(this, null)
+    fun clearRecent() { lasting.launch { library.clearSearches() } }
     val query = MutableStateFlow("")
     val starting = MutableStateFlow(false)
     private val mutable = MutableStateFlow<SearchUi>(SearchUi.Idle)
@@ -262,6 +265,31 @@ fun SearchScreen(initial: String, vm: SearchViewModel = hiltViewModel()) {
     }
 }
 
+/** An earlier search: a tap repeats it, the arrow only puts it into the field. */
+@Composable
+private fun RecentRow(q: String, onClick: () -> Unit, onFill: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().heightIn(min = Sizing.field).clickable(role = Role.Button, onClick = onClick).padding(start = Space.page, end = if (onFill == null) Space.page else Space.xs), Arrangement.spacedBy(Space.gap), Alignment.CenterVertically) {
+    SIcon(R.drawable.ic_history, null, size = Sizing.icon, tint = Sonivo.colors.textMuted); SText(q, Modifier.weight(1f), maxLines = 1)
+    if (onFill != null) IconBtn(R.drawable.ic_north_west, stringResource(R.string.use, q), onFill, size = Sizing.icon, tint = Sonivo.colors.textSecondary)
+}
+
+/** Everything starts at the top, because the keyboard covers the lower half. */
+@Composable
+internal fun StartPage(s: SearchStart, submit: (String) -> Unit, fill: (String) -> Unit, onClear: () -> Unit) {
+    val nav = LocalNavigator.current
+    LazyColumn(Modifier.fillMaxSize().testTag("search_start"), contentPadding = PaddingValues(bottom = Space.xl)) {
+        if (s.recent.isEmpty()) item(key = "hint") { SText(stringResource(R.string.search_for_titles_and_people_in_hindi), Modifier.padding(horizontal = Space.page).padding(top = Space.sm), Type.label, Sonivo.colors.textSecondary) }
+        else {
+            item(key = "recent") { SectionTitle(stringResource(R.string.recent_searches), Modifier.padding(top = Space.s12), action = stringResource(R.string.clear), onAction = onClear) }
+            items(s.recent, { "r-$it" }) { q -> RecentRow(q, { submit(q) }, { fill(q) }) }
+        }
+        if (s.categories.isNotEmpty()) item(key = "categories") {
+            SectionTitle(stringResource(R.string.categories), Modifier.padding(top = if (s.recent.isEmpty()) Space.lg else Space.xl, bottom = Space.xs), action = stringResource(R.string.all)) { nav.go(Route.BrowseAll) }
+            ChipRow { s.categories.take(12).forEach { c -> Chip(c.title, false) { nav.go(Route.Category(c.id)) } } }
+        }
+        shelf(R.string.new_releases, s.new, nav)
+    }
+}
+
 @Composable
 private fun Filters(vm: SearchViewModel) {
     val filter by vm.filter.collectAsStateWithLifecycle()
@@ -291,7 +319,7 @@ private fun SearchBody(ui: SearchUi, vm: SearchViewModel, submit: (String) -> Un
     val f = found
     if ((ui is SearchUi.Empty || ui is SearchUi.Failed) && f != null && (f.loading || f.videos.isNotEmpty() || f.problem != null)) { Results(SearchUi.Results(query, SearchResults(emptyList(), emptyList(), emptyList()), emptyList()), vm, f, (ui as? SearchUi.Failed)?.message ?: stringResource(R.string.nothing_found_in_your_audio_sources), ui is SearchUi.Failed); return }
     when (ui) {
-        SearchUi.Idle -> MessageState(stringResource(R.string.find_your_sound), stringResource(R.string.search_for_titles_and_people_in_hindi))
+        SearchUi.Idle -> { val start by vm.start.collectAsStateWithLifecycle(); start?.let { StartPage(it, submit, fill, vm::clearRecent) } }
         SearchUi.Loading -> Column(Modifier.padding(top = Space.md)) { ListSkeleton() }
         is SearchUi.Empty -> MessageState(stringResource(R.string.couldnt_find, ui.query), stringResource(R.string.try_another_spelling_or_hindi_script_or), action = stringResource(R.string.browse_categories), style = PillStyle.PRIMARY, onAction = { nav.go(Route.BrowseAll) })
         is SearchUi.Failed -> MessageState(stringResource(R.string.couldnt_search), ui.message, icon = R.drawable.ic_wifi_off, action = stringResource(R.string.try_again), onAction = { vm.submit() })

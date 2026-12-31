@@ -18,7 +18,7 @@ Names and pictures in the designs are invented. The app only shows what its sour
 | 08 | Podcasts | `1c3d81c9ab1344618cf5d990eed57774` | `podcasts` | `feature:browse` | The address is entered under Audio sources, not on the page |
 | 09 | Audiobooks | `f26da0f7095c4935bfd0b9d34123218c` | `books` | `feature:browse` |  |
 | 10 | Radio | `19e6fc1c9220456da5fe72eebdab9ba6` | `radio, Dial` | `feature:browse` | All stations in one list |
-| 11 | Search | `81155de491c445f089ebae9da812e4a7` | `SearchLandingScreen` | `feature:browse` | Languages appear with YouTube videos only. The page of all categories is called Categories |
+| 11 | Search | `81155de491c445f089ebae9da812e4a7` | `SearchLandingScreen` | `feature:browse` | Languages appear with YouTube videos only. The page of all categories is called Categories. Before typing: recent searches, categories, new releases |
 | 12 | Search results | `73e058d9e93341b7a3853d9941ba9492` | `Results` | `feature:browse` |  |
 | 13 | Artists | `05ce36f2322f480599fd4047c795081d` | `ArtistsScreen` | `feature:browse` |  |
 | 14 | Artist | `e35bdd94d35b4a4cae7538c098c8d700` | `ArtistScreen` | `feature:browse` | The licence stands with each album, not with the person |

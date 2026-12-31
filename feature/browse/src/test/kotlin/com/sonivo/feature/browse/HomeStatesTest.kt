@@ -77,4 +77,11 @@ class HomeStatesTest {
         rule.onNodeWithTag("home").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .8f, height * .97f), androidx.compose.ui.geometry.Offset(width * .2f, height * .97f), 200) }; assertEquals(listOf(HomePage.MUSIC), opened)
         rule.onNodeWithTag("home").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .2f, height * .15f), androidx.compose.ui.geometry.Offset(width * .8f, height * .15f), 200) }; assertEquals(listOf(HomePage.MUSIC, HomePage.FOR_YOU), opened)
     }
+    @Test fun `the search page starts with something to tap`() {
+        val done = mutableListOf<String>(); var start by androidx.compose.runtime.mutableStateOf(SearchStart(listOf("Kabir"), series, listOf(AudioCategory("jazz", "Jazz"))))
+        rule.setContent { SonivoTheme { CompositionLocalProvider(LocalNavigator provides nav) { StartPage(start, { done += "search $it" }, { done += "fill $it" }, { done += "clear" }) } } }
+        rule.onNodeWithText("Kabir").performClick(); rule.onNodeWithContentDescription("Use", substring = true).performClick(); rule.onNodeWithText("Clear").performClick(); assertEquals(listOf("search Kabir", "fill Kabir", "clear"), done)
+        rule.onNodeWithText("Jazz").performClick(); rule.onNodeWithText("The Mustard Seed").performClick(); assertEquals(listOf<Route>(Route.Category("jazz"), Route.Series("e")), nav.went)
+        start = SearchStart(); rule.waitForIdle(); rule.onNodeWithText("Recent searches").assertDoesNotExist(); rule.onNodeWithText("transliterated", substring = true).assertExists()
+    }
 }
