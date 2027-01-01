@@ -3,7 +3,7 @@
 31 December 2026
 
 ## Decision: NOT READY
-The app has passed its tests on a real phone, also after the [interface audit](UI_CONSISTENCY_AUDIT.md). The unsigned release was built from commit `b1a9cdd`; only documents changed after it. The release is **blocked** by steps only the owner can take.
+The app has passed its tests on a real phone, also after the [interface audit](UI_CONSISTENCY_AUDIT.md). The unsigned release was built from commit `a4632fa`; only documents changed after it. The release is **blocked** by steps only the owner can take.
 
 | Blocker | What is needed |
 |---|---|
@@ -21,7 +21,7 @@ A GitHub release needs no Play Console. YouTube is no blocker: releases leave it
 ## Technical
 | Item | Status | Evidence |
 |---|---|---|
-| Build | PASS, unsigned | `verify-release.sh` on commit `b1a9cdd` |
+| Build | PASS, unsigned | `verify-release.sh` on commit `a4632fa` |
 | Unit tests | PASS | 206 passed, 7 live checks skipped |
 | New songs and videos | PASS for songs, BLOCKED for videos | [Report](CONTENT_DISCOVERY_TEST_REPORT.md). A release still starts empty: the owner decides on `archive` and `directory` |
 | Emulator tests | BLOCKED for the final code | Android 10, 11, 12, 14, 15, 16 passed with `87cb331`; Android 13 has no complete image |

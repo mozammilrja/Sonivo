@@ -1,6 +1,6 @@
 # Why no new songs and videos appeared
 
-31 December 2026, version 1.3.0, commit `47297b5`. Causes first, then every point that was checked.
+31 December 2026, version 1.3.0, commit `a9fbe6f`. Causes first, then every point that was checked.
 
 ## Causes
 | # | Cause | Evidence | Now |

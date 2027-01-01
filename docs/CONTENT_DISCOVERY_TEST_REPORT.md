@@ -28,7 +28,7 @@
 | Real sources, one by one | 12 of 12; several needed more than one try, see below |
 | Release build | Passes `verify-release.sh`, unsigned |
 
-The groups with 2, 14 and 23 tests ran on commit `8bb6cf8`. After it, only the time limit for podcasts changed (15 to 30 seconds).
+The groups with 2, 14 and 23 tests ran on commit `6d2348f`. After it, only the time limit for podcasts changed (15 to 30 seconds).
 
 | Real source | Tries until it passed |
 |---|---|
